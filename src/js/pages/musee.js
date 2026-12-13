@@ -9,7 +9,8 @@ export async function setupMuseum(game) {
 	box.className = 'museumbar';
 	box.innerHTML = `<p><b>Monde d'origine</b> : le monde français de Kube tel que les joueurs l'avaient construit, archivé entre 2020 et 2022.
 		C'est un musée : promenez-vous, rien ne se pose ni ne se prend. <a href="choisir">Revenir à ma partie</a></p>
-		<p class="lieux">Lieux célèbres : <select id="museum-zones"><option value="">Chargement…</option></select>
+		<p class="lieux">Lieux célèbres : <input type="search" id="museum-find" class="find" placeholder="Rechercher un nom ou un joueur" autocomplete="off">
+		<select id="museum-zones"><option value="">Chargement…</option></select>
 		· Zone [<input type="number" id="museum-x" class="tp">][<input type="number" id="museum-y" class="tp">] <a href="#" id="museum-xy">Y aller</a></p>
 		<p class="credits">Source : <a href="https://gitlab.com/eternaltwin/kube/world-archive" target="_blank" rel="noopener">Eternaltwin</a></p>`;
 	document.querySelector('.portopts').before(box);
@@ -73,7 +74,28 @@ export async function setupMuseum(game) {
 		for (const z of zones) { const k = z[2] + '|' + z[3]; if (!z.junk && !seen.has(k)) { seen.add(k); list.push(z); } }
 		list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);   // par coordonnées : x puis y, du plus négatif au plus positif
 		const sel = document.getElementById('museum-zones');
-		sel.innerHTML = '<option value="">— choisir —</option>' + list.map(z => `<option value="${z[0]},${z[1]}">[${z[0]}][${z[1]}] ${esc(z[2])} (${esc(z[3])})</option>`).join('');
+		// recherche : chaque mot tapé doit se trouver dans le nom du lieu ou le pseudo du joueur (sans casse ni accents)
+		const norm = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		for (const z of list) z.key = norm(z[2] + ' ' + z[3]);
+		const fill = q => {
+			const words = norm(q).split(/\s+/).filter(Boolean);
+			const found = words.length ? list.filter(z => words.every(w => z.key.includes(w))) : list;
+			const n = found.length, s = n > 1 ? 's' : '';
+			const head = !words.length ? '— choisir —' : n ? `— ${n} lieu${n > 1 ? 'x' : ''} trouvé${s} —` : '— aucun lieu trouvé —';
+			sel.innerHTML = `<option value="">${head}</option>` + found.map(z => `<option value="${z[0]},${z[1]}">[${z[0]}][${z[1]}] ${esc(z[2])} (${esc(z[3])})</option>`).join('');
+			return found;
+		};
+		fill('');
+		const find = document.getElementById('museum-find');
+		find.oninput = () => fill(find.value);
+		// Entrée : un seul lieu trouvé, on y va ; plusieurs, la liste prend la main (flèches pour choisir)
+		find.onkeydown = e => {
+			if (e.key !== 'Enter') return;
+			e.preventDefault();
+			const found = fill(find.value);
+			if (found.length === 1) { go(found[0][0], found[0][1]); find.blur(); }
+			else if (found.length) sel.focus();
+		};
 		// choisir un lieu suffit : téléportation directe
 		sel.onchange = () => { if (sel.value) { const [x, y] = sel.value.split(',').map(Number); go(x, y); sel.blur(); } };
 	} catch (e) { console.warn(e); }

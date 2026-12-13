@@ -529,6 +529,7 @@ ul.mxlogged li.mxconnect.signup a { width: auto; padding: 8px 12px 0; white-spac
 .museumbar select { font-size: 8pt; max-width: 360px; }
 .museumbar .credits { font-size: 7pt; opacity: .85; }
 .museumbar input.tp { width: 52px; font-size: 8pt; }
+.museumbar input.find { width: 190px; font-size: 8pt; }
 
 /* barre du haut : lien vers le musée (Monde d'origine), juste après le logo Muxxu */
 ul.mxdirectnav li.museumlink a, ul.mxdirectnav li.photoslink a { height: 34px; line-height: 34px; padding: 0 12px; font-weight: bold; }
