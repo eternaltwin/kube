@@ -3,6 +3,8 @@
 // play : jeton de la partie ouverte (une seule à la fois par compte) ; kicked : partie ouverte ailleurs depuis
 export const net = { online: false, logged: false, me: null, play: null, kicked: false, onKicked: null };
 
+import { showMaintenance } from './maintenance-screen.js';
+
 const URL_API = new URL('api/', document.baseURI).href;   // à côté des pages (toutes à la racine du site)
 
 // requêtes lancées d'avance : une page demande ses données dès son chargement, pendant que site.js vérifie le compte
@@ -33,6 +35,11 @@ async function send(action, data, { keepalive = false } = {}) {
 	let j = null;
 	try { j = await r.json(); } catch (e) { }
 	if (!j) throw Object.assign(new Error('Le serveur ne répond pas.'), { offline: true });
+	// maintenance : écran plein, et la réponse n'arrive jamais à la page (rien n'est effacé ni marqué comme enregistré)
+	if (j.maintenance?.text && action === 'me' || j.code === 'maintenance') {
+		showMaintenance(j.maintenance || { text: j.error });
+		return new Promise(() => { });
+	}
 	// partie arrêtée : ouverte ailleurs (other_game) ou Dématérialisateur utilisé (dtc)
 	if ((j.code === 'other_game' || j.code === 'dtc') && !net.kicked) { net.kicked = true; if (net.onKicked) net.onKicked(j.code); }
 	if (j.error) throw Object.assign(new Error(j.error), { status: r.status, code: j.code });

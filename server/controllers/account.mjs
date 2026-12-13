@@ -6,6 +6,7 @@ import { fail } from '../core/context.mjs';
 import { jenc, mbLen, str } from '../core/values.mjs';
 import { PASS_MIN } from '../game/constants.mjs';
 import { gameCfg, announceGet } from '../game/settings.mjs';
+import { maintenanceGet } from '../game/maintenance-mode.mjs';
 import {
 	me, logIn, needMe, needMember, accountOut, avatarUrl, addTokens, hashPassword, verifyPassword, NO_PASSWORD,
 	guestCookieIssue, guestCookiePlayer, guestCookieClear, loginLimit, lockSignup,
@@ -21,6 +22,9 @@ export async function meAction(ctx) {
 	const etwin = etwinCfg() !== null;   // connexion avec Eternaltwin : le site n'offre plus l'inscription par mot de passe
 	// avec Eternaltwin, une partie de visiteur n'est plus une connexion au site : seulement une partie à relier
 	if (p && p.is_guest && etwin) p = null;
+	// maintenance : rien du compte n'est envoyé ni modifié, seulement le message (les administrateurs entrent normalement)
+	const maintenance = await maintenanceGet(ctx);
+	if (maintenance && !p?.is_admin) return { logged: false, maintenance: { text: maintenance.text, etwin } };
 	const announce = await announceGet(ctx);
 	if (!p) {
 		const g = await guestCookiePlayer(ctx);
@@ -31,7 +35,7 @@ export async function meAction(ctx) {
 	// visiteur sans clé de reprise (parties commencées avant elle) : on lui en donne une
 	if (p.is_guest && (await guestCookiePlayer(ctx))?.id !== p.id) await guestCookieIssue(ctx, p.id);
 	await ctx.db.q('UPDATE players SET last_seen = CURRENT_TIMESTAMP, last_ip = ? WHERE id = ?', [ctx.ip || null, p.id]);
-	return { ...(await accountOut(ctx, p)), etwin, etwinLinked: p.etwin_id !== null, announce, ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }) };
+	return { ...(await accountOut(ctx, p)), ...(maintenance ? { maintenanceOn: true } : {}), etwin, etwinLinked: p.etwin_id !== null, announce, ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }) };
 }
 
 export async function register(ctx) {

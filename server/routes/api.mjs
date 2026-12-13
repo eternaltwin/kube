@@ -4,7 +4,8 @@ import express from 'express';
 import pg from 'pg';
 import { Ctx, HttpError, Binary, fail } from '../core/context.mjs';
 import { publish } from '../realtime.mjs';
-import { needAdmin } from '../game/players.mjs';
+import { needAdmin, me } from '../game/players.mjs';
+import { maintenanceGet, MAINTENANCE_OPEN } from '../game/maintenance-mode.mjs';
 import * as account from '../controllers/account.mjs';
 import * as game from '../controllers/game.mjs';
 import * as shop from '../controllers/shop.mjs';
@@ -40,6 +41,7 @@ const ADMIN = {
 	rollback: tools.rollback, rentals: tools.rentals, rental_set: tools.rentalSet, status: tools.status,
 	tokens_all: tools.tokensAll, activity: dashboard.activity,
 	log: journal.log, zone_who: journal.zoneWho, announce: journal.announce, announce_set: journal.announceSet,
+	maintenance: journal.maintenance, maintenance_set: journal.maintenanceSet,
 	patchnotes: patchnotes.adminList, patchnote_save: patchnotes.adminSave, patchnote_delete: patchnotes.adminDelete,
 };
 const ACTIONS = {
@@ -135,7 +137,13 @@ async function api(req, res, action) {
 	if (req.get('X-Kube') !== '1') return res.status(403).set('Cache-Control', 'no-store').json({ error: 'Requête refusée.' });
 	const fn = typeof action === 'string' && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
 	if (!fn) return res.status(404).set('Cache-Control', 'no-store').json({ error: 'Action inconnue.' });
-	await run(req, res, fn, body(req), 'API');
+	// mode maintenance : tout est refusé, sauf aux administrateurs
+	const gated = MAINTENANCE_OPEN.has(action) ? fn : async ctx => {
+		const m = await maintenanceGet(ctx);
+		if (m && !(await me(ctx))?.is_admin) fail(m.text, 503, { code: 'maintenance' });
+		return fn(ctx);
+	};
+	await run(req, res, gated, body(req), 'API');
 }
 
 export function apiRouter() {

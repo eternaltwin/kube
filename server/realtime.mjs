@@ -469,6 +469,8 @@ export function publish(m) {
 		for (const ws of clients.keys()) send(ws, msg);
 	} else if (t === 'relog') {   // droits changés : connexion fermée, le jeu se reconnecte avec un jeton neuf
 		for (const [ws, c] of clients) if (c.id === m.pid) ws.close();
+	} else if (t === 'maintenance') {   // tous sauf les administrateurs : au retour, rtAllowed les refuse
+		for (const [ws, c] of clients) if (!c.inv) ws.close();
 	} else if (t === 'kick') {   // compte banni, ou Dématérialisateur utilisé (why = 'dtc') : déconnexion
 		const why = m.why === 'dtc' ? 'dtc' : null;
 		for (const [ws, c] of clients) if (c.id === m.pid) kick(ws, why);

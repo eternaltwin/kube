@@ -1,7 +1,9 @@
-// Admin : journal des actions des administrateurs, « qui a touché à cette zone ? », annonce générale.
+// Admin : journal des actions des administrateurs, « qui a touché à cette zone ? », annonce générale, maintenance.
 import { fail } from '../../core/context.mjs';
 import { int, ts, jdec, isObj, mbSubstr } from '../../core/values.mjs';
 import { setting, setSetting } from '../../game/settings.mjs';
+import { maintenanceGet, MAINTENANCE_TEXT } from '../../game/maintenance-mode.mjs';
+import { publish } from '../../realtime.mjs';
 
 // ------------------------------------------------------------------ journal des actions admin
 // actions qui changent quelque chose (les aperçus et les lectures ne sont pas notés) : condition sur ce qui a été envoyé
@@ -9,6 +11,7 @@ const WRITES = {
 	act: () => true, shop_set: () => true, prices_set: () => true, game_set: () => true, rewards_set: () => true,
 	cheat_clear: () => true, mod_set: () => true, gifts_drop: () => true, gifts_clear: () => true,
 	rollback: i => !!int(i.go ?? 0), tokens_all: i => !!int(i.go ?? 0), rental_set: () => true, announce_set: () => true,
+	maintenance_set: () => true,
 	patchnote_save: () => true, patchnote_delete: () => true,
 	status: i => !!int(i.clear ?? 0),
 };
@@ -75,9 +78,20 @@ export async function announce(ctx) {
 	return { announce: isObj(a) ? a : null };
 }
 export async function announceSet(ctx) {
-	const text = ctx.str('text', 300), hours = ctx.int('hours');
+	const text = ctx.str('text', 600), hours = ctx.int('hours');
 	if (!text) { await setSetting(ctx, 'announce', null); return { ok: true }; }
 	if (hours < 0 || hours > 24 * 365) fail('Durée invalide.');
 	await setSetting(ctx, 'announce', { text, until: hours ? Date.now() + hours * 3600000 : 0, at: Date.now() });
+	return { ok: true };
+}
+
+// ------------------------------------------------------------------ mode maintenance (server/game/maintenance-mode.mjs)
+export async function maintenance(ctx) {
+	return { maintenance: await maintenanceGet(ctx), standard: MAINTENANCE_TEXT };
+}
+export async function maintenanceSet(ctx) {
+	if (!ctx.in.on) { await setSetting(ctx, 'maintenance', null); return { ok: true }; }
+	await setSetting(ctx, 'maintenance', { text: ctx.str('text', 300) || MAINTENANCE_TEXT, at: Date.now() });
+	publish({ t: 'maintenance' });   // les joueurs déjà en jeu sont coupés du temps réel
 	return { ok: true };
 }

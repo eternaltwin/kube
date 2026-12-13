@@ -7,6 +7,7 @@
 //   une zone où l'administration a téléporté le joueur, ou au début d'une partie près d'un lieu autorisé.
 // Chaque tentative est notée dans cheat_log (onglet Anti-triche de l'administration) et augmente le score du joueur.
 // Les administrateurs ne sont pas contrôlés.
+import { maintenanceGet } from './maintenance-mode.mjs';
 import crypto from 'node:crypto';
 import { cfg } from '../config.mjs';
 import { fail, Ctx } from '../core/context.mjs';
@@ -453,6 +454,7 @@ export async function rtAllowed(d) {
 	const ctx = new Ctx({}, null);
 	try {
 		const p = await ctx.db.one('SELECT banned, is_admin, play_token FROM players WHERE id = ?', [int(d.pid)]);
+		if (p && !bool(p.is_admin) && await maintenanceGet(ctx)) return false;
 		return !!p && !bool(p.banned) && (!(d.inv || d.admin) || bool(p.is_admin)) && (d.w === 'museum' || (p.play_token ?? '') === String(d.play ?? ''));
 	} finally {
 		await ctx.close();

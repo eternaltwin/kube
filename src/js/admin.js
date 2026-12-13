@@ -718,18 +718,35 @@ async function degats() {
 
 // ================================================================== annonce générale
 async function annonce() {
-	const { announce: a } = await api('admin_announce');
+	const [{ announce: a }, { maintenance: m, standard }] = await Promise.all([api('admin_announce'), api('admin_maintenance')]);
 	const live = a && a.text && (!a.until || a.until > Date.now());
 	const DUR = [[0, 'sans date de fin'], [24, '1 jour'], [72, '3 jours'], [168, '7 jours'], [720, '30 jours']];
-	main.innerHTML = `<h1>Annonce générale</h1>
+	main.innerHTML = `<h1>Annonce et maintenance</h1>
+	<h2>Annonce générale</h2>
 	<p class="muted">Affichée en haut de toutes les pages du site (chaque joueur peut la fermer) et rappelée en jeu au lancement de la partie.
 		Une nouvelle annonce réapparaît même chez ceux qui avaient fermé la précédente.</p>
 	<div class="card">
 		<p>${live ? `<b>En ce moment :</b> « ${esc(a.text)} »${a.until ? ` — jusqu'au ${dt(a.until)}` : ''}` : '<span class="muted">Aucune annonce en ce moment.</span>'}</p>
-		<div class="row"><span>Texte</span><textarea id="an-text" maxlength="300" rows="3" style="flex:1">${live ? esc(a.text) : ''}</textarea></div>
+		<div class="row"><span>Texte</span><textarea id="an-text" maxlength="600" rows="5" style="flex:1;width:100%" placeholder="Première ligne : le titre">${live ? esc(a.text) : ''}</textarea></div>
 		<div class="row"><span>Durée</span><select id="an-h">${DUR.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
 		<div class="toolbar" style="margin-top:10px"><button id="an-go">Publier</button>${live ? '<button class="danger" id="an-del">Retirer l\'annonce</button>' : ''}<span id="an-msg"></span></div>
+	</div>
+	<h2>Mode maintenance</h2>
+	<p class="muted">Ferme le jeu et le site à tout le monde, sauf aux administrateurs : plus personne ne peut entrer dans le Monde ni agir.
+		Les joueurs déjà connectés sont arrêtés.</p>
+	<div class="card">
+		<p>${m ? '<b style="color:#e0533f">Maintenance active : le jeu est fermé.</b>' : '<span class="muted">Le jeu est ouvert.</span>'}</p>
+		<div class="row"><span>Message</span><textarea id="mt-text" maxlength="300" rows="2" style="flex:1;width:100%">${esc(m ? m.text : standard)}</textarea></div>
+		<div class="toolbar" style="margin-top:10px">${m ? '<button id="mt-off">Rouvrir le jeu</button><button class="ghost" id="mt-on">Changer le message</button>' : '<button class="danger" id="mt-on">Mettre en maintenance</button>'}<span id="mt-msg"></span></div>
 	</div>`;
+	const mt = async (on, ask) => {
+		if (ask && !confirm(ask)) return;
+		try { await api('admin_maintenance_set', { on, text: main.querySelector('#mt-text').value.trim() }); await annonce(); }
+		catch (e) { main.querySelector('#mt-msg').textContent = e.message; }
+	};
+	main.querySelector('#mt-on').onclick = () => mt(1, m ? '' : 'Mettre Kube en maintenance ? Les joueurs seront arrêtés.');
+	const off = main.querySelector('#mt-off');
+	if (off) off.onclick = () => mt(0, '');
 	const msg = main.querySelector('#an-msg');
 	main.querySelector('#an-go').onclick = async () => {
 		const text = main.querySelector('#an-text').value.trim();
@@ -794,7 +811,7 @@ async function patchnotes(editId = 0) {
 const ACTION_LABELS = {
 	act: 'Fiche joueur', shop_set: 'Boutique (kubes rachetés)', prices_set: 'Prix des objets', game_set: 'Réglages du jeu', rewards_set: 'Récompenses',
 	cheat_clear: 'Anti-triche effacé', mod_set: 'Modération', gifts_drop: 'Cadeaux posés', gifts_clear: 'Cadeaux retirés', rollback: 'Dégâts annulés',
-	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées',
+	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées',
 };
 function actionText(it) {
 	const d = it.detail || {}, item = k => (ITEMS.find(i => i[0] === k) || [k, k])[1];
@@ -816,6 +833,7 @@ function actionText(it) {
 	if (it.action === 'rollback') return `${nf(d.cells || 0)} kube(s) remis, ${d.hours} h${d.zx !== undefined && d.zx !== '' ? `, zone [${d.zx}][${d.zy}] ± ${d.r || 0}` : ''}`;
 	if (it.action === 'tokens_all') return `${nf(d.n)} jetons × ${nf(d.count || 0)} joueurs${d.days ? ` (venus depuis ${d.days} j)` : ''}`;
 	if (it.action === 'rental_set') return `Zone [${d.zx}][${d.zy}] : ${{ extend: `${d.days > 0 ? '+' : ''}${d.days} jours`, end: 'terminée', give: `donnée à ${d.pseudo}` }[d.do] || d.do}`;
+	if (it.action === 'maintenance_set') return d.on ? `Fermé : « ${d.text} »` : 'Jeu rouvert';
 	if (it.action === 'announce_set') return d.text ? `« ${d.text} »` : 'Annonce retirée';
 	if (it.action === 'patchnote_save') return `« ${d.title} »${+d.id ? ' (modifié)' : +d.notify ? ' (joueurs notifiés)' : ''}`;
 	if (it.action === 'patchnote_delete') return `n° ${d.id}`;

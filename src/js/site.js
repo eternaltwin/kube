@@ -21,6 +21,7 @@ export function applyAccount(r) {
 	net.etwin = !!r.etwin;   // connexion avec Eternaltwin (les comptes se créent seulement par elle)
 	net.etwinChoice = r.logged ? null : r.etwinChoice || null;   // retour d'Eternaltwin sans joueur Kube : nouveau, ou ancien compte ?
 	net.announce = r.announce || null;   // annonce générale de l'admin
+	if (r.maintenanceOn !== undefined) net.maintenanceOn = !!r.maintenanceOn;
 	if (r.nf) net.nf = r.nf;   // notifications (enveloppe)
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
 	saveWallet({ tokens: r.player.tokens, pseudo: r.player.pseudo, registered: true, bonusDay: r.player.bonusDay, bonus5Next: r.player.bonus5Next || 0,
@@ -114,6 +115,10 @@ export function siteChrome({ active } = {}) {
 	top.querySelector('#mxcontent').appendChild(page);
 	page.style.display = '';
 	showAnnounce(top.querySelector('#mxcontent'));
+	siteReady.then(() => {
+		if (net.maintenanceOn) top.querySelector('#mxcontent').insertAdjacentHTML('afterbegin',
+			'<div class="siteMaintenance">Mode maintenance actif : seuls les administrateurs peuvent jouer. <a href="admin">Panneau admin</a></div>');
+	});
 	siteReady.then(() => notifChrome(top));
 }
 
@@ -124,7 +129,9 @@ async function showAnnounce(box) {
 	if (!a || localStorage.getItem('kube.announceSeen') === String(a.at)) return;
 	const el = document.createElement('div');
 	el.className = 'siteAnnounce';
-	el.innerHTML = `<span>📢 ${esc(a.text)}</span><a href="#" title="Fermer">×</a>`;
+	// première ligne en titre, quand l'annonce en a plusieurs
+	const lines = a.text.split('\n'), title = lines.length > 1 ? lines.shift() : '';
+	el.innerHTML = `${title ? `<b>${esc(title)}</b>` : ''}<span>${esc(lines.join('\n').trim())}</span><a href="#" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></a>`;
 	el.querySelector('a').onclick = e => {
 		e.preventDefault();
 		try { localStorage.setItem('kube.announceSeen', String(a.at)); } catch (err) { }
