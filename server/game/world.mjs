@@ -267,6 +267,20 @@ export async function blockNear(ctx, id, x, y, z, r = 1, down = 2, up = 1) {
 	}
 	return false;
 }
+// comme blockNear, pour un grand rayon (kube Ressort à portée d'un saut en pleine course) : lit seulement les kubes de ce type
+// posés dans les grandes zones touchées (peu nombreux), au lieu de demander chaque case une par une
+export async function blockNearWide(ctx, id, x, y, z, r, down = 14, up = 0) {
+	const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
+	const gx0 = Math.floor((x0 - r) / 256), gx1 = Math.floor((x0 + r) / 256), gy0 = Math.floor((y0 - r) / 256), gy1 = Math.floor((y0 + r) / 256);
+	for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+		const rows = await ctx.db.all('SELECT addr FROM world_edits WHERE gx = ? AND gy = ? AND block = ?', [gx, gy, id]);
+		for (const { addr } of rows) {
+			const a = Number(addr), bx = gx * 256 + (a & 255), by = gy * 256 + ((a >> 8) & 255), bz = a >> 16;
+			if (Math.abs(bx - x0) <= r && Math.abs(by - y0) <= r && bz >= z0 - down && bz <= z0 + up) return true;
+		}
+	}
+	return false;
+}
 // enregistre un kube posé (b) ou pris (0) ; les autres joueurs le voient tout de suite (fin de la requête)
 export async function writeBlock(ctx, me, x, y, z, b) {
 	const [bx, by, a] = addrOf(x, y, z);

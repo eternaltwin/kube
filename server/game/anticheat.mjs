@@ -19,7 +19,7 @@ import {
 } from './constants.mjs';
 import { gameCfg } from './settings.mjs';
 import { rentalsAll } from './zones.mjs';
-import { worldBlocks, blockNear } from './world.mjs';
+import { worldBlocks, blockNear, blockNearWide } from './world.mjs';
 
 export { ENERGY_SLACK };
 const SQRT2 = Math.SQRT2;
@@ -435,6 +435,9 @@ export function acCols(me) {
 // Vitesse : une réserve de kubes (ac_carry) se remplit à la vitesse maximale du joueur et se vide de la distance parcourue. Elle vaut
 // au plus MOVE_BANK secondes de déplacement : un retard du réseau se rattrape, mais personne ne va plus vite que le jeu ne le permet.
 export const moveSpeed = me => WALK * (RUN[int(itemsOf(me).baskets ?? 0)] ?? 4) * SQRT2 * 1.03;
+// distance à laquelle chercher le kube Ressort d'un saut : on avance en l'air pendant la montée (0,6 s, + marge) ; à 3 kubes
+// seulement, un escalier de Ressorts monté en courant était pris pour un vol (2026-12-13, signalé par un joueur)
+const springReach = me => Math.ceil(3 + moveSpeed(me) * 0.7);
 // Pris trop vite (vraie triche, pas un Téléport ni un Ressort) : la réserve tombe à MOVE_CAUGHT secondes. Sans ça, remis en arrière
 // mais réserve pleine, un jeu modifié repartait aussitôt en accéléré : en enchaînant, il allait aussi vite que le plafond du serveur.
 // Une seconde reste pour qu'un retard du réseau juste après ne compte pas comme une nouvelle triche ; un joueur normal n'est jamais pris.
@@ -481,7 +484,7 @@ export async function rtTooFast(r) {
 			const { x, y, z } = r;
 			// pas un vol : Ressort en dessous (rebonds, escalier de Ressorts), sol juste sous les pieds. (L'eau n'excuse rien : un
 			// nageur est à la surface, pieds sur une hauteur entière, et ses sauts hors de l'eau sont courts.)
-			if (await blockNear(ctx, B_JUMP, x, y, z, 3, 14, 0)) return;
+			if (await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 14, 0)) return;
 			const cells = [];
 			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let k = Math.floor(z - 1.1); k <= Math.floor(z - 0.01); k++)
 				if (k >= 0 && k <= 31) cells.push([Math.floor(x) + dx, Math.floor(y) + dy, k]);
@@ -539,7 +542,7 @@ async function checkOffland(ctx, me, x, y, z, arrived, polled = true) {
 	}
 	// Ressort en dessous (rebonds sans fin, même sans jouer ; escalier de Ressorts) : un appui, comme pour le relais. Un rebond
 	// monte bien plus haut que les 3 niveaux regardés sous les pieds
-	if (await blockNear(ctx, B_JUMP, x, y, z, 3, 14, 0)) { acSet(me, 'air', 0); return null; }
+	if (await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 14, 0)) { acSet(me, 'air', 0); return null; }
 	if (arrived || me.px === null) return null;
 	// terre touchée en chemin, entre les deux positions (case du trajet ou ses 4 voisines) : le compte repart de zéro
 	const px = me.px, py = me.py, pz = me.pz;
@@ -727,7 +730,7 @@ async function checkMove(ctx, me, x, y, z, tp) {
 	}
 	if (dz > 0 && !fast && await blockNear(ctx, B_JUMP, px, py, pz, 2, 2, 1)) return done(null);   // kube Ressort
 	// Ressort pris entre deux positions : il est alors sous le joueur, quelques niveaux plus bas
-	if (dz > 0 && !fast && await blockNear(ctx, B_JUMP, x, y, z, 3, 12, 0)) return done(null);
+	if (dz > 0 && !fast && await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 12, 0)) return done(null);
 	// Ressort posé par le joueur juste avant et déjà repris (ou annulé) : il a bien sauté dessus
 	if (dz > 0 && dz <= dh + 12 && !fast
 		&& await ctx.db.val("SELECT 1 FROM edit_log WHERE player_id = ? AND block = ? AND created_at > CURRENT_TIMESTAMP - INTERVAL '20' SECOND LIMIT 1", [me.id, B_JUMP])) return done(null);
