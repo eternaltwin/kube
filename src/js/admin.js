@@ -106,6 +106,35 @@ async function dashboard() {
 	}
 	main.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openPlayer(+tr.dataset.id));
 	gfxCard(main.querySelector('.grid.tiles'));
+	storageCard(main.querySelector('.grid.charts'));
+}
+
+// taille du monde : zones créées, place prise (ce qui est irremplaçable, ce qui se refait seul), et ce qu'une année de plus
+// coûterait au rythme de la dernière semaine
+async function storageCard(after) {
+	let r;
+	try { r = await api('admin_storage'); } catch (e) { return; }
+	if (!main.contains(after)) return;
+	const card = document.createElement('div');
+	card.className = 'card storage';
+	const year = r.perDay * 365, tile = (l, v, sub) => `<div class="card tile"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`;
+	card.innerHTML = `<div class="head"><h2>Taille du monde</h2><span class="total">${nf(r.series.reduce((a, [, n]) => a + n, 0))} zones créées sur 30 jours</span></div>
+		<div class="grid tiles">
+			${tile('Zones créées', nf(r.zones), 'grandes zones de 256 × 256 kubes')}
+			${tile('Terrain d\'origine', bytes(r.terrain + r.kept), 'irremplaçable, avec les îles gardées')}
+			${tile('Kubes modifiés', bytes(r.edits), 'dans la base, irremplaçable')}
+			${tile('Historique', bytes(r.log), '30 derniers jours, puis effacé')}
+			${tile('Base de données', bytes(r.db), 'en tout')}
+			${tile('Fichiers pour le jeu', bytes(r.cache), 'se refont tout seuls')}
+			${r.raw ? tile('Raccourcis', bytes(r.raw), 'zones qui servent en ce moment, effacés ensuite') : ''}
+		</div>
+		<div class="chart"><svg></svg></div>
+		<p class="muted">${r.perDay ? `Au rythme des 7 derniers jours (${nf(r.perDay)} zones par jour) : environ <b>${bytes(year * (r.terrainZone + r.cacheZone))}</b>
+			de fichiers de plus en un an, dont ${bytes(year * r.terrainZone)} de terrain d'origine (le reste se refait tout seul ;
+			les raccourcis ne s'accumulent pas).
+			Les kubes modifiés grandissent à part, avec ce que les joueurs construisent.` : 'Aucune zone créée ces 7 derniers jours.'}</p>`;
+	after.insertAdjacentElement('afterend', card);
+	barChart(card.querySelector('svg'), r.series, 'Zones créées');
 }
 
 // rendu des joueurs : mode shader de la montre Kwatch (et son moment de la journée), Mode HD. Noté avec la position du jeu

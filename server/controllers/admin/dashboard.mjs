@@ -4,6 +4,9 @@ import { jdec, isObj, vals, ts, ymd, time } from '../../core/values.mjs';
 import { ONLINE_SECONDS } from '../../game/constants.mjs';
 import { RENTAL_SELECT, rentalOut, rentalsAll } from '../../game/zones.mjs';
 import { avatarUrl, history } from '../../game/players.mjs';
+import { DIR as WORLD_DIR, KEEP_FILE } from '../../game/world.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // en jeu = le jeu ouvert envoie sa position toutes les 2 s ; jeu fermé depuis 30 s = hors ligne
 export const ONLINE = `pos_at > CURRENT_TIMESTAMP(3) - INTERVAL '${ONLINE_SECONDS}' SECOND`;
@@ -133,3 +136,46 @@ export async function gfx(ctx) {
 	}
 	return { online, week, list: rows.map(r => ({ id: r.id, pseudo: r.pseudo, gfx: r.gfx, online: !!r.online, seen: ts(r.last_seen) })) };
 }
+
+// ------------------------------------------------------------------ taille du monde (carte du tableau de bord)
+// Une grande zone a un fichier .bin.gz (son terrain d'origine, la référence) dès qu'elle est créée : sa date dit quand. Le reste du
+// dossier (.z, .t, .land, bruts .bin) se refait tout seul depuis ce .gz. Lire la date de chaque fichier coûte quand il y en a des
+// centaines de milliers : chiffres gardés 10 minutes.
+let storageMemo = null;
+async function scanDir(dir, each) {
+	let names;
+	try { names = await fs.promises.readdir(dir); } catch { return; }
+	for (let i = 0; i < names.length; i += 256)
+		await Promise.all(names.slice(i, i + 256).map(async n => { try { each(n, await fs.promises.stat(path.join(dir, n))); } catch { } }));
+}
+export async function storage(ctx) {
+	if (storageMemo && storageMemo.at > Date.now() - 600000) return storageMemo.r;
+	let zones = 0, terrain = 0, cache = 0, raw = 0, kept = 0;
+	const perDay = new Map();
+	await scanDir(WORLD_DIR, (n, st) => {
+		if (n.endsWith('.bin.gz')) {
+			zones++; terrain += st.size;
+			const d = ymd(Math.floor(st.mtimeMs / 1000));
+			perDay.set(d, (perDay.get(d) ?? 0) + 1);
+		} else if (n.endsWith('.bin')) raw += st.size;   // brut de 2 Mo : raccourci des zones qui servent, effacé quand elles ne servent plus
+		else if (/\.bin\.(z|t|ta|land)$/.test(n)) cache += st.size;
+	});
+	// îles de l'ancien monde gardées (u0.keep et u0-v1) : irremplaçables aussi
+	await scanDir(WORLD_DIR + '-v1', (n, st) => { if (n.endsWith('.bin.gz')) kept += st.size; else if (n.endsWith('.bin')) raw += st.size; });
+	try { kept += (await fs.promises.stat(KEEP_FILE)).size; } catch { }
+	const now = time(), series = [];
+	for (let i = DAYS; i >= 0; i--) { const d = ymd(now - i * 86400); series.push([d, perDay.get(d) ?? 0]); }
+	// rythme : moyenne des 7 derniers jours complets (pas aujourd'hui, commencé)
+	const week = series.slice(-8, -1).reduce((a, [, n]) => a + n, 0) / 7;
+	const [db, edits, log] = (await Promise.all([
+		ctx.db.val('SELECT pg_database_size(current_database())'),
+		ctx.db.val("SELECT pg_total_relation_size('world_edits')"), ctx.db.val("SELECT pg_total_relation_size('edit_log')"),
+	])).map(Number);
+	const r = {
+		zones, terrain, cache, raw, kept, db, edits, log, series,
+		perDay: Math.round(week), terrainZone: zones ? terrain / zones : 0, cacheZone: zones ? cache / zones : 0,
+	};
+	storageMemo = { at: Date.now(), r };
+	return r;
+}
+

@@ -140,3 +140,9 @@
 #admin .field > input, #admin .field > textarea { display: block; width: 100%; box-sizing: border-box; margin: 3px 0 0; }
 #admin .field .smileybar { width: auto; }
 #admin .field .fpreview { max-width: none; }
+/* tableau de bord : taille du monde */
+#admin .storage .head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+#admin .storage .head h2 { border: 0; margin: 0; padding-bottom: 4px; }
+#admin .storage .head .total { font-size: 8pt; color: var(--text-secondary); }
+#admin .storage .tiles .tile { box-shadow: none; }
+#admin .storage .tiles .tile .value { font-size: 14pt; }
