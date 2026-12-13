@@ -12,10 +12,13 @@ export const BLOCK_POWER = POWER / 125;   // 125 kubes pris/posés par jour
 export const ZONE = 32;                   // une zone = 32 x 32 kubes (GameConst.ZONEBITS = 5)
 
 // le jour du jeu change à minuit heure de Paris, pour tout le monde (comme le serveur) : [année, mois, jour]
+// (le format est créé une seule fois : le construire coûte cher, et le jeu demande la date à chaque image)
+let parisFmt = null;
 function parisParts() {
 	const d = new Date();
 	try {
-		const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(d);
+		parisFmt = parisFmt || new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric' });
+		const p = parisFmt.formatToParts(d);
 		const v = t => +p.find(x => x.type === t).value;
 		return [v('year'), v('month'), v('day')];
 	} catch (e) { return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; }   // navigateur sans fuseaux horaires : heure de l'appareil

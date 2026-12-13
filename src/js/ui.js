@@ -397,6 +397,13 @@ export class UI {
 		buf.getContext('2d').putImageData(this.miniImg, 0, 0);
 		}
 		const c = this.miniCtx, S = this.mini.width;
+		// rien n'a changé depuis l'image d'avant (même position, même angle, mêmes repères et amis) : le dessin est déjà là
+		// (refait quand même toutes les 0,5 s, avec les pixels)
+		const pins = Array.isArray(g.state.pins) ? g.state.pins.slice(0, pinsAllowed(g.state.items)) : [];   // niveau 2 : 1, 3 : 2, 4 : 3
+		const gps = gpsOk(g.state.items) ? g.gpsFriends || [] : [];
+		const key = [g.px, g.py, g.angle, S, !!g.state.items.compass, JSON.stringify(pins), JSON.stringify(gps.map(f => [f.x, f.y, f.pseudo]))].join('|');
+		if (!rebuild && key === this._miniKey) return;
+		this._miniKey = key;
 		c.setTransform(1, 0, 0, 1, 0, 0);
 		c.clearRect(0, 0, S, S);
 		// le trou du panneau fait 130 px : la carte s'arrête 1 px avant le bord sombre, comme l'original
@@ -459,7 +466,6 @@ export class UI {
 		}
 		// Boussole niveaux 2 à 4 : repères posés sur la page Carte (1 à 3), chacun de sa couleur. Loin : une flèche sur le bord du
 		// cercle, vers le repère, de la taille de celle de la boussole ; assez près pour être sur la mini-carte : un point à sa place.
-		const pins = Array.isArray(g.state.pins) ? g.state.pins.slice(0, pinsAllowed(g.state.items)) : [];   // niveau 2 : 1, 3 : 2, 4 : 3
 		for (const p of pins) {
 			const dx = p.x - g.px, dy = p.y - g.py, a = Math.atan2(dy, dx) - g.angle - Math.PI / 2, d = Math.hypot(dx, dy) * scale;
 			c.save();
@@ -477,7 +483,7 @@ export class UI {
 		}
 		// balise GPS (Boussole niveau 4) : amis réciproques, en vert, comme les repères (point sur la mini-carte, sinon flèche au bord),
 		// avec l'initiale de leur pseudo
-		if (gpsOk(g.state.items)) for (const f of g.gpsFriends || []) {
+		for (const f of gps) {
 			const dx = f.x - g.px, dy = f.y - g.py, a = Math.atan2(dy, dx) - g.angle - Math.PI / 2, d = Math.hypot(dx, dy) * scale;
 			const near = d < RAD - 4, r = near ? d : RAD + 1;
 			c.save();
