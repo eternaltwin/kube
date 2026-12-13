@@ -168,6 +168,7 @@ Ses données sont en mémoire : elles repartent de zéro à chaque redémarrage 
 Le « musée » montre le monde de 2010 tel qu'il était à la fermeture du jeu. Il est lu dans `archive/` (ou `KUBE_ARCHIVE` :
 `zones.json` et `w/…/*.bin`), fichiers produits à partir de l'export de la base d'origine ; sans ce dossier, le musée est
 simplement indisponible. Pour les fabriquer à partir de l'archive publique d'Eternaltwin : voir `tools/musee/README.md`.
+La carte du musée (page `cartemusee`) utilise en plus `archive/carte/`, fabriqué par `node tools/musee/carte.mjs archive`.
 
 ## 8. Vérifier
 

@@ -33,12 +33,18 @@ Il faut Docker et Python 3.
 
 Le conteneur peut ensuite être supprimé (`docker rm -f kube-archive-pg`).
 
+6. Carte du musée (page `cartemusee`, facultatif) : `node tools/musee/carte.mjs archive` (depuis la racine du site, quelques
+   minutes). Il fabrique la vue de loin, `archive/carte/<niveau>/<tx>_<ty>.png` et `archive/carte/index.json` (environ 250 Mo) :
+   au niveau 0, un pixel pour 8 × 8 kubes ; chaque niveau suivant est deux fois moins détaillé. De près, la page lit les grandes
+   zones elles-mêmes. Sans ces images, seule la vue de près marche.
+
 ## Ce que contient l'export
 
 - `w/<cx div 16>/<cx>_<cy>.bin` : une grande zone de 256 × 256 × 32 kubes, telle qu'enregistrée dans la base
   (un octet `0x11`, puis le RLE d'Eternaltwin compressé en deflate brut). Les numéros de kubes 1 à 77 sont ceux du jeu ;
   78 (« Inconnu ») devient 0. Rangement des kubes : x + y × 256 + z × 65 536.
 - `zones.json` : les zones nommées, `[x, y, nom, propriétaire, description (texte), année de fin de location]`.
+- `carte/` (étape 6) : images de la carte du musée, vue du dessus ; `index.json` liste celles qui existent à chaque niveau.
 
 Le jeu les lit directement (fichiers statiques, sans passer par l'API) dans `src/js/zones.js` : il télécharge `archive/w/…/*.bin` quand le joueur
 visite le musée (`play?origine`) et les décode lui-même ; la page du musée (`src/js/pages/musee.js`) lit `archive/zones.json`.

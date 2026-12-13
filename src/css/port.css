@@ -198,6 +198,17 @@ ul.shop .owned { text-align: center; color: #0c6f28; font-weight: bold; margin-t
 	padding: 4px 9px; cursor: pointer; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mapzones button:hover { background: #5b6c92; }
 #mapzones button.me { background: #a32b22; border-color: #6e1b15; }
+/* carte du Monde d'origine (cartemusee) : barre sous la carte (ma position, recherche, zone, zone choisie) */
+#originbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; font: 8pt Verdana, sans-serif; color: #2c3750; }
+#originbar input[type=search] { width: 200px; font: 8pt Verdana, sans-serif; padding: 3px 6px; }
+#originbar button { font: bold 8pt Verdana, sans-serif; color: #fff; background: #44526F; border: 1px solid #2c3750; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+#originbar button:hover { background: #5b6c92; }
+#originbar button.me { background: #a32b22; border-color: #6e1b15; }
+#originbar button.me:hover { background: #c23a30; }
+#origin-sel { flex: 1 1 100%; }
+#origin-sel:empty { display: none; }
+#origin-sel a.go { display: inline-block; margin-left: 8px; font: bold 8pt Verdana, sans-serif; color: #fff; background: #3d6a4a; border: 1px solid #284733; border-radius: 6px; padding: 3px 10px; text-decoration: none; }
+#origin-sel a.go:hover { background: #4d845c; }
 #mapzones button.me:hover { background: #c23a30; }
 #mapzones button.shared { background: #3d6a4a; border-color: #284733; }
 #mapzones button.shared:hover { background: #4d845c; }

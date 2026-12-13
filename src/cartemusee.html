@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="darkreader-lock"><meta name="color-scheme" content="light only">
+<title>Kube - Carte du Monde d'origine</title>
+<link rel="icon" href="favicon.ico">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/app/kube-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/muxxu.css">
+<link rel="stylesheet" href="css/kube.css">
+<link rel="stylesheet" href="css/port.css">
+</head>
+<body>
+<div id="page" style="display:none">
+	<p id="tuto" style="display:block">Carte du <b>Monde d'origine</b> : tout le monde archivé. Faites glisser la carte, zoomez avec la molette ou les loupes ;
+		de près, on voit chaque kube. Cliquez sur une zone pour y aller. <a href="play?origine">Retour au musée</a></p>
+	<div id="swf_map">
+		<canvas id="worldmap" width="766" height="510"></canvas>
+		<div id="maptools">
+			<img src="img/game/zoom_minus.png" alt="Zoom -" id="zminus" title="Dézoomer">
+			<img src="img/game/zoom_plus.png" alt="Zoom +" id="zplus" title="Zoomer">
+		</div>
+		<div id="mapinfo"></div>
+		<div id="mapopts">
+			<label title="Noms des lieux célèbres sur la carte"><input type="checkbox" id="mapnames" checked> Noms</label>
+			<label title="Quadrillage des zones (32 x 32 kubes) quand on est assez près"><input type="checkbox" id="mapgrid" checked> Zones</label>
+		</div>
+	</div>
+	<div id="originbar">
+		<button type="button" id="gome" class="me" title="Centrer la carte là où vous étiez dans le musée">Ma position</button>
+		<input type="search" id="origin-find" placeholder="Rechercher un lieu ou un joueur" autocomplete="off">
+		Zone [<input type="number" id="origin-x" class="tp">][<input type="number" id="origin-y" class="tp">] <button type="button" id="origin-xy">Voir</button>
+		<span id="origin-sel"></span>
+	</div>
+	<div id="mapzones"></div>
+</div>
+<script type="module" src="js/pages/cartemusee.js"></script>
+</body>
+</html>

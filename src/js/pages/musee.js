@@ -11,7 +11,8 @@ export async function setupMuseum(game) {
 		C'est un musée : promenez-vous, rien ne se pose ni ne se prend. <a href="choisir">Revenir à ma partie</a></p>
 		<p class="lieux">Lieux célèbres : <input type="search" id="museum-find" class="find" placeholder="Rechercher un nom ou un joueur" autocomplete="off">
 		<select id="museum-zones"><option value="">Chargement…</option></select>
-		· Zone [<input type="number" id="museum-x" class="tp">][<input type="number" id="museum-y" class="tp">] <a href="#" id="museum-xy">Y aller</a></p>
+		· Zone [<input type="number" id="museum-x" class="tp">][<input type="number" id="museum-y" class="tp">] <a href="#" id="museum-xy">Y aller</a>
+		· <a href="cartemusee" id="museum-map" title="Tout le Monde d'origine vu du dessus, avec les lieux célèbres">Voir la carte du musée</a></p>
 		<p class="credits">Source : <a href="https://gitlab.com/eternaltwin/kube/world-archive" target="_blank" rel="noopener">Eternaltwin</a></p>`;
 	document.querySelector('.portopts').before(box);
 	// les options de triche et de jetons n'ont pas de sens ici : seules la vue et l'affichage restent
@@ -99,6 +100,9 @@ export async function setupMuseum(game) {
 		// choisir un lieu suffit : téléportation directe
 		sel.onchange = () => { if (sel.value) { const [x, y] = sel.value.split(',').map(Number); go(x, y); sel.blur(); } };
 	} catch (e) { console.warn(e); }
+	// arrivée depuis la carte du musée (cartemusee, « Y aller ») : play?origine&zone=x,y ; retiré de l'adresse ensuite
+	const zq = /^(-?\d+),(-?\d+)$/.exec(new URLSearchParams(location.search).get('zone') || '');
+	if (zq) { history.replaceState(null, '', 'play?origine'); go(+zq[1], +zq[2]); }
 	const goXY = e => {
 		if (e) e.preventDefault();
 		const sx = document.getElementById('museum-x').value, sy = document.getElementById('museum-y').value;
