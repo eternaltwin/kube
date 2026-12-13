@@ -1,6 +1,6 @@
 // Habillage commun : barre Muxxu, bannière Kube, menu et pied de page.
 // Structure HTML relevée sur les pages d'origine archivées (web.archive.org, kube.muxxu.com 2010-2012).
-import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, GAMES, REWARDS } from './save.js';
+import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, GAMES, REWARDS, formatPost } from './save.js';
 import { net, api, prefetch } from './net.js';
 import { esc } from './text.js';
 import { notifChrome } from './notifs.js';
@@ -122,6 +122,12 @@ export function siteChrome({ active } = {}) {
 	siteReady.then(() => notifChrome(top));
 }
 
+// contenu d'une annonce (aussi pour son aperçu dans le panneau admin) : première ligne en titre quand il y en a plusieurs,
+// mise en forme et smileys comme sur le forum
+export function announceHtml(text) {
+	const lines = String(text).trim().split('\n'), title = lines.length > 1 ? lines.shift() : '';
+	return `${title ? `<div class="antitle">${formatPost(title)}</div>` : ''}<div class="antext">${formatPost(lines.join('\n').trim(), false, false, true)}</div>`;
+}
 // annonce générale de l'admin, en haut de chaque page, jusqu'à ce que le joueur la ferme (une nouvelle annonce revient)
 async function showAnnounce(box) {
 	await siteReady;
@@ -129,10 +135,8 @@ async function showAnnounce(box) {
 	if (!a || localStorage.getItem('kube.announceSeen') === String(a.at)) return;
 	const el = document.createElement('div');
 	el.className = 'siteAnnounce';
-	// première ligne en titre, quand l'annonce en a plusieurs
-	const lines = a.text.split('\n'), title = lines.length > 1 ? lines.shift() : '';
-	el.innerHTML = `${title ? `<b>${esc(title)}</b>` : ''}<span>${esc(lines.join('\n').trim())}</span><a href="#" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></a>`;
-	el.querySelector('a').onclick = e => {
+	el.innerHTML = `${announceHtml(a.text)}<a href="#" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></a>`;
+	el.querySelector(':scope > a').onclick = e => {
 		e.preventDefault();
 		try { localStorage.setItem('kube.announceSeen', String(a.at)); } catch (err) { }
 		el.remove();

@@ -6,6 +6,9 @@ import { loadAtlas } from './site.js';
 import { REWARDS, SHOP, formatPost } from './save.js';
 import { snapshot } from './avatar3d.js';
 import { esc } from './text.js';
+import { formatTools, bindFormatTools, announceHtml } from './site.js';
+import { SMILEY_BAR, smileySrc } from './save.js';
+import { patchnoteBody } from './patchnote.js';
 
 const main = document.getElementById('main');
 const tip = document.getElementById('tip');
@@ -716,6 +719,21 @@ async function degats() {
 	};
 }
 
+// ------------------------------------------------------------------ mise en forme des textes : boutons et smileys du forum
+const editTools = id => formatTools(id, false, false) + `<div class="smileybar">${SMILEY_BAR
+	.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
+// preview(texte) -> HTML : aperçu pendant qu'on écrit ; sans lui, les boutons seuls
+function bindEditTools(sel, preview) {
+	const t = main.querySelector(sel), box = t.parentNode;
+	bindFormatTools(box, preview);
+	box.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
+		const p = t.selectionStart ?? t.value.length;
+		t.value = t.value.slice(0, p) + im.dataset.c + t.value.slice(p);
+		t.focus();
+		t.dispatchEvent(new Event('input'));
+	});
+}
+
 // ================================================================== annonce générale
 async function annonce() {
 	const [{ announce: a }, { maintenance: m, standard }] = await Promise.all([api('admin_announce'), api('admin_maintenance')]);
@@ -727,17 +745,18 @@ async function annonce() {
 		Une nouvelle annonce réapparaît même chez ceux qui avaient fermé la précédente.</p>
 	<div class="card">
 		<p>${live ? `<b>En ce moment :</b> « ${esc(a.text)} »${a.until ? ` — jusqu'au ${dt(a.until)}` : ''}` : '<span class="muted">Aucune annonce en ce moment.</span>'}</p>
-		<div class="row"><span>Texte</span><textarea id="an-text" maxlength="600" rows="5" style="flex:1;width:100%" placeholder="Première ligne : le titre">${live ? esc(a.text) : ''}</textarea></div>
+		<div class="field">Texte<textarea id="an-text" maxlength="600" rows="5" placeholder="Première ligne : le titre">${live ? esc(a.text) : ''}</textarea>${editTools('an-text')}</div>
 		<div class="row"><span>Durée</span><select id="an-h">${DUR.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
 		<div class="toolbar" style="margin-top:10px"><button id="an-go">Publier</button>${live ? '<button class="danger" id="an-del">Retirer l\'annonce</button>' : ''}<span id="an-msg"></span></div>
 	</div>
 	<h2>Mode maintenance</h2>
 	<p class="muted">Ferme le jeu et le site à tout le monde, sauf aux administrateurs : plus personne ne peut entrer dans le Monde ni agir.
-		Les joueurs déjà connectés sont arrêtés.</p>
+		Les joueurs déjà connectés sont arrêtés.
+		Le texte ci-dessous est tout ce que dit l\'écran de maintenance : la première ligne en est le titre.</p>
 	<div class="card">
 		<p>${m ? '<b style="color:#e0533f">Maintenance active : le jeu est fermé.</b>' : '<span class="muted">Le jeu est ouvert.</span>'}</p>
-		<div class="row"><span>Message</span><textarea id="mt-text" maxlength="300" rows="2" style="flex:1;width:100%">${esc(m ? m.text : standard)}</textarea></div>
-		<div class="toolbar" style="margin-top:10px">${m ? '<button id="mt-off">Rouvrir le jeu</button><button class="ghost" id="mt-on">Changer le message</button>' : '<button class="danger" id="mt-on">Mettre en maintenance</button>'}<span id="mt-msg"></span></div>
+		<div class="field">Texte<textarea id="mt-text" maxlength="600" rows="7">${esc(m ? m.text : standard)}</textarea>${editTools('mt-text')}</div>
+		<div class="toolbar" style="margin-top:10px">${m ? '<button id="mt-off">Rouvrir le jeu</button><button class="ghost" id="mt-on">Changer le texte</button>' : '<button class="danger" id="mt-on">Mettre en maintenance</button>'}<span id="mt-msg"></span></div>
 	</div>`;
 	const mt = async (on, ask) => {
 		if (ask && !confirm(ask)) return;
@@ -748,6 +767,8 @@ async function annonce() {
 	const off = main.querySelector('#mt-off');
 	if (off) off.onclick = () => mt(0, '');
 	const msg = main.querySelector('#an-msg');
+	bindEditTools('#an-text', v => `<div class="siteAnnounce">${announceHtml(v)}</div>`);
+	bindEditTools('#mt-text', v => { const [t, ...r] = v.split('\n'); return `<strong>${formatPost(t)}</strong><br>${formatPost(r.join('\n').trim(), false, false, true)}`; });
 	main.querySelector('#an-go').onclick = async () => {
 		const text = main.querySelector('#an-text').value.trim();
 		if (!text) { msg.textContent = 'Texte de l\'annonce ?'; return; }
@@ -770,8 +791,8 @@ async function patchnotes(editId = 0) {
 		<code>//italique//</code>, <code>## Sous-titre</code> en début de ligne, smileys.</p>
 	<div class="card">
 		<h2 style="margin-top:0">${ed ? `Modifier « ${esc(ed.title)} »` : 'Nouveau patchnote'}</h2>
-		<div class="row"><span>Titre</span><input id="pn-title" maxlength="120" style="flex:1" value="${ed ? esc(ed.title) : ''}" placeholder="Ex. : Mise à jour du 9 décembre"></div>
-		<div class="row"><span>Texte</span><textarea id="pn-body" rows="12" maxlength="20000" style="flex:1">${ed ? esc(ed.body) : ''}</textarea></div>
+		<div class="field">Titre<input id="pn-title" maxlength="120" value="${ed ? esc(ed.title) : ''}" placeholder="Ex. : Mise à jour du 9 décembre"></div>
+		<div class="field">Texte<textarea id="pn-body" rows="14" maxlength="20000">${ed ? esc(ed.body) : ''}</textarea>${editTools('pn-body')}</div>
 		${ed ? '' : '<div class="row"><span></span><label><input type="checkbox" id="pn-notify" checked> Notifier tous les joueurs</label></div>'}
 		<div class="toolbar" style="margin-top:10px"><button id="pn-go">${ed ? 'Enregistrer' : 'Publier'}</button><button id="pn-prev">Aperçu</button>
 			${ed ? '<button id="pn-cancel">Annuler</button>' : ''}<span id="pn-msg"></span></div>
@@ -782,10 +803,11 @@ async function patchnotes(editId = 0) {
 		<div class="toolbar" style="margin-top:6px"><button data-ed="${p.id}">Modifier</button><button class="danger" data-del="${p.id}">Supprimer</button>
 		<a href="nouveautes#p${p.id}" target="_blank">Voir</a></div></div>`).join('') : '<p class="muted">Aucun patchnote pour l’instant.</p>'}`;
 	const msg = main.querySelector('#pn-msg'), val = id => main.querySelector(id).value.trim();
+	bindEditTools('#pn-body');
 	main.querySelector('#pn-prev').onclick = () => {
 		const pv = main.querySelector('#pn-preview');
 		pv.style.display = 'block';
-		pv.innerHTML = `<h3>${esc(val('#pn-title') || 'Sans titre')}</h3><div class="pnbody">${formatPost(val('#pn-body'))}</div>`;
+		pv.innerHTML = `<h3>${esc(val('#pn-title') || 'Sans titre')}</h3><div class="pnbody">${patchnoteBody(val('#pn-body'))}</div>`;
 	};
 	main.querySelector('#pn-go').onclick = async () => {
 		const title = val('#pn-title'), body = val('#pn-body');

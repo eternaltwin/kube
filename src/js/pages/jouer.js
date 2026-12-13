@@ -1,5 +1,5 @@
 // Page du jeu (jouer.html) : ouverture de la partie, options sous le jeu.
-import { siteChrome, loadAtlas, fileProtocolWarning, requireRegistered, net, api, applyAccount, siteReady, prefetch } from '../site.js';
+import { siteChrome, loadAtlas, fileProtocolWarning, requireRegistered, net, api, applyAccount, siteReady, prefetch, announceHtml } from '../site.js';
 import { loadState, today, loadWallet, saveWallet } from '../save.js';
 import { Game, TUTO } from '../game.js';
 import { GLASSES, TUNE0, TUNE_BASE, TUNE_BASE_V } from '../renderer.js';
@@ -86,7 +86,9 @@ if (requireRegistered()) {
 				// annonce de l'admin : rappelée en jeu une fois par session du navigateur
 				if (net.announce && !museum && sessionStorage.getItem('kube.announceGame') !== String(net.announce.at)) {
 					const a = net.announce;
-					setTimeout(() => { game.ui.notice('📢 ' + a.text); try { sessionStorage.setItem('kube.announceGame', String(a.at)); } catch (e) { } }, 4000);
+					setTimeout(() => { const d = document.createElement('div');   // sans les signes de mise en forme
+						d.innerHTML = announceHtml(a.text).replace(/<br>|<\/div>/g, ' $&');
+						game.ui.notice('📢 ' + d.textContent.trim()); try { sessionStorage.setItem('kube.announceGame', String(a.at)); } catch (e) { } }, 4000);
 				}
 				// 3D coupée en pleine partie (iPhone / iPad, en revenant d'une autre appli...) : on enregistre et on recharge la page
 				game.canvas.addEventListener('webglcontextlost', e => {

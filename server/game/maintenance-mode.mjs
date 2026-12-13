@@ -4,7 +4,9 @@
 import { isObj } from '../core/values.mjs';
 import { setting } from './settings.mjs';
 
-export const MAINTENANCE_TEXT = 'Kube est en maintenance. Revenez dans un moment !';
+// texte de l'écran, entièrement modifiable dans le panneau : première ligne en titre, puis le reste tel quel
+export const MAINTENANCE_TEXT = ['Le Monde de Kube est en travaux', 'Kube est en maintenance. Revenez dans un moment !',
+	'Vos constructions, votre inventaire et votre progression sont en sécurité.', '', 'Cette page se rechargera toute seule dès la réouverture.'].join('\n');
 export const MAINTENANCE_OPEN = new Set(['me', 'login', 'logout']);
 
 export async function maintenanceGet(ctx) {

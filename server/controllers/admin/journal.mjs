@@ -91,7 +91,7 @@ export async function maintenance(ctx) {
 }
 export async function maintenanceSet(ctx) {
 	if (!ctx.in.on) { await setSetting(ctx, 'maintenance', null); return { ok: true }; }
-	await setSetting(ctx, 'maintenance', { text: ctx.str('text', 300) || MAINTENANCE_TEXT, at: Date.now() });
+	await setSetting(ctx, 'maintenance', { text: ctx.str('text', 600) || MAINTENANCE_TEXT, at: Date.now() });
 	publish({ t: 'maintenance' });   // les joueurs déjà en jeu sont coupés du temps réel
 	return { ok: true };
 }

@@ -2,7 +2,7 @@
 // Une notification « patch » mène ici (nouveautes#p<id>) : ce patchnote est alors mis en avant.
 import { siteChrome, net, api, siteReady, prefetch } from '../site.js';
 import { esc } from '../text.js';
-import { formatPost } from '../save.js';
+import { patchnoteBody } from '../patchnote.js';
 prefetch('patchnotes');
 await siteReady;
 siteChrome({ active: 'nouveautes' });
@@ -12,25 +12,6 @@ const MONTHS = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'ao�
 // date à gauche de la frise : le jour en gros, le mois dessous (et l'année si ce n'est pas celle-ci)
 const dateBlock = t => { const d = new Date(t), y = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : '';
 	return `<div class="pndate" title="${day(t)}"><b>${d.getDate()}</b><i>${MONTHS[d.getMonth()]}${y}</i></div>`; };
-// sous-titres connus : une icône devant
-const ICONS = [[/^nouveaut/i, 'img/icons/r_found60.png?v=3'], [/^changement/i, 'img/icons/gerer.gif'], [/^correct/i, 'img/icons/tuto.gif']];
-// corps : les lignes qui commencent par « - » deviennent une liste à puces
-function body(text) {
-	const parts = formatPost(text).split(/(<span class="posttitle">[\s\S]*?<\/span>|<br>)/).filter(t => t !== '');
-	let out = '', li = [];
-	const flush = () => { if (li.length) out += '<ul class="pnlist">' + li.map(x => `<li>${x}</li>`).join('') + '</ul>'; li = []; };
-	for (const t of parts) {
-		if (t.startsWith('- ')) li.push(t.slice(2));
-		else if (t === '<br>') { if (!li.length) out += t; }
-		else {
-			flush();
-			const m = t.match(/^<span class="posttitle">([\s\S]*)<\/span>$/), ic = m && ICONS.find(([re]) => re.test(m[1].trim()));
-			out += ic ? `<span class="posttitle"><img src="${ic[1]}" alt="">${m[1]}</span>` : t;
-		}
-	}
-	flush();
-	return out.replace(/(<\/span>)<br>/g, '$1');
-}
 if (!net.online) box.innerHTML = '<p>Les nouveautés ne se voient qu’en ligne.</p>';
 else {
 	try {
@@ -38,7 +19,7 @@ else {
 		box.className = list.length ? 'pnjournal' : '';
 		box.innerHTML = list.length ? list.map(p => `<div class="patchnote" id="p${p.id}">${dateBlock(p.date)}
 			<h3>${esc(p.title)}</h3>
-			<div class="pnbody">${body(p.body)}</div></div>`).join('') : '<p class="muted">Aucun patchnote pour l’instant.</p>';
+			<div class="pnbody">${patchnoteBody(p.body)}</div></div>`).join('') : '<p class="muted">Aucun patchnote pour l’instant.</p>';
 		const at = location.hash && document.getElementById(location.hash.slice(1));
 		// patchnote demandé (notification, lien de l'admin) : son haut au cinquième de l'écran, ni collé en haut (on ne voyait plus
 		// le patchnote d'avant ni où l'on était) ni au milieu (2026-12-12, comme les nouveaux messages du forum)
