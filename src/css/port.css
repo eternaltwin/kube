@@ -536,7 +536,8 @@ ul.mxlogged li.mxconnect.signup a { width: auto; padding: 8px 12px 0; white-spac
 .museumbar { margin: 14px 0 0 34px; max-width: 812px; font-size: 8pt; color: #0b376e; background: rgba(255, 255, 255, .25); border: 1px dashed #0b376e; padding: 6px 10px; box-sizing: border-box; }
 .museumbar p { margin: 0 0 5px; }
 .museumbar p:last-child { margin: 0; }
-.museumbar a { color: #0b376e; }
+.museumbar a { color: #0b376e; white-space: nowrap; }   /* « Y aller », « Voir la carte du musée » : jamais coupés en fin de ligne */
+.museumbar .nobr { white-space: nowrap; }   /* « Zone [ ][ ] Y aller » d'un seul tenant */
 .museumbar select { font-size: 8pt; max-width: 360px; }
 .museumbar .credits { font-size: 7pt; opacity: .85; }
 .museumbar input.tp { width: 52px; font-size: 8pt; }

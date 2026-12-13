@@ -11,7 +11,7 @@ export async function setupMuseum(game) {
 		C'est un musée : promenez-vous, rien ne se pose ni ne se prend. <a href="choisir">Revenir à ma partie</a></p>
 		<p class="lieux">Lieux célèbres : <input type="search" id="museum-find" class="find" placeholder="Rechercher un nom ou un joueur" autocomplete="off">
 		<select id="museum-zones"><option value="">Chargement…</option></select>
-		· Zone [<input type="number" id="museum-x" class="tp">][<input type="number" id="museum-y" class="tp">] <a href="#" id="museum-xy">Y aller</a>
+		· <span class="nobr">Zone [<input type="number" id="museum-x" class="tp">][<input type="number" id="museum-y" class="tp">] <a href="#" id="museum-xy">Y aller</a></span>
 		· <a href="cartemusee" id="museum-map" title="Tout le Monde d'origine vu du dessus, avec les lieux célèbres">Voir la carte du musée</a></p>
 		<p class="credits">Source : <a href="https://gitlab.com/eternaltwin/kube/world-archive" target="_blank" rel="noopener">Eternaltwin</a></p>`;
 	document.querySelector('.portopts').before(box);
