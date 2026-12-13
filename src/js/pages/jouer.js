@@ -95,6 +95,8 @@ if (requireRegistered()) {
 					setTimeout(() => location.reload(), 300);
 				});
 				if (museum) setupMuseum(game);
+				// mode diagnostic (adresse avec ?diag) : images par seconde et effets à couper, pour mesurer sur un téléphone
+				if (new URLSearchParams(location.search).has('diag')) import('../diag.js').then(m => m.diag(game)).catch(() => { });
 				// la console du navigateur n'a accès au jeu qu'en solo ou pour les administrateurs
 				if (isAdmin) window.kube = game;
 				// affichage par défaut choisi dans l'admin (onglet Réglages) : pour les options que le joueur n'a jamais changées
