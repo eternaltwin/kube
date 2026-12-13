@@ -35,6 +35,19 @@ function invert(m) {
 	return inv;
 }
 
+// boîte (x0..x1, y0..y1, z0..z1) tout entière hors de la vue d'une matrice m (colonnes, comme WebGL) : derrière un même bord
+// de l'image (ou devant le plan proche, au-delà du plan lointain). Rien de ce qu'elle contient ne serait dessiné
+function boxOut(m, x0, y0, z0, x1, y1, z1) {
+	let o0 = 0, o1 = 0, o2 = 0, o3 = 0, o4 = 0, o5 = 0;
+	for (let i = 0; i < 8; i++) {
+		const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
+		const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+		const cz = m[2] * x + m[6] * y + m[10] * z + m[14], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+		o0 += cx < -cw; o1 += cx > cw; o2 += cy < -cw; o3 += cy > cw; o4 += cz < -cw; o5 += cz > cw;
+	}
+	return o0 === 8 || o1 === 8 || o2 === 8 || o3 === 8 || o4 === 8 || o5 === 8;
+}
+
 // ------------------------------------------------------------------ faces
 // [dx,dy,dz, coins (x,y,z,u,v) x4, type d'ombrage (0 haut,1 bas,2 X,3 Y)]
 // coordonnées de texture du Flash (Render3D.addQuad, textures tournées de 180° au chargement par Level.load) : sur nos images
@@ -293,10 +306,13 @@ void main() {
 	ivec2 px = t + clamp(ivec2(uv * float(ts)), ivec2(0), ivec2(ts - 1));
 	vec4 tex = texelFetch(uTex, px, lod);
 	if (tex.a < 0.5) discard;
+	if (uMode == 3) { outColor = vec4(0.0); return; }   // pré-passe de profondeur (render) : seulement le test des trous
 	vec3 col = uLux != 0 ? lux(tex) + uBright * 0.3 : tex.rgb * (vShade + uBright);   // uBright : kube sélectionné, plus clair
 	// brouillard : vers la couleur du ciel. Avec la Montre Kwatch, celle de son ciel sans nuages ; la passe finale (FX_FS)
 	// y ajoute les nuages, dans la même proportion, sur ce qui est presque effacé (une île au-delà de la vue ne doit pas
 	// rester une tache sans nuages dans le ciel)
+	// (kube proche, fog = 1 : la couleur du brouillard n'y entre pas, on ne la calcule pas)
+	if (fog >= 1.0) { outColor = vec4(col, uAlpha); return; }
 	vec3 fogc = uLux != 0 ? pow(aces(skyDir(normalize(vPos)) * uExp), vec3(1.0 / 2.2)) : sky();
 	outColor = vec4(mix(fogc, col, fog), uAlpha);
 }`;
@@ -373,6 +389,73 @@ void main() {
 		}
 	outColor = vec4(c / tw, 1.0);
 }`;
+// avant la passe des lunettes : chaque pixel de l'image du monde préparé une fois pour toutes pour le halo et les rayons de
+// FX_FS, qui lisent 48 pixels autour de chacun. rgb : la couleur que le halo y prend (ciel ou kube Mirage : le ciel des lunettes
+// SKYN ; kube presque effacé par le brouillard : mélangé à ce ciel ; sinon l'image telle quelle) ; alpha : DEEP (1 ciel, 0 kube
+// ordinaire, entre les deux pour un kube presque effacé). Le ciel était recalculé pour chaque pixel lu (jusqu'à 48 fois par
+// pixel, le plus gros du coût sur téléphone) au point exact lu ; il l'est ici une fois, au centre du pixel : écart de 1/255 au
+// plus, sur de rares pixels (le ciel ne change presque pas d'un pixel à l'autre). Mêmes calculs que HAZEZ / DEEP de FX_FS ;
+// SKYN : ciel des lunettes au pixel p (sans les nuages), tel qu'il s'affiche (pas le ciel d'origine).
+const PREP_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uSrc; uniform highp sampler2D uDepth; uniform vec2 uSize; uniform mat4 uInvPV; uniform float uFogD2;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform float uExp; uniform float uNight;
+out vec4 outColor;
+float HAZEZ(ivec2 q, float z) {
+	vec4 w = uInvPV * vec4((vec2(q) + 0.5) / uSize * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+	vec3 r = w.xyz / w.w;
+	return 1.0 - clamp(1.0 - dot(r, r) / uFogD2, 0.0, 1.0);
+}
+float DEEP(float h) { float t = smoothstep(0.95, 1.0, h); return t * t; }
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 skyDir(vec3 d) {
+	float h = clamp(d.z, -0.2, 1.0);
+	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
+	float sd = max(dot(d, uSun), 0.0);
+	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+}
+vec3 SKYN(vec2 p) {
+	vec4 w = uInvPV * vec4(p / uSize * 2.0 - 1.0, 1.0, 1.0);
+	return pow(aces(skyDir(normalize(w.xyz / w.w)) * uExp), vec3(1.0 / 2.2));
+}
+void main() {
+	ivec2 q = ivec2(gl_FragCoord.xy);
+	float z = texelFetch(uDepth, q, 0).r;
+	vec4 s = texelFetch(uSrc, q, 0);
+	if (z >= 1.0 || s.a < 0.5) { outColor = vec4(SKYN(gl_FragCoord.xy), 1.0); return; }   // DEEP(1) = 1
+	float dp = DEEP(HAZEZ(q, z));
+	outColor = vec4(dp > 0.0 ? mix(s.rgb, SKYN(gl_FragCoord.xy), dp) : s.rgb, dp);
+}`;
+// carte des zones claires pour le halo (image 16 fois plus petite de côté) : le halo n'ajoute rien là où aucun des pixels qu'il
+// lit ne dépasse son seuil (0,8 ou 0,72) ; FX_FS ne le calcule alors pas (sol sombre loin du ciel...), même image.
+// MASKR_FS : la plus forte composante de PREP_FS dans chaque carré de 16 x 16 pixels ; MASKD_FS : la plus forte à portée de
+// chacun des deux halos (uK : rayon en carrés, compté large), r pour le petit, g pour le grand
+const MASKR_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uPrep; uniform ivec2 uSize;
+out vec4 outColor;
+void main() {
+	ivec2 o = ivec2(gl_FragCoord.xy) * 16, e = min(o + 16, uSize);
+	float m = 0.0;
+	for (int y = o.y; y < e.y; y++)
+		for (int x = o.x; x < e.x; x++) { vec3 c = texelFetch(uPrep, ivec2(x, y), 0).rgb; m = max(m, max(c.r, max(c.g, c.b))); }
+	outColor = vec4(m, 0.0, 0.0, 1.0);
+}`;
+const MASKD_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uMaskR; uniform ivec2 uCells; uniform ivec2 uK;
+out vec4 outColor;
+void main() {
+	ivec2 c = ivec2(gl_FragCoord.xy);
+	float a = 0.0, b = 0.0;
+	for (int dy = -uK.y; dy <= uK.y; dy++)
+		for (int dx = -uK.y; dx <= uK.y; dx++) {
+			float v = texelFetch(uMaskR, clamp(c + ivec2(dx, dy), ivec2(0), uCells - 1), 0).r;
+			b = max(b, v);
+			if (abs(dx) <= uK.x && abs(dy) <= uK.x) a = max(a, v);
+		}
+	outColor = vec4(a, b, 0.0, 1.0);
+}`;
 // Lunettes (objets de la boutique) : finition des lunettes « shaders » entre l'image du monde et la recopie à l'écran
 // (ciel, nuages, rayons, halo). Entrées : couleur et profondeur du tampon (le ciel est à la profondeur 1). uFx : 1 Jour, 2 Crépuscule.
 const FX_FS = `#version 300 es
@@ -382,6 +465,8 @@ uniform float uFocal; uniform int uFx; uniform int uXray; uniform float uTime;
 uniform mat4 uInvPV; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSunScreen;
 uniform float uExp; uniform float uNight; uniform float uFogD2; uniform float uSat;
 uniform vec3 uSkyCol; uniform vec3 uSkyCol2; uniform float uSkyDy; uniform vec2 uView;
+uniform sampler2D uPrep;   // PREP_FS : couleur pour le halo + DEEP de chaque pixel
+uniform sampler2D uMask;   // MASKD_FS : zones où le halo a quelque chose à ajouter
 out vec4 outColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -405,20 +490,25 @@ vec3 skyDir(vec3 d) {
 float S;   // échelle : 1 pour une image de 300 lignes
 vec3 C(vec2 p) { return texelFetch(uSrc, ivec2(clamp(p, vec2(0.0), uSize - 1.0)), 0).rgb; }
 bool SKY(vec2 p) { ivec2 q = ivec2(clamp(p, vec2(0.0), uSize - 1.0)); return texelFetch(uDepth, q, 0).r >= 1.0 || texelFetch(uSrc, q, 0).a < 0.5; }
-float RAW(vec2 p) { return texelFetch(uDepth, ivec2(clamp(p, vec2(0.0), uSize - 1.0)), 0).r; }
-float D(vec2 p) { float z = RAW(p) * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 // part de brouillard d'un pixel (0 tout près, 1 perdu dans le ciel) : même calcul que le monde (vDist, uFogD2), d'après la profondeur
-float HAZE(vec2 p) {
-	ivec2 q = ivec2(clamp(p, vec2(0.0), uSize - 1.0));
-	if (texelFetch(uDepth, q, 0).r >= 1.0 || texelFetch(uSrc, q, 0).a < 0.5) return 1.0;
-	vec4 w = uInvPV * vec4((vec2(q) + 0.5) / uSize * 2.0 - 1.0, texelFetch(uDepth, q, 0).r * 2.0 - 1.0, 1.0);
+// (HAZEZ : même calcul pour un pixel déjà lu, profondeur z, qui n'est pas du ciel)
+float HAZEZ(ivec2 q, float z) {
+	vec4 w = uInvPV * vec4((vec2(q) + 0.5) / uSize * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
 	vec3 r = w.xyz / w.w;
 	return 1.0 - clamp(1.0 - dot(r, r) / uFogD2, 0.0, 1.0);
+}
+float HAZE(vec2 p) {
+	ivec2 q = ivec2(clamp(p, vec2(0.0), uSize - 1.0));
+	float z = texelFetch(uDepth, q, 0).r;
+	if (z >= 1.0 || texelFetch(uSrc, q, 0).a < 0.5) return 1.0;
+	return HAZEZ(q, z);
 }
 // kube « perdu » dans le brouillard : vu comme le ciel (nuages par-dessus, rayons qui passent). Seulement sur les tout derniers
 // pourcents : avant, l'île reste pleine et se fond dans le ciel sans nuages, comme le jeu d'origine (dès 80 %, on voyait les
 // nuages à travers les îles du fond)
 float DEEP(float h) { float t = smoothstep(0.95, 1.0, h); return t * t; }
+// DEEP(HAZE(p)), calculé d'avance par PREP_FS
+float DEEPP(vec2 p) { return texelFetch(uPrep, ivec2(clamp(p, vec2(0.0), uSize - 1.0)), 0).a; }
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 sat(vec3 c, float s) { return mix(vec3(luma(c)), c, s); }
 float vignette(vec2 uv, float k) { vec2 d = uv - 0.5; return 1.0 - k * dot(d, d) * 2.2; }
@@ -426,11 +516,6 @@ float vignette(vec2 uv, float k) { vec2 d = uv - 0.5; return 1.0 - k * dot(d, d)
 vec3 SKYO(vec2 p) {
 	float h = clamp(1.0 - (p.y / uView.y) * 0.5 - uSkyDy, 0.0, 1.0);
 	return h < 0.4 ? uSkyCol2 * (1.0 - h * 2.5) + uSkyCol * h * 2.5 : uSkyCol * (1.0 - (h - 0.4) * 1.667) + vec3(1.0) * ((h - 0.4) * 1.667);
-}
-// ciel des lunettes au pixel p (sans les nuages), tel qu'il s'affiche : c'est lui qui est à l'écran, pas le ciel d'origine
-vec3 SKYN(vec2 p) {
-	vec4 w = uInvPV * vec4(p / uSize * 2.0 - 1.0, 1.0, 1.0);
-	return pow(aces(skyDir(normalize(w.xyz / w.w)) * uExp), vec3(1.0 / 2.2));
 }
 vec3 bloom(vec2 p, float r, float th) {
 	vec3 b = vec3(0.0);
@@ -440,10 +525,8 @@ vec3 bloom(vec2 p, float r, float th) {
 		// le ciel : celui des lunettes, pas celui de l'image (ciel d'origine, une teinte pastel qui change selon l'endroit et
 		// blanchit vers le haut de l'écran : la nuit, son halo teintait le ciel, violet ou rose selon où l'on regardait,
 		// 2026-12-12). Un kube presque effacé par le brouillard compte comme le ciel (sinon son halo différait de celui du
-		// ciel : une île au bout de la vue se voyait) ; partout ailleurs, l'image telle quelle
-		vec3 c = SKY(q) ? SKYN(q) : C(q);
-		if (!SKY(q)) c = mix(c, SKYN(q), DEEP(HAZE(q)));
-		b += max(c - th, 0.0);
+		// ciel : une île au bout de la vue se voyait) ; partout ailleurs, l'image telle quelle. Tout cela préparé par PREP_FS
+		b += max(texelFetch(uPrep, ivec2(clamp(q, vec2(0.0), uSize - 1.0)), 0).rgb - th, 0.0);
 	}
 	return b / 24.0;
 }
@@ -451,7 +534,6 @@ void main() {
 	S = uSize.y / 300.0;
 	vec2 p = gl_FragCoord.xy, uv = p / uSize;
 	vec3 c = C(p);
-	float d = D(p);
 	bool isSky = SKY(p);   // ciel, ou kube Mirage (même rendu que le ciel)
 	if (uFx >= 1) {
 		// lunettes « shaders » : ciel qui suit le soleil, rayons à travers les trous du feuillage, halo, vignette
@@ -459,9 +541,10 @@ void main() {
 		vec3 dir = normalize(w.xyz / w.w);
 		float haze = isSky ? 1.0 : HAZE(p);
 		// nuages, étoiles : seulement sur le ciel, et sur un kube déjà presque effacé par le brouillard (sinon ils passaient à
-		// travers les îles du fond) ; avant, sur le kube, le ciel sans nuages
+		// travers les îles du fond) ; avant, sur le kube, le ciel sans nuages. Un kube pas encore « perdu » (deep = 0) n'en
+		// reçoit rien (ajout multiplié par 0) : on ne les calcule pas
 		float deep = DEEP(haze);
-		if (haze > 0.0) {
+		if (haze > 0.0 && (isSky || deep > 0.0)) {
 			vec3 sc = skyDir(dir), sb = sc;
 			// nuages : bruit fractal projeté sur un plafond, qui défile ; éclairés par le soleil, plus sombres dessous
 			if (dir.z > 0.01) {
@@ -490,14 +573,15 @@ void main() {
 		if (uSunScreen.z > 0.0) {
 			vec2 sp = uSunScreen.xy, dv = (sp - p) / 48.0;
 			float acc = 0.0, wgt = 1.0;
-			for (int i = 0; i < 48; i++) { acc += wgt * DEEP(HAZE(p + dv * float(i))); wgt *= 0.965; }   // un kube presque effacé laisse passer les rayons
+			for (int i = 0; i < 48; i++) { acc += wgt * DEEPP(p + dv * float(i)); wgt *= 0.965; }   // un kube presque effacé laisse passer les rayons
 			acc /= 26.0;
 			float fall = exp(-length((p - sp) / uSize.y) * 1.6);
 			// teinte du soleil ; soleil réglé à 0 (panneau Lumière) : pas de rayons (normalize d'un vecteur nul donnait NaN, écran noir)
 			c += uSunCol / max(length(uSunCol), 1e-4) * 0.22 * acc * fall * uSunScreen.z * (1.0 - uNight * 0.7);
 		}
-		c += bloom(p, 7.0 * S, 0.8) * 0.55;
-		c += bloom(p, 22.0 * S, 0.72) * vec3(0.9, 0.7, 0.45) * 0.45 * mix(0.3, 1.0, uNight);   // halo large autour de la lave et des lumières
+		vec2 mk = texelFetch(uMask, ivec2(p) / 16, 0).rg;   // (rien d'assez clair à portée : le halo ajouterait 0)
+		if (mk.r > 0.8) c += bloom(p, 7.0 * S, 0.8) * 0.55;
+		if (mk.g > 0.72) c += bloom(p, 22.0 * S, 0.72) * vec3(0.9, 0.7, 0.45) * 0.45 * mix(0.3, 1.0, uNight);   // halo large autour de la lave et des lumières
 		c = sat(c, 1.06 * uSat);   // uSat : réglage « Couleurs »
 		c *= vignette(uv, 0.32);
 	}
@@ -796,20 +880,42 @@ export function compileAvatar(gl) {
 // un personnage (champs de game.animOther et de look.avatarLook) ; origin : position de ses pieds par rapport à l'œil.
 // held : kube en main (uniformes déjà réglés) ; glass : ce kube est en verre teinté
 export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
+	// uniformes : seulement ceux qui changent (u._last : valeurs déjà envoyées pendant ce lot de personnages, voir _drawAvatars ;
+	// sans lot, tout est envoyé). D'un morceau à l'autre, la plupart restent les mêmes (rotations à 0, même angle du corps...)
+	const L = u._last;
+	const f4 = (n, a, b, c, d) => {
+		if (L) { const o = L[n]; if (o) { if (o[0] === a && o[1] === b && o[2] === c && o[3] === d) return; o[0] = a; o[1] = b; o[2] = c; o[3] = d; } else L[n] = [a, b, c, d]; }
+		gl.uniform4f(u[n], a, b, c, d);
+	};
+	const f3 = (n, a, b, c) => {
+		if (L) { const o = L[n]; if (o) { if (o[0] === a && o[1] === b && o[2] === c) return; o[0] = a; o[1] = b; o[2] = c; } else L[n] = [a, b, c]; }
+		gl.uniform3f(u[n], a, b, c);
+	};
+	const f2 = (n, a, b) => {
+		if (L) { const o = L[n]; if (o) { if (o[0] === a && o[1] === b) return; o[0] = a; o[1] = b; } else L[n] = [a, b]; }
+		gl.uniform2f(u[n], a, b);
+	};
+	const i1 = (n, a) => { if (L) { if (L[n] === a) return; L[n] = a; } gl.uniform1i(u[n], a); };
+	const i4 = (n, a, b, c, d) => {
+		if (L) { const o = L[n]; if (o) { if (o[0] === a && o[1] === b && o[2] === c && o[3] === d) return; o[0] = a; o[1] = b; o[2] = c; o[3] = d; } else L[n] = [a, b, c, d]; }
+		gl.uniform4i(u[n], a, b, c, d);
+	};
 	const crouch = p.sneak || 0;
-	gl.uniform4fv(u.uTint, p.tint || [0, 0, 0, 0]);
-	gl.uniform3fv(u.uShirt, p.shirt); gl.uniform3fv(u.uPants, p.pants); gl.uniform3fv(u.uHair, p.hair); gl.uniform3fv(u.uSkin, p.skin);
+	const tint = p.tint || [0, 0, 0, 0];
+	f4('uTint', tint[0], tint[1], tint[2], tint[3]);
+	f3('uShirt', p.shirt[0], p.shirt[1], p.shirt[2]); f3('uPants', p.pants[0], p.pants[1], p.pants[2]);
+	f3('uHair', p.hair[0], p.hair[1], p.hair[2]); f3('uSkin', p.skin[0], p.skin[1], p.skin[2]);
 	// Garde-robe et équipements visibles (js/look.js) : chapeau, motif, sac, baskets, gants, drapeaux, palmes
 	const eq = p.eq || [0, 0, 0, 0];
-	gl.uniform1i(u.uHat, p.hat || 0); gl.uniform1i(u.uPat, p.pat || 0); gl.uniform4i(u.uEq, eq[0], eq[1], eq[2], eq[3]);
-	gl.uniform1i(u.uFins, p.fins || 0);
+	i1('uHat', p.hat || 0); i1('uPat', p.pat || 0); i4('uEq', eq[0], eq[1], eq[2], eq[3]);
+	i1('uFins', p.fins || 0);
 	// sneak : posture de discrétion, corps droit à peine voûté (pivot au cou, les jambes restent dessous),
 	// genoux à peine fléchis (game.animOther) ; aucun mouvement du bassin
 	const body = p.bodyA ?? p.a, twist = p.twist || 0, sneakA = 0;
 	const lean = (p.lean || 0) - sneakA, leanZ = crouch > 0.01 ? NECK : HIP;
 	const legBack = -Math.sin(sneakA) * (NECK - HIP), mcRaise = (1 - Math.cos(sneakA)) * (NECK - HIP);
 	// nage : le personnage s'enfonce, la surface de l'eau cache le bas du corps ; noyade / lave : il coule
-	gl.uniform3f(u.uOrigin, origin[0], origin[1], origin[2]);
+	f3('uOrigin', origin[0], origin[1], origin[2]);
 	const extra = lookParts(p);
 	for (const pt of extra.length ? AVATAR_PARTS.concat(extra) : AVATAR_PARTS) {
 		if (pt.held && !held) continue;
@@ -818,19 +924,19 @@ export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
 		if (gl2) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
 		const legs = pt.part === 0 || pt.part === 4 || pt.part === 11;
 		const yaw = body + (legs ? 0 : twist) + (pt.head ? (p.headYaw || 0) - twist : 0);
-		gl.uniform2f(u.uRot, Math.cos(yaw), Math.sin(yaw));
-		gl.uniform3fv(u.uSize, pt.size);
+		f2('uRot', Math.cos(yaw), Math.sin(yaw));
+		f3('uSize', pt.size[0], pt.size[1], pt.size[2]);
 		const back = legs ? legBack : 0, up = legs ? mcRaise : 0;   // jambes reculées sous le buste (pieds au sol)
-		gl.uniform3f(u.uOff, pt.off[0] + back, pt.off[1], pt.off[2] + up);
+		f3('uOff', pt.off[0] + back, pt.off[1], pt.off[2] + up);
 		let a = pt.ang ? (p[pt.ang] || 0) : 0;
 		if (pt.head) a -= lean;                   // la tête compense l'inclinaison du buste
 		const pv = pt.pivot || [0, 0, 0], jt = pt.joint || [0, 0, 0];
-		gl.uniform4f(u.uRotK, jt[0] + back, jt[1], jt[2] + up, pt.jang ? (p[pt.jang] || 0) : 0);
-		gl.uniform4f(u.uRoll, pv[0], pv[1], pv[2], pt.roll ? (p[pt.roll] || 0) : 0);
-		gl.uniform4f(u.uRotA, pv[0] + back, pv[1], pv[2] + up, a);
-		gl.uniform4f(u.uRotB, 0, 0, leanZ, pt.lean ? lean : 0);
-		gl.uniform1i(u.uPart, pt.part);
-		gl.uniform1i(u.uSide, pt.ang === 'armL' ? 0 : 1);   // montre au poignet gauche
+		f4('uRotK', jt[0] + back, jt[1], jt[2] + up, pt.jang ? (p[pt.jang] || 0) : 0);
+		f4('uRoll', pv[0], pv[1], pv[2], pt.roll ? (p[pt.roll] || 0) : 0);
+		f4('uRotA', pv[0] + back, pv[1], pv[2] + up, a);
+		f4('uRotB', 0, 0, leanZ, pt.lean ? lean : 0);
+		i1('uPart', pt.part);
+		i1('uSide', pt.ang === 'armL' ? 0 : 1);   // montre au poignet gauche
 		gl.drawArrays(gl.TRIANGLES, 0, 36);
 		if (gl2) { gl.disable(gl.BLEND); gl.depthMask(true); }
 	}
@@ -867,7 +973,10 @@ function compile(gl, vs, fs) {
 export class Renderer {
 	constructor(canvas, atlasImage, blocks) {
 		this.canvas = canvas;
-		const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, alpha: false });
+		// écran sans profondeur ni copie gardée : le monde est dessiné dans un tampon à part (this.fb), l'écran ne reçoit que la
+		// recopie finale, redessinée entièrement à chaque image (les photos le lisent juste après l'avoir dessiné). Deux images
+		// pleine taille de moins en mémoire graphique (téléphones), et plus de recopie de l'écran à chaque image
+		const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, alpha: false, depth: false, stencil: false });
 		if (!gl) throw new Error('WebGL2 indisponible');
 		if (gl.isContextLost()) throw glLost();
 		this.gl = gl;
@@ -878,6 +987,14 @@ export class Renderer {
 		this.viewDist = 96;               // le brouillard est opaque à 90 kubes (8160 = 90,3²)
 		this.fogD2 = 8160;
 		this.maxLod = 4;
+		// puce de téléphone (rendu par tuiles : Apple, Mali, Adreno, PowerVR...) : elle élimine elle-même les faces cachées avant de
+		// les colorier ; la pré-passe de profondeur n'y fait que redessiner tous les kubes une 2e fois, sans rien gagner (mesuré
+		// sur iPhone, mode ?diag). Même image avec ou sans pré-passe
+		{
+			const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+			const gpu = String((dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+			this.tiled = /Apple|Mali|Adreno|PowerVR|Immortalis|Xclipse|Maleoon/i.test(gpu);
+		}
 		// plus grande image possible : 2048 pixels seulement dans un Firefox protégé contre le pistage (au-delà, la vue restait noire)
 		this.maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)) || 2048;
 		this.bufW = 400; this.bufH = 300; // taille de la vue du jeu d'origine (420x320 moins le cadre)
@@ -922,6 +1039,7 @@ export class Renderer {
 		this.fadeProg = compile(gl, QUAD_VS, FADE_FS);
 		this.blitProg = compile(gl, QUAD_VS, BLIT_FS);
 		this.fxProg = compile(gl, QUAD_VS, FX_FS);
+		this.prepProg = compile(gl, QUAD_VS, PREP_FS);
 		this.shadowProg = compile(gl, SHADOW_VS, SHADOW_FS);
 		gl.useProgram(this.prog.p); gl.uniform1i(this.prog.u.uShadow, 2);   // sampler2DShadow : jamais sur l'unité de l'atlas
 		this.shadowFb = null;
@@ -1018,7 +1136,7 @@ export class Renderer {
 	tune() { return (this.fx && this.tunes && this.tunes[this.fx]) || TUNE0; }
 	// carte d'ombre vue du soleil (orthographique, 2 x SHR kubes de côté autour de la caméra, alignée sur ses texels pour
 	// que les ombres ne scintillent pas quand on bouge), dans le repère centré sur la caméra comme le reste du rendu
-	_shadowPass(eye, time, L) {
+	_shadowPass(eye, time, L, pv) {
 		const gl = this.gl, SIZE = 2048, SHR = 72, ZR = 96;
 		if (!this.shadowFb) {
 			this.shadowTex = gl.createTexture();
@@ -1059,13 +1177,27 @@ export class Renderer {
 		gl.uniform3f(U.uEyeW, eye[0] % 4096, eye[1] % 4096, eye[2]);
 		gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(U.uTex, 0);
 		const lim = SHR * 1.5 + CH;
+		// seulement les tronçons dont l'ombre peut tomber dans le champ de la caméra (pv) : un kube n'assombrit que ce qui est
+		// derrière lui en partant du soleil, jusqu'au fond du monde (z = 0). Boîte du tronçon (marge d'un kube : feuillages qui
+		// ondulent, lectures filtrées autour du point) étirée le long de ce trajet ; si elle est toute hors du champ, ce qu'il
+		// assombrirait ne se voit pas (une ombre jetée derrière la caméra) : pas dessiné, même image (shadowCullOff : tout
+		// dessiner, pour comparer)
+		const T = (ZSIZE + 2) / Math.max(L[2], 0.01), dx = -L[0] * T, dy = -L[1] * T, dz = -L[2] * T;
+		const cull = pv && !this.shadowCullOff;
 		for (const pass of ['opaque', 'alpha']) {
 			gl.uniform1i(U.uAlphaTest, pass === 'alpha' ? 1 : 0);
 			for (const c of this.chunks.values()) {
 				const b = c[pass];
 				if (!b) continue;
 				if (Math.abs(c.cx * CH + CH / 2 - eye[0]) > lim || Math.abs(c.cy * CH + CH / 2 - eye[1]) > lim) continue;
-				gl.uniform3f(U.uOrigin, c.cx * CH - eye[0], c.cy * CH - eye[1], -eye[2]);
+				const ox = c.cx * CH - eye[0], oy = c.cy * CH - eye[1];
+				if (boxOut(m, ox - 1, oy - 1, -eye[2] - 1, ox + CH + 1, oy + CH + 1, ZSIZE - eye[2] + 1)) continue;   // hors de la carte d'ombre
+				if (cull) {
+					const x0 = ox - 1, x1 = ox + CH + 1, y0 = oy - 1, y1 = oy + CH + 1, z0 = -eye[2] - 1, z1 = ZSIZE - eye[2] + 1;
+					if (boxOut(pv, Math.min(x0, x0 + dx), Math.min(y0, y0 + dy), Math.min(z0, z0 + dz),
+						Math.max(x1, x1 + dx), Math.max(y1, y1 + dy), Math.max(z1, z1 + dz))) continue;
+				}
+				gl.uniform3f(U.uOrigin, ox, oy, -eye[2]);
 				gl.bindVertexArray(b.vao);
 				gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0);
 			}
@@ -1077,7 +1209,12 @@ export class Renderer {
 	_allocFB(w, h) {
 		const gl = this.gl;
 		if (this.fb && this.fbW === w && this.fbH === h) return;
-		if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteTexture(this.fbTex); gl.deleteTexture(this.fbDepth); gl.deleteFramebuffer(this.fxFb); gl.deleteTexture(this.fxTex); }
+		if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteTexture(this.fbTex); gl.deleteTexture(this.fbDepth); }
+		if (this.fxFb) { gl.deleteFramebuffer(this.fxFb); gl.deleteTexture(this.fxTex); this.fxFb = null; }
+		if (this.prepFb) {
+			gl.deleteFramebuffer(this.prepFb); gl.deleteTexture(this.prepTex); this.prepFb = null;
+			gl.deleteFramebuffer(this.maskRFb); gl.deleteTexture(this.maskRTex); gl.deleteFramebuffer(this.maskFb); gl.deleteTexture(this.maskTex);
+		}
 		this.fbW = w; this.fbH = h;
 		this.fbTex = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, this.fbTex);
@@ -1097,10 +1234,17 @@ export class Renderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fbTex, 0);
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, this.fbDepth, 0);
-		// image après les lunettes
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	}
+
+	// image après les lunettes, avant la recopie floutée (2010) : créée au premier besoin. En HD, les lunettes écrivent
+	// directement à l'écran (la recopie y serait une copie exacte, pixel pour pixel) : cette image n'existe alors pas
+	_fxTarget() {
+		const gl = this.gl;
+		if (this.fxFb) return this.fxFb;
 		this.fxTex = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, this.fxTex);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.fbW, this.fbH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1108,7 +1252,7 @@ export class Renderer {
 		this.fxFb = gl.createFramebuffer();
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fxFb);
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fxTex, 0);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		return this.fxFb;
 	}
 
 	_ensureIndices(quads) {
@@ -1244,7 +1388,9 @@ export class Renderer {
 		const x0 = c.cx * CH, y0 = c.cy * CH;
 		const lx0 = x0 & 255, ly0 = y0 & 255;
 		const kind = this.kind, blocks = this.blocks, specialIndex = this.specialIndex;
-		const opaque = new Buf(1 << 16), alpha = new Buf(4096), special = new Buf(1024);
+		// tampons gardés d'un tronçon à l'autre (envoyés à la carte graphique par copie, voir _upload)
+		const [opaque, alpha, special] = this._bufs || (this._bufs = [new Buf(1 << 16), new Buf(4096), new Buf(1024)]);
+		opaque.n = alpha.n = special.n = 0;
 		let mirage = false;   // le tronçon a des kubes mirages (voir « jumelles » dans render)
 		// rayons X : les kubes inutiles comptent pour du vide (sauf la mer, l'eau à la hauteur 0)
 		const hide = this.xray ? this.xrayHide : null, ghostOf = this.xray ? this.xrayGhost : null;
@@ -1257,11 +1403,28 @@ export class Renderer {
 			const v = s.get(x0 + x, y0 + y, z);
 			return v < 0 || (hide && hid(v, z)) ? 0 : v;
 		};
-		const solid = (x, y, z) => { const v = getN(x, y, z); return v !== 0 && kind[v] === K_SOLID ? 1 : 0; };
+		// le tronçon et une bordure d'un kube (voisins, couches -1 et ZSIZE vides), lus une fois : mêmes valeurs que getN, sans
+		// appel de fonction par voisin (l'occlusion des coins en lit 12 par face)
+		const PW = CH + 2, PA = PW * PW, PZ = ZSIZE + 2, P = this._pad || (this._pad = new Uint8Array(PA * PZ));
+		P.fill(0, 0, PA); P.fill(0, PA * (ZSIZE + 1));
+		for (let z = 0; z < ZSIZE; z++)
+			for (let j = -1; j <= CH; j++) {
+				const row = (j + 1) * PW + (z + 1) * PA + 1;
+				if (j >= 0 && j < CH) {
+					const b = (lx0) | ((ly0 + j) << 8) | (z << 16);
+					if (hide) for (let i = 0; i < CH; i++) P[row + i] = rd(b + i);
+					else P.set(data.subarray(b, b + CH), row);
+					P[row - 1] = getN(-1, j, z); P[row + CH] = getN(CH, j, z);
+				} else for (let i = -1; i <= CH; i++) P[row + i] = getN(i, j, z);
+			}
+		const pi = (x, y, z) => (x + 1) + (y + 1) * PW + (z + 1) * PA;
+		const STEP = [1, PW, PA];   // pas dans P le long de x, y, z
+		const SOL = this._solidTab || (this._solidTab = new Uint8Array(256)), HOLD = this._holdTab || (this._holdTab = new Uint8Array(256));
+		for (let v = 1; v < 256; v++) { SOL[v] = kind[v] === K_SOLID ? 1 : 0; HOLD[v] = this.leafy[v] ? 0 : 1; }
 		// coin (cx, cy, cz) tenu : un des 8 kubes qui le touchent est là et n'ondule pas (tronc, sol...) ; le feuillage y reste fixe
 		const held = (cx, cy, cz) => {
-			for (let i = 0; i < 8; i++) { const v = getN(cx - (i & 1), cy - ((i >> 1) & 1), cz - (i >> 2)); if (v !== 0 && !this.leafy[v]) return true; }
-			return false;
+			const k = pi(cx, cy, cz);
+			return !!(HOLD[P[k]] | HOLD[P[k - 1]] | HOLD[P[k - PW]] | HOLD[P[k - PW - 1]] | HOLD[P[k - PA]] | HOLD[P[k - PA - 1]] | HOLD[P[k - PA - PW]] | HOLD[P[k - PA - PW - 1]]);
 		};
 		// lumière des kubes : seulement avec les lunettes (le rendu d'origine ne s'en sert pas), voir fx
 		const glowAt = this._fx ? this._glowField(x0, y0, kind) : null;
@@ -1345,25 +1508,28 @@ export class Renderer {
 			const k = cx + COAST + (cy + COAST) * CW;
 			return Math.round(Math.min(1, (coast[k] + coast[k - 1] + coast[k - CW] + coast[k - CW - 1]) / (4 * COAST)) * 255);
 		};
+		const leafy = this.leafy, glowy = this.glowy, lavaId = this.lavaId;
 		for (let y = 0; y < CH; y++)
 			for (let x = 0; x < CH; x++) {
-				const base = (lx0 + x) | ((ly0 + y) << 8);
+				const col = pi(x, y, 0);   // P[col + z * PA] = kube (x, y, z)
 				// ombre portée : tout ce qui est sous le premier "trou" est à l'ombre
 				let z = ZSIZE - 1;
-				while (z >= 0 && rd(base | (z << 16)) === 0) z--;
+				while (z >= 0 && P[col + z * PA] === 0) z--;
 				if (z < 0) continue;
 				let zb = z;
-				while (zb > 0 && rd(base | ((zb - 1) << 16)) !== 0) zb--;
+				while (zb > 0 && P[col + (zb - 1) * PA] !== 0) zb--;
 				for (; z >= 0; z--) {
-					const id = rd(base | (z << 16));
+					const ci = col + z * PA;
+					const id = P[ci];
 					if (id === 0) continue;
 					const b = blocks[id];
 					if (!b) continue;
 					const k = kind[id];
 					const sh = z < zb ? b.shadeS : b.shade;
 					for (let f = 0; f < 6; f++) {
-						const F = FACES[f];
-						const nid = getN(x + F.n[0], y + F.n[1], z + F.n[2]);
+						const F = FACES[f], N = F.n;
+						const oi = ci + N[0] + N[1] * PW + N[2] * PA;   // case devant la face
+						const nid = P[oi];
 						if (nid !== 0) {
 							const nk = kind[nid];
 							if (nk === K_SOLID) continue;
@@ -1386,19 +1552,19 @@ export class Renderer {
 						if (k === K_INVISIBLE) { flags |= 16; mirage = true; }
 						const out = k === K_ALPHA ? alpha : opaque;
 						// matériau (lunettes « shaders ») : face, eau, feuillage / herbe, lave
-						const leaf = this.leafy[id];
+						const leaf = leafy[id];
 						const ocean = f === 4 && z === 0 && id === waterId;   // surface de l'océan de base
-						const mat = f | (id === waterId ? 8 : 0) | (leaf ? 16 : 0) | (id === this.lavaId ? 32 : 0) | (this.glowy[id] ? 64 : 0) | (ocean ? 128 : 0);
+						const mat = f | (id === waterId ? 8 : 0) | (leaf ? 16 : 0) | (id === lavaId ? 32 : 0) | (glowy[id] ? 64 : 0) | (ocean ? 128 : 0);
 						// occlusion par sommet (« smooth lighting ») : les 3 kubes voisins du coin, dans la couche devant la face
-						const ox = x + F.n[0], oy = y + F.n[1], oz = z + F.n[2], ta = F.t[0], tb = F.t[1];
-						for (const cr of F.c) {
+						const ox = x + N[0], oy = y + N[1], oz = z + N[2], ta = F.t[0], tb = F.t[1], sa = STEP[ta], sb = STEP[tb];
+						for (let q = 0; q < 4; q++) {
+							const cr = F.c[q];
 							const da = cr[ta] ? 1 : -1, db = cr[tb] ? 1 : -1;
-							const ea = [0, 0, 0], eb = [0, 0, 0]; ea[ta] = da; eb[tb] = db;
-							const s1 = solid(ox + ea[0], oy + ea[1], oz + ea[2]), s2 = solid(ox + eb[0], oy + eb[1], oz + eb[2]);
-							const ao = s1 && s2 ? 0 : 3 - s1 - s2 - solid(ox + ea[0] + eb[0], oy + ea[1] + eb[1], oz + ea[2] + eb[2]);
+							const s1 = SOL[P[oi + da * sa]], s2 = SOL[P[oi + db * sb]];
+							const ao = s1 && s2 ? 0 : 3 - s1 - s2 - SOL[P[oi + da * sa + db * sb]];
 							// herbes : seuls les sommets du haut ondulent ; océan : profondeur au lieu de l'occlusion
 							out.push(x + cr[0], y + cr[1], z + cr[2], tile, flags | cr[3] | (cr[4] << 1) | (leaf && held(x + cr[0], y + cr[1], z + cr[2]) ? 32 : 0), shade, leaf === 2 && !cr[2] ? mat & ~16 : mat,
-								ocean ? coastAt(x + cr[0], y + cr[1]) : ao * 85, glowAt ? glowAt(ox, oy, oz, ea, eb, 0) : 0, glowAt ? glowAt(ox, oy, oz, ea, eb, 1) : 0);
+								ocean ? coastAt(x + cr[0], y + cr[1]) : ao * 85, glowAt ? glowAt(ox, oy, oz, ta, da, tb, db, 0) : 0, glowAt ? glowAt(ox, oy, oz, ta, da, tb, db, 1) : 0);
 						}
 					}
 				}
@@ -1452,6 +1618,22 @@ export class Renderer {
 	// moyenne des 4 cases devant la face qui touchent le coin (comme l'occlusion), ou null s'il n'y a aucune source
 	_glowField(x0, y0, kind) {
 		const R = GLOW_R, W = CH + 2 * R, A = W * W, lavaId = this.lavaId, lightId = this.lightId, s = this.store;
+		// d'abord chercher une source, sans rien recopier : la plupart des tronçons n'en ont aucune autour d'eux
+		let found = false;
+		scan: for (let j = 0; j < W; j++) {
+			const wy = y0 + j - R;
+			for (let i = 0; i < W;) {
+				const wx = x0 + i - R, run = Math.min(W - i, 256 - (wx & 255));   // cases de la même grande zone sur cette ligne
+				const zone = s.getZone(wx >> 8, wy >> 8);
+				if (zone) {
+					const d = zone.blocks, b0 = (wx & 255) | ((wy & 255) << 8);
+					for (let z = 0; z < ZSIZE; z++)
+						for (let b = b0 | (z << 16), e = b + run; b < e; b++) { const v = d[b]; if (v === lavaId || v === lightId) { found = true; break scan; } }
+				}
+				i += run;
+			}
+		}
+		if (!found) return null;
 		const vox = new Uint8Array(A * ZSIZE);
 		let any = false;
 		for (let j = 0; j < W; j++)
@@ -1493,20 +1675,23 @@ export class Renderer {
 			}
 		}
 		const MAXL = [LAVA_LEVEL, LIGHT_LEVEL];
-		return (ox, oy, oz, ea, eb, ch) => {
-			const L = lv[ch];
-			let sum = 0, cnt = 0;
-			const cell = (x, y, z) => {
-				x += R; y += R;
-				if (z < 0 || z >= ZSIZE || x < 0 || y < 0 || x >= W || y >= W) return;
-				const k = x + y * W + z * A;
-				if (op[vox[k]] && !L[k]) return;   // mur : n'entre pas dans la moyenne
-				sum += L[k]; cnt++;
-			};
+		// coin : case (ox, oy, oz) devant la face, décalée de da sur l'axe ta et de db sur l'axe tb (comme l'occlusion)
+		let sum = 0, cnt = 0, L = null;
+		const cell = (x, y, z) => {
+			x += R; y += R;
+			if (z < 0 || z >= ZSIZE || x < 0 || y < 0 || x >= W || y >= W) return;
+			const k = x + y * W + z * A;
+			if (op[vox[k]] && !L[k]) return;   // mur : n'entre pas dans la moyenne
+			sum += L[k]; cnt++;
+		};
+		return (ox, oy, oz, ta, da, tb, db, ch) => {
+			L = lv[ch]; sum = 0; cnt = 0;
+			const ax = ta === 0 ? da : 0, ay = ta === 1 ? da : 0, az = ta === 2 ? da : 0;
+			const bx = tb === 0 ? db : 0, by = tb === 1 ? db : 0, bz = tb === 2 ? db : 0;
 			cell(ox, oy, oz);
-			cell(ox + ea[0], oy + ea[1], oz + ea[2]);
-			cell(ox + eb[0], oy + eb[1], oz + eb[2]);
-			cell(ox + ea[0] + eb[0], oy + ea[1] + eb[1], oz + ea[2] + eb[2]);
+			cell(ox + ax, oy + ay, oz + az);
+			cell(ox + bx, oy + by, oz + bz);
+			cell(ox + ax + bx, oy + ay + by, oz + az + bz);
 			return cnt ? Math.min(255, Math.round(sum / cnt / MAXL[ch] * 255)) : 0;
 		};
 	}
@@ -1599,7 +1784,8 @@ export class Renderer {
 		if (!this._rect || ++this._rectAge > 30) { this._rect = c.getBoundingClientRect(); this._rectAge = 0; }
 		const r = this._rect;
 		const cw = r.width || c.clientWidth, chh = r.height || c.clientHeight;
-		const k = Math.min(dpr, this.maxSize / Math.max(cw, chh, 1));
+		// (diag.scale : mode diagnostic ?diag, image plus petite pour mesurer)
+		const k = Math.min(dpr, this.maxSize / Math.max(cw, chh, 1)) * (this.diag && this.diag.scale || 1);
 		let w = Math.max(1, Math.round(cw * k)), h = Math.max(1, Math.round(chh * k));
 		if (this.forceSize) { w = this.forceSize.w; h = this.forceSize.h; }   // photo HD
 		if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -1700,15 +1886,15 @@ export class Renderer {
 		else { this.bufH = 300; this.bufW = Math.max(1, Math.round(300 * cw / ch)); }
 		this._allocFB(this.bufW, this.bufH);
 		const lux = this.fx && !opts.skyOnly ? this._luxParams() : null;
-		if (lux) {
+		const { eye, pv } = this.camera(cam, true);   // (avant la carte d'ombre : elle ne dessine que ce qui fait de l'ombre dans le champ)
+		if (lux && !(this.diag && this.diag.noShadow)) {   // (diag.noShadow : mode diagnostic, carte d'ombre pas refaite)
 			this.gl.activeTexture(this.gl.TEXTURE2); this.gl.bindTexture(this.gl.TEXTURE_2D, null); this.gl.activeTexture(this.gl.TEXTURE0);
-			this._shadowPass([cam.x, cam.y, cam.z], opts.time || 0, lux.sun);
+			this._shadowPass([cam.x, cam.y, cam.z], opts.time || 0, lux.sun, pv);
 		}
 		const low = opts.low && !this.hd;
 		const vw = low ? this.bufW >> 1 : this.bufW, vh = low ? this.bufH >> 1 : this.bufH;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
 		gl.viewport(0, 0, vw, vh);
-		const { eye, pv } = this.camera(cam, true);
 		this.eye = eye;
 		this.lastPV = pv;
 		const sky = opts.sky;
@@ -1738,6 +1924,9 @@ export class Renderer {
 			const d = Math.hypot(cx, cy);
 			// élimination grossière derrière la caméra
 			if (d > CH && (cx * fx + cy * fy) / d < (this.vfov ? (this.vfov > 100 ? -0.97 : -0.85) : -0.55)) continue;
+			// puis tout ce qui est hors du champ (marge d'un kube : feuillages qui ondulent)
+			const ox = c.cx * CH - eye[0], oy = c.cy * CH - eye[1];
+			if (boxOut(pv, ox - 1, oy - 1, -eye[2] - 1, ox + CH + 1, oy + CH + 1, ZSIZE - eye[2] + 1)) continue;
 			// far : tout entier au-delà du brouillard (GLASS_BONUS), seulement vu à travers le verre teinté
 			list.push({ c, d, far: d - CH * 0.71 > Math.sqrt(this.fogD2) });
 		}
@@ -1788,6 +1977,26 @@ export class Renderer {
 		gl.enable(gl.CULL_FACE);
 		gl.cullFace(gl.FRONT);   // repère miroir : les faces visibles sont dans l'autre sens
 		let tris = 0;
+		// pré-passe de profondeur : les kubes sont d'abord dessinés sans couleur (seulement le test des trous des feuillages),
+		// puis en couleur sans écrire la profondeur ; chaque pixel n'est ainsi colorié qu'une fois, par le kube le plus proche
+		// (même image : à profondeur égale, c'est toujours le dernier dessiné qui reste). Rentable seulement sur une grande image
+		// (mesuré sur RTX 4070 : -10 à -20 % au-delà de 640 x 480 avec la Montre Kwatch, de 1280 x 720 sans ; plus lent en dessous)
+		// (pas sur une puce de téléphone, voir this.tiled ; diag.noPre : mode diagnostic, qui peut aussi la remettre)
+		const pre = !(this.diag ? this.diag.noPre : this.tiled) && vw * vh >= (lux ? 300000 : 900000);
+		if (pre) {
+			gl.colorMask(false, false, false, false);
+			gl.uniform1i(u.uMode, 3);
+			for (const part of ['opaque', 'alpha'])
+				for (const { c, far } of list) {
+					if (!c[part] || far) continue;
+					gl.uniform3f(u.uOrigin, c.cx * CH - eye[0], c.cy * CH - eye[1], -eye[2]);
+					gl.bindVertexArray(c[part].vao);
+					gl.drawElements(gl.TRIANGLES, c[part].count, gl.UNSIGNED_INT, 0);
+				}
+			gl.colorMask(true, true, true, true);
+			gl.uniform1i(u.uMode, 0);
+			gl.depthMask(false);
+		}
 		for (const { c, far } of list) {
 			if (!c.opaque || far) continue;
 			gl.uniform3f(u.uOrigin, c.cx * CH - eye[0], c.cy * CH - eye[1], -eye[2]);
@@ -1805,6 +2014,7 @@ export class Renderer {
 			tris += c.alpha.count / 3;
 		}
 
+		if (pre) gl.depthMask(true);
 		// les autres joueurs (avant les kubes spéciaux, pour être vus à travers le verre teinté)
 		if (!opts.skyOnly && ((opts.avatars && opts.avatars.length) || (opts.particles && opts.particles.length))) {
 			this._drawAvatars(opts.avatars || [], pv, setSky, opts.particles, lux);
@@ -1927,9 +2137,70 @@ export class Renderer {
 		// lunettes : effet sur l'image du monde (couleur + profondeur) avant la recopie
 		let src = this.fbTex;
 		if (this.fx && !opts.skyOnly) {
-			gl.bindFramebuffer(gl.FRAMEBUFFER, this.fxFb);
-			gl.viewport(0, 0, vw, vh);
 			gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+			const invPV = lux ? new Float32Array(invert(pv)) : null;
+			// classement des pixels pour le halo (PREP_FS), dans une image à part créée au premier usage des lunettes
+			if (lux) {
+				if (!this.prepFb) {
+					this.prepTex = gl.createTexture();
+					gl.bindTexture(gl.TEXTURE_2D, this.prepTex);
+					gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.fbW, this.fbH);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+					this.prepFb = gl.createFramebuffer();
+					gl.bindFramebuffer(gl.FRAMEBUFFER, this.prepFb);
+					gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.prepTex, 0);
+					// carte des zones claires (deux images 16 fois plus petites de côté)
+					const tex = () => {
+						const t = gl.createTexture(), f = gl.createFramebuffer();
+						gl.bindTexture(gl.TEXTURE_2D, t);
+						gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, Math.ceil(this.fbW / 16), Math.ceil(this.fbH / 16));
+						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+						gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+						return [t, f];
+					};
+					[this.maskRTex, this.maskRFb] = tex();
+					[this.maskTex, this.maskFb] = tex();
+					if (!this.maskRProg) { this.maskRProg = compile(gl, QUAD_VS, MASKR_FS); this.maskDProg = compile(gl, QUAD_VS, MASKD_FS); }
+				}
+				gl.bindFramebuffer(gl.FRAMEBUFFER, this.prepFb);
+				gl.viewport(0, 0, vw, vh);
+				const Q = this.prepProg;
+				gl.useProgram(Q.p);
+				gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+				gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.fbDepth); gl.uniform1i(Q.u.uDepth, 1);
+				gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.fbTex); gl.uniform1i(Q.u.uSrc, 0);
+				gl.uniform2f(Q.u.uSize, vw, vh);
+				gl.uniformMatrix4fv(Q.u.uInvPV, false, invPV);
+				gl.uniform1f(Q.u.uFogD2, this.fogD2);
+				gl.uniform3fv(Q.u.uSun, lux.sun); gl.uniform3fv(Q.u.uSunCol, lux.sunCol);
+				gl.uniform3fv(Q.u.uSkyTop, lux.top); gl.uniform3fv(Q.u.uSkyHor, lux.hor);
+				gl.uniform1f(Q.u.uExp, lux.exp); gl.uniform1f(Q.u.uNight, lux.night);
+				gl.bindVertexArray(this.quadVao);
+				gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+				// carte des zones claires : le plus clair de chaque carré de 16 x 16, puis à portée de chaque halo (rayons 7 S et
+				// 22 S de FX_FS, S = vh / 300 ; compté en carrés, avec une marge)
+				const cw = Math.ceil(vw / 16), chh = Math.ceil(vh / 16), S = vh / 300, k = r => Math.ceil((r + 1) / 16) + 1;
+				gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskRFb);
+				gl.viewport(0, 0, cw, chh);
+				gl.useProgram(this.maskRProg.p);
+				gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+				gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.prepTex); gl.uniform1i(this.maskRProg.u.uPrep, 0);
+				gl.uniform2i(this.maskRProg.u.uSize, vw, vh);
+				gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskFb);
+				gl.useProgram(this.maskDProg.p);
+				gl.bindTexture(gl.TEXTURE_2D, this.maskRTex); gl.uniform1i(this.maskDProg.u.uMaskR, 0);
+				gl.uniform2i(this.maskDProg.u.uCells, cw, chh);
+				gl.uniform2i(this.maskDProg.u.uK, k(7 * S), k(22 * S));
+				gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+			}
+			// HD (image de la taille de l'écran, sans flou) : directement à l'écran, sans image intermédiaire ni recopie
+			const direct = this.hd && vw === this.canvas.width && vh === this.canvas.height;
+			gl.bindFramebuffer(gl.FRAMEBUFFER, direct ? null : this._fxTarget());
+			gl.viewport(0, 0, vw, vh);
 			const X = this.fxProg;
 			gl.useProgram(X.p);
 			gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.fbDepth); gl.uniform1i(X.u.uDepth, 1);
@@ -1942,7 +2213,9 @@ export class Renderer {
 			gl.uniform1i(X.u.uFx, this.fx);
 			gl.uniform1i(X.u.uXray, this.xray ? 1 : 0);
 			if (lux) {
-				gl.uniformMatrix4fv(X.u.uInvPV, false, new Float32Array(invert(pv)));
+				gl.uniformMatrix4fv(X.u.uInvPV, false, invPV);
+				gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.prepTex); gl.uniform1i(X.u.uPrep, 3);
+				gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.maskTex); gl.uniform1i(X.u.uMask, 4); gl.activeTexture(gl.TEXTURE0);
 				gl.uniform3fv(X.u.uSun, lux.sun); gl.uniform3fv(X.u.uSunCol, lux.sunCol);
 				gl.uniform3fv(X.u.uSkyTop, lux.top); gl.uniform3fv(X.u.uSkyHor, lux.hor);
 				gl.uniform1f(X.u.uExp, lux.exp); gl.uniform1f(X.u.uNight, lux.night);
@@ -1957,7 +2230,10 @@ export class Renderer {
 			gl.uniform1f(X.u.uTime, opts.time || 0);
 			gl.bindVertexArray(this.quadVao);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-			gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);   // pas de boucle au prochain rendu
+			gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);   // pas de boucle au prochain rendu
+			gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+			gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+			if (direct) { gl.bindVertexArray(null); return; }
 			src = this.fxTex;
 		}
 
@@ -1983,6 +2259,19 @@ export class Renderer {
 		gl.bindVertexArray(this.quadVao);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.bindVertexArray(null);
+	}
+
+	// mode diagnostic (?diag, js/diag.js) : passe finale recompilée sans le halo, les rayons ou les nuages, pour mesurer sur un
+	// téléphone ce que coûte chacun. Rien de tout ça n'est utilisé hors du mode diagnostic.
+	diagFx(o) {
+		const gl = this.gl;
+		if (!this._fxOrig) this._fxOrig = this.fxProg;
+		let fs = FX_FS;
+		if (o.noHalo) fs = fs.replace('if (mk.r > 0.8)', 'if (false)').replace('if (mk.g > 0.72)', 'if (false)');
+		if (o.noRays) fs = fs.replace('if (uSunScreen.z > 0.0) {', 'if (false) {');
+		if (o.noClouds) fs = fs.replace('if (haze > 0.0 && (isSky || deep > 0.0)) {', 'if (false) {');
+		if (this.fxProg !== this._fxOrig) gl.deleteProgram(this.fxProg.p);
+		this.fxProg = fs === FX_FS ? this._fxOrig : compile(gl, QUAD_VS, fs);
 	}
 
 	_initAvatars() {
@@ -2014,6 +2303,7 @@ export class Renderer {
 		gl.uniform1i(u.uTex, 0);
 		if (setSky) setSky(u);
 		gl.uniform1f(u.uSpread, 0);
+		u._last = {};   // lot de personnages : drawAvatar n'envoie que les uniformes qui changent
 		for (const p of list) {
 			const crouch = p.sneak || 0, sneakA = 0, mcRaise = (1 - Math.cos(sneakA)) * (NECK - HIP);
 			// nage : le personnage s'enfonce, la surface de l'eau cache le bas du corps ; noyade / lave : il coule
@@ -2030,6 +2320,7 @@ export class Renderer {
 			if (lux) gl.uniform2fv(u.uGlow, this._avatarGlow(p.x, p.y, p.z));
 			drawAvatar(gl, u, p, origin, !!hb, sp >= 0);
 		}
+		u._last = null;   // fin du lot : les gouttes ci-dessous (et l'aperçu de la Garde-robe) envoient tout
 		// gouttes de sueur (joueurs épuisés) : petits cubes bleu clair
 		if (particles && particles.length) {
 			gl.uniform2f(u.uGlow, 0, 0);
