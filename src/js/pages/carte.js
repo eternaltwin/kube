@@ -120,7 +120,7 @@ if (requireRegistered()) {
 		}
 		const visible = new Set(served || s.discovered);
 		const mz = { x: Math.floor(me.x / ZONE), y: Math.floor(me.y / ZONE) };
-		visible.add(mz.x + ',' + mz.y);
+		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) visible.add((mz.x + dx) + ',' + (mz.y + dy));   // sa zone et les 8 autour
 		for (const z of START_ZONES) visible.add(z.zx + ',' + z.zy);
 		let scale = 1;            // pixels par kube (zone = 32 px à l'échelle 1)
 		// vue lointaine : en dessous de FAR (une zone = 4 px), fond uni, zones connues en points, repères toujours visibles,

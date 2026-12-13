@@ -339,7 +339,9 @@ export async function discoveredAdd(ctx, me, zx, zy) {
 export async function mapZones(ctx, me) {
 	const set = new Set(discoveredGet(me));
 	if (me.px !== null) {
-		set.add(`${Math.floor(me.px / 32)},${Math.floor(me.py / 32)}`);
+		// sa zone et les 8 autour (3 x 3)
+		const zx = Math.floor(me.px / 32), zy = Math.floor(me.py / 32);
+		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) set.add(`${zx + dx},${zy + dy}`);
 	}
 	for (const [zx, zy] of START_ZONES) set.add(`${zx},${zy}`);
 	for (const r of await rentalsAll(ctx))
