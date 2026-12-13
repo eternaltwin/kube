@@ -562,7 +562,7 @@ if (requireRegistered()) {
 			if (!gps) return;
 			const help = gps.on ? 'Vos amis qui vous ont ajouté aussi apparaissent sur la carte (👤) et, dans le jeu, par des flèches vertes sur votre mini-carte, seulement pendant qu\u2019ils jouent.'
 				: 'Avec la Boussole Club\u2019Mer niveau 4 (boutique), vous verrez où sont vos amis. Ajoutez-les dès maintenant : ceux qui l\u2019ont et vous ont ajouté vous verront.';
-			gbox.innerHTML = `<b>📡 Balise GPS</b> <span class="gpshelp">${help}</span>
+			gbox.innerHTML = `<b>Balise GPS</b> <span class="gpshelp">${help}</span>
 				<form class="gpsadd"><input type="text" maxlength="40" placeholder="Pseudo de votre ami" required> <button type="submit"${gps.list.length >= gps.max ? ' disabled' : ''}>Ajouter</button></form>
 				${err ? `<p class="gpserr">${esc(err)}</p>` : ''}
 				<ul>${gps.list.map(f => `<li><span class="gpsname">${esc(f.pseudo)}</span> <span class="${f.mutual ? 'ok' : 'wait'}">${!f.mutual ? '⏳ ne vous a pas encore ajouté'
