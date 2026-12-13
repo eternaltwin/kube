@@ -92,7 +92,8 @@
 		<label class="adminonly">Vitesse de marche <input type="range" id="opt-speed" min="1" max="10" step="0.5" value="1"> <b id="opt-speed-val">×1</b></label>
 		<span class="give adminonly">Jetons : <input type="number" id="opt-tokens" min="1" max="100000" value="100"> <a href="#" id="opt-give">Se donner</a></span>
 		<span class="give adminonly" title="Ajoute des kubes à votre inventaire (au-delà de la taille du sac si besoin), ou les en retire">Kubes : <select id="opt-kube"></select> <input type="number" id="opt-kube-n" min="1" max="999" value="20"> <a href="#" id="opt-kube-give">Se donner</a> · <a href="#" id="opt-kube-take" title="Retire ce nombre de kubes de votre inventaire (tous s'il y en a moins)">Se retirer</a></span>
-		<span class="give adminonly" title="Se téléporter à côté d'un joueur (en ligne d'abord)">Joueur : <select id="tp-player"><option value="">— choisir —</option></select> <a href="#" id="tp-player-go">Aller le voir</a></span>
+		<span class="give adminonly tpwho" title="Cliquez sur un joueur pour vous téléporter à côté de lui">Joueurs en ligne : <span id="tp-online"><i>aucun</i></span>
+			· Autre joueur : <input id="tp-player" placeholder="Début du pseudo" autocomplete="off" spellcheck="false" size="14"> <span id="tp-found"></span></span>
 		<span class="give adminonly" title="Téléportation vers le centre d'une zone">Zone [<input type="number" id="tp-x" class="tp">][<input type="number" id="tp-y" class="tp">] <a href="#" id="tp-go">Se téléporter</a></span>
 	</div>
 </div>

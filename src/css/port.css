@@ -121,6 +121,13 @@ a.button { text-align: center; text-decoration: none; }
 .portopts input[type=range] { width: 110px; }
 .portopts input[type=number] { width: 60px; }
 .portopts .give { display: flex; align-items: center; gap: 4px; }
+/* joueurs (admin) : étiquettes cliquables, en ligne en vert, les autres en rouge ; sur sa propre ligne, elles passent à la ligne */
+.portopts .give.tpwho { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; }
+.portopts .tpwho #tp-online, .portopts .tpwho #tp-found { display: contents; }
+.portopts a.tpchip { display: inline-block; padding: 1px 8px; margin: 1px 0; border-radius: 10px; background: #fff; border: 1px solid #8cb8d0; text-decoration: none; white-space: nowrap; }
+.portopts a.tpchip.on { color: #1a7f2a; } .portopts a.tpchip.off { color: #b03a2e; }
+.portopts a.tpchip:hover { background: #e3f2fa; }
+.portopts a.tpchip small { color: #557; font-size: 0.85em; }
 
 
 /* ------------------------------------------------ pages */

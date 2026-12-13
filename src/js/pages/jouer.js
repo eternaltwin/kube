@@ -296,26 +296,55 @@ if (requireRegistered()) {
 					const zx = Math.trunc(+tx.value), zy = Math.trunc(+ty.value);
 					if (Number.isFinite(zx) && Number.isFinite(zy)) game.teleportToZone(zx, zy);
 				};
-				// téléportation vers un joueur (admin) : la liste se met à jour quand on l'ouvre
-				const tpSel = document.getElementById('tp-player');
+				// téléportation vers un joueur (admin) : les joueurs en ligne sont des étiquettes, un clic et on est à côté d'eux ;
+				// pour les autres, on tape le début du pseudo et les étiquettes des joueurs trouvés apparaissent (8 au plus), Entrée
+				// prend le premier. Liste relue toutes les 30 s et quand on clique dans le champ (2026-12-12 : avant, une longue liste
+				// déroulante à parcourir).
+				const tpIn = document.getElementById('tp-player'), tpOn = document.getElementById('tp-online'), tpFound = document.getElementById('tp-found');
 				let tpList = [];
+				const tpChip = p => `<a href="#" class="tpchip ${p.online ? 'on' : 'off'}" data-id="${p.id}" title="Aller à côté de ${p.pseudo.replace(/[<>&"]/g, '')}">${p.online ? '🟢' : '🔴'} ${p.pseudo.replace(/[<>&"]/g, '')} <small>[${Math.floor(p.x / 32)}][${Math.floor(p.y / 32)}]</small></a>`;
+				const tpMatch = () => {
+					const q = tpIn.value.trim().toLowerCase();
+					if (!q) return [];
+					const starts = tpList.filter(p => p.pseudo.toLowerCase().startsWith(q));
+					return starts.concat(tpList.filter(p => !starts.includes(p) && p.pseudo.toLowerCase().includes(q)));
+				};
+				const tpDraw = () => {
+					const on = tpList.filter(p => p.online);
+					tpOn.innerHTML = on.length ? on.map(tpChip).join('') : '<i>aucun</i>';
+					const l = tpMatch();
+					tpFound.innerHTML = !tpIn.value.trim() ? '' : l.length ? l.slice(0, 8).map(tpChip).join('') + (l.length > 8 ? ` <i>+${l.length - 8}</i>` : '') : '<i>aucun joueur</i>';
+				};
 				const loadPlayers = () => api('admin_positions').then(r => {
-					const cur = tpSel.value, myId = loadWallet().id;
+					const myId = loadWallet().id;
 					tpList = r.players.filter(p => p.id !== myId).sort((a, b) => (b.online - a.online) || a.pseudo.localeCompare(b.pseudo, 'fr'));
-					tpSel.innerHTML = '<option value="">— choisir —</option>' + tpList.map(p => `<option value="${p.id}" style="color:${p.online ? '#1a8f2e' : '#c0392b'}">${p.online ? '🟢' : '🔴'} ${p.pseudo.replace(/[<>&]/g, '')} [${Math.floor(p.x / 32)}][${Math.floor(p.y / 32)}]</option>`).join('');
-					tpSel.value = cur;
+					tpDraw();
 				}).catch(() => { });
-				if (isAdmin && net.logged) { loadPlayers(); tpSel.addEventListener('focus', loadPlayers); }
-				document.getElementById('tp-player-go').onclick = async e => {
-					e.preventDefault();
-					if (!isAdmin || !tpSel.value) return;
+				const tpGo = async id => {
+					if (!isAdmin) return;
 					await loadPlayers();   // position la plus récente
-					const p = tpList.find(q => String(q.id) === tpSel.value);
-					if (!p) return;
+					const p = tpList.find(q => q.id === id);
+					if (!p) { game.ui.warning('Ce joueur n\'est plus dans la liste.'); return; }
 					// juste à côté de lui (un kube et demi plus loin en x)
 					game.teleportTo(p.x + 1.5, p.y, p.z, p.pseudo);
-					tpSel.blur();
+					tpIn.value = '';
+					tpIn.blur();
+					tpDraw();
 				};
+				for (const box of [tpOn, tpFound]) box.addEventListener('click', e => {
+					const a = e.target.closest('a.tpchip');
+					if (!a) return;
+					e.preventDefault();
+					tpGo(+a.dataset.id);
+				});
+				tpIn.addEventListener('input', tpDraw);
+				tpIn.addEventListener('keydown', e => {
+					if (e.key !== 'Enter') return;
+					e.preventDefault();
+					const l = tpMatch();
+					if (l.length) tpGo(l[0].id);
+				});
+				if (isAdmin && net.logged) { loadPlayers(); tpIn.addEventListener('focus', loadPlayers); setInterval(() => { if (!document.hidden) loadPlayers(); }, 30000); }
 				// kubes offerts (admin) : n'importe quel kube du jeu, ajouté à l'inventaire
 				const kubeSel = document.getElementById('opt-kube');
 				kubeSel.innerHTML = game.blocks.map((b, id) => b && id ? [id, b.label] : null).filter(Boolean)
