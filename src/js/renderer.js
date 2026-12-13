@@ -7,6 +7,8 @@ import { GLASS_BONUS, VIS_PAD } from './vision.js';
 const CH = 32;            // taille d'un tronçon (colonnes)
 const CHBITS = 5;
 const GLOW_R = 9, LAVA_LEVEL = 8, LIGHT_LEVEL = 10;   // lumière des kubes : portée (en kubes) de la lave et des kubes Lumière
+// force de cette lumière sur les personnages (2,4 et 2 comme les kubes : délavés, presque blancs, entourés de lave)
+const AV_GLOW_K = [0.8, 0.7];
 
 // ------------------------------------------------------------------ matrices
 function invert(m) {
@@ -566,6 +568,8 @@ out vec4 outColor;
 // au loin, il ressortait clair, presque lumineux, sur un monde sombre.
 uniform highp sampler2DShadow uShadow; uniform mat4 uLPV; uniform float uShadowTexel;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform float uExp; uniform float uNight;
+uniform vec2 uGlow;                 // lumière de la lave (x) et des kubes Lumière (y) là où se tient le personnage (0..1, Renderer._avatarGlow)
+uniform vec2 uGlowK;                // sa force (Renderer.avGlowK)
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 skyDir(vec3 d) {
 	float h = clamp(d.z, -0.2, 1.0);
@@ -592,6 +596,10 @@ vec3 avLit(vec3 c, float fog) {
 	// ombre portée adoucie : à l'ombre d'un arbre, un joueur reste reconnaissable (sinon presque noir, la lumière du ciel seule)
 	float sh = ndl > 0.0 ? mix(0.7, 1.0, sunShadow(vPos + N * 0.06 + uSun * 0.03)) : 0.0;
 	vec3 light = uAmb * (0.75 + 0.45 * N.z) * clamp(vShade * 1.15, 0.25, 1.0) + uSunCol * max(ndl, 0.0) * sh;   // un peu plus de lumière du ciel que les kubes
+	// lave (orange) et kubes Lumière (blanc chaud) tout près : comme pour les kubes, plus faible sur une face en plein soleil
+	vec2 g2 = uGlow * uGlow;
+	float sunlit = clamp(max(ndl, 0.0) * sh * 2.5, 0.0, 1.0) * (1.0 - uNight);
+	light += (vec3(1.0, 0.55, 0.2) * g2.x * uGlowK.x + vec3(1.0, 0.86, 0.62) * g2.y * uGlowK.y) * (1.0 - 0.75 * sunlit);
 	vec3 col = pow(aces(pow(c, vec3(2.2)) * light * uExp), vec3(1.0 / 2.2));   // exposition et retour à l'écran, comme les kubes (sinon noir la nuit)
 	vec3 fogc = pow(aces(skyDir(normalize(vPos)) * uExp), vec3(1.0 / 2.2));
 	return mix(fogc, col, fog);
@@ -1153,10 +1161,12 @@ export class Renderer {
 		// au ras de l'eau, le kube change la distance à la côte (fond marin) jusqu'à 8 kubes autour : tronçons voisins compris
 		if (z <= 1) for (let b = (y - 8) >> CHBITS; b <= (y + 8) >> CHBITS; b++) for (let a = (x - 8) >> CHBITS; a <= (x + 8) >> CHBITS; a++) mark(a, b);
 		// un kube posé ou retiré change la lumière de la lave et des kubes Lumière jusqu'à GLOW_R kubes autour
+		if (this.avGlow) this.avGlow.clear();
 		for (let b = (y - GLOW_R) >> CHBITS; b <= (y + GLOW_R) >> CHBITS; b++) for (let a = (x - GLOW_R) >> CHBITS; a <= (x + GLOW_R) >> CHBITS; a++) mark(a, b);
 	}
 
 	markZoneDirty(zx, zy) {
+		if (this.avGlow) this.avGlow.clear();
 		// une zone voisine vient d'arriver : les tronçons du bord doivent être refaits
 		for (const c of this.chunks.values()) {
 			const x0 = c.cx * CH, y0 = c.cy * CH;
@@ -1993,6 +2003,7 @@ export class Renderer {
 			gl.uniform3fv(u.uSun, lux.sun); gl.uniform3fv(u.uSunCol, lux.sunCol); gl.uniform3fv(u.uAmb, lux.amb);
 			gl.uniform3fv(u.uSkyTop, lux.top); gl.uniform3fv(u.uSkyHor, lux.hor);
 			gl.uniform1f(u.uExp, lux.exp); gl.uniform1f(u.uNight, lux.night);
+			gl.uniform2fv(u.uGlowK, this.avGlowK || AV_GLOW_K);
 		}
 		gl.uniformMatrix4fv(u.uProj, false, pv);
 		gl.uniform1f(u.uFogD2, this.fogD2);
@@ -2016,10 +2027,12 @@ export class Renderer {
 				gl.uniform4f(u.uFlat, ...(sp >= 0 ? [C[sp * 4] * m, C[sp * 4 + 1] * m, C[sp * 4 + 2] * m, C[sp * 4 + 3]] : [0, 0, 0, 0]));
 				gl.uniform1i(u.uMirage, hb.kind === K_INVISIBLE ? 1 : 0);
 			}
+			if (lux) gl.uniform2fv(u.uGlow, this._avatarGlow(p.x, p.y, p.z));
 			drawAvatar(gl, u, p, origin, !!hb, sp >= 0);
 		}
 		// gouttes de sueur (joueurs épuisés) : petits cubes bleu clair
 		if (particles && particles.length) {
+			gl.uniform2f(u.uGlow, 0, 0);
 			gl.uniform1i(u.uPart, 7);
 			gl.uniform2f(u.uRot, 1, 0);
 			gl.uniform3f(u.uOff, 0, 0, 0);
@@ -2033,6 +2046,68 @@ export class Renderer {
 			}
 		}
 		gl.bindVertexArray(null);
+	}
+
+	// lumière de la lave et des kubes Lumière reçue par un personnage (Montre Kwatch) : même propagation que _glowField (un niveau
+	// de moins par kube, en contournant les murs), dans une boîte de GLOW_R kubes autour de lui ; moyenne des cases des jambes et du
+	// buste, [lave, Lumière] de 0 à 1. Gardée par case (vidée quand un kube change ou qu'une zone arrive)
+	_avatarGlow(x, y, z) {
+		const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z + 0.01), key = ix + ',' + iy + ',' + iz;
+		if (!this.avGlow) this.avGlow = new Map();
+		let g = this.avGlow.get(key);
+		if (g) return g;
+		g = new Float32Array(2);
+		if (this.avGlow.size > 512) this.avGlow.clear();
+		this.avGlow.set(key, g);
+		const R = GLOW_R, W = 2 * R + 1, A = W * W, lavaId = this.lavaId, lightId = this.lightId, s = this.store, kind = this.kind;
+		const z0 = Math.max(0, iz - R), H = Math.min(ZSIZE, iz + R + 2) - z0;
+		const vox = new Uint8Array(A * H);
+		let any = false;
+		for (let j = 0; j < W; j++)
+			for (let i = 0; i < W; i++) {
+				const wx = ix + i - R, wy = iy + j - R;
+				const zone = s.getZone(wx >> 8, wy >> 8);
+				if (!zone) continue;
+				const d = zone.blocks, base = (wx & 255) | ((wy & 255) << 8);
+				for (let k = 0; k < H; k++) {
+					const v = d[base | ((z0 + k) << 16)];
+					if (v === 0) continue;
+					vox[i + j * W + k * A] = v;
+					if (v === lavaId || v === lightId) any = true;
+				}
+			}
+		if (!any) return g;
+		const src = [[lavaId, LAVA_LEVEL], [lightId, LIGHT_LEVEL]];
+		const opaque = v => v !== 0 && kind[v] === K_SOLID;
+		for (let ch = 0; ch < 2; ch++) {
+			const [sid, E] = src[ch];
+			if (sid <= 0) continue;
+			const L = new Uint8Array(A * H);
+			let q = [];
+			for (let k = 0; k < vox.length; k++) if (vox[k] === sid) { L[k] = E; q.push(k); }
+			while (q.length) {
+				const nq = [];
+				for (const k of q) {
+					const l = L[k] - 1;
+					if (l <= 0) continue;
+					const i = k % W, j = ((k / W) | 0) % W, h = (k / A) | 0;
+					const go = n => { if (!opaque(vox[n]) && L[n] < l) { L[n] = l; nq.push(n); } };
+					if (i > 0) go(k - 1); if (i < W - 1) go(k + 1);
+					if (j > 0) go(k - W); if (j < W - 1) go(k + W);
+					if (h > 0) go(k - A); if (h < H - 1) go(k + A);
+				}
+				q = nq;
+			}
+			let sum = 0, cnt = 0;
+			for (const h of [iz - z0, iz + 1 - z0]) {
+				if (h < 0 || h >= H) continue;
+				const k = R + R * W + h * A;
+				if (opaque(vox[k]) && !L[k]) continue;
+				sum += L[k]; cnt++;
+			}
+			g[ch] = cnt ? Math.min(1, sum / cnt / E) : 0;
+		}
+		return g;
 	}
 
 	// position à l'écran (0..1) d'un point du monde, ou null s'il est derrière la caméra
