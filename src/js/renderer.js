@@ -523,6 +523,8 @@ uniform vec4 uRotA; uniform vec4 uRotB; uniform float uSpread;
 uniform vec4 uRoll;                 // rotation latérale autour de l'axe avant (bras qui rentre vers le corps) : pivot xyz, angle
 uniform vec4 uRotK;                 // genou / coude (appliqué en premier, avant la hanche / l'épaule) : pivot xyz, angle
 out float vShade; out vec2 vUV; flat out int vFace; out float vDist;
+out vec3 vPos; out vec3 vN;         // Montre Kwatch : position par rapport à l'œil et normale de la face, pour l'éclairer comme le monde
+const vec3 AV_N[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
 vec3 bend(vec3 l, vec4 r) {
 	vec3 d = l - r.xyz; float c = cos(r.w), s = sin(r.w);
 	return r.xyz + vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);   // rotation dans le plan avant / haut
@@ -538,6 +540,11 @@ void main() {
 	vec3 p = vec3(l.x * uRot.x - l.y * uRot.y, l.x * uRot.y + l.y * uRot.x, l.z) + uOrigin;
 	gl_Position = uProj * vec4(p, 1.0);
 	vShade = aInfo.x; vUV = aInfo.yz; vFace = int(aInfo.w + 0.5); vDist = length(p);
+	// normale : mêmes rotations que les sommets, sans les pivots
+	vec3 n = AV_N[vFace];
+	n = bend(bend(roll(bend(n, vec4(0.0, 0.0, 0.0, uRotK.w)), vec4(0.0, 0.0, 0.0, uRoll.w)), vec4(0.0, 0.0, 0.0, uRotA.w)), vec4(0.0, 0.0, 0.0, uRotB.w));
+	vN = vec3(n.x * uRot.x - n.y * uRot.y, n.x * uRot.y + n.y * uRot.x, n.z);
+	vPos = p;
 }`;
 const AV_FS = `#version 300 es
 precision highp float;
@@ -552,13 +559,48 @@ uniform int uHat; uniform int uPat; uniform ivec4 uEq; uniform int uFins; unifor
 const uint STAR[13] = uint[13](0x0180u, 0x03C0u, 0x03C0u, 0x07E0u, 0xFFFFu, 0x7FFEu, 0x3FFCu, 0x1FF8u, 0x0FF0u, 0x0FF0u, 0x1FF8u, 0x1E78u, 0x381Cu);   // étoile Motion Twin, 16 x 13 demi-pixels
 const uint KLOGO[12] = uint[12](0x000u, 0x000u, 0x30Cu, 0x318u, 0x330u, 0x3E0u, 0x3E0u, 0x330u, 0x318u, 0x30Cu, 0x000u, 0x000u);   // le K du logo de Kube, 12 x 12 demi-pixels
 uniform vec4 uTint;                 // teinte (brûlure dans la lave, noyade) : couleur, intensité
-in float vShade; in vec2 vUV; flat in int vFace; in float vDist;
+in float vShade; in vec2 vUV; flat in int vFace; in float vDist; in vec3 vPos; in vec3 vN;
 out vec4 outColor;
+// Montre Kwatch (lunettes « shaders ») : le personnage est éclairé comme les kubes (FS, lux) : soleil, ombre portée, lumière du
+// ciel, nuit ; et son brouillard va vers le même ciel. Avant, ses couleurs restaient celles du jour, sans éclairage : la nuit et
+// au loin, il ressortait clair, presque lumineux, sur un monde sombre.
+uniform highp sampler2DShadow uShadow; uniform mat4 uLPV; uniform float uShadowTexel;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform float uExp; uniform float uNight;
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 skyDir(vec3 d) {
+	float h = clamp(d.z, -0.2, 1.0);
+	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
+	float sd = max(dot(d, uSun), 0.0);
+	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+}
+float sunShadow(vec3 P) {
+	vec4 l = uLPV * vec4(P, 1.0);
+	vec3 s = l.xyz * 0.5 + 0.5;
+	vec2 e = min(s.xy, 1.0 - s.xy);
+	if (e.x < 0.0 || e.y < 0.0) return 1.0;
+	float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+	float sum = 0.0;
+	const vec2 PO[4] = vec2[4](vec2(-0.94, -0.4), vec2(0.95, -0.77), vec2(-0.09, 0.93), vec2(0.34, 0.29));
+	for (int i = 0; i < 4; i++) sum += texture(uShadow, vec3(s.xy + PO[i] * uShadowTexel * 1.6, s.z - 0.0012));
+	return mix(1.0, sum / 4.0, edge);
+}
+// couleur finale d'un morceau du personnage (c : sa couleur, ombrage de la face pas encore appliqué), brouillard compris
+vec3 avLit(vec3 c, float fog) {
+	if (uLux == 0) return mix(sky(), c * vShade, fog);
+	vec3 N = normalize(vN);
+	float ndl = dot(N, uSun);
+	// ombre portée adoucie : à l'ombre d'un arbre, un joueur reste reconnaissable (sinon presque noir, la lumière du ciel seule)
+	float sh = ndl > 0.0 ? mix(0.7, 1.0, sunShadow(vPos + N * 0.06 + uSun * 0.03)) : 0.0;
+	vec3 light = uAmb * (0.75 + 0.45 * N.z) * clamp(vShade * 1.15, 0.25, 1.0) + uSunCol * max(ndl, 0.0) * sh;   // un peu plus de lumière du ciel que les kubes
+	vec3 col = pow(aces(pow(c, vec3(2.2)) * light * uExp), vec3(1.0 / 2.2));   // exposition et retour à l'écran, comme les kubes (sinon noir la nuit)
+	vec3 fogc = pow(aces(skyDir(normalize(vPos)) * uExp), vec3(1.0 / 2.2));
+	return mix(fogc, col, fog);
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
 	float fog = clamp(1.0 - (vDist * vDist) / uFogD2, 0.0, 1.0);
 	if (fog <= 0.0) discard;
-	if (uPart == 7) { outColor = vec4(mix(sky(), vec3(0.62, 0.84, 1.0) * (0.75 + 0.35 * vShade), fog), 1.0); return; }   // goutte de sueur
+	if (uPart == 7) { outColor = vec4(uLux != 0 ? avLit(vec3(0.62, 0.84, 1.0), fog) : mix(sky(), vec3(0.62, 0.84, 1.0) * (0.75 + 0.35 * vShade), fog), 1.0); return; }   // goutte de sueur
 	if (uPart == 6) {
 		vec3 kc;
 		if (uMirage == 1) { outColor = vec4(sky(), uLux != 0 ? 0.0 : 1.0); return; }
@@ -570,7 +612,7 @@ void main() {
 			if (tx.a < 0.5) discard;
 			kc = tx.rgb;
 		}
-		outColor = vec4(mix(sky(), kc * vShade, fog), 1.0);
+		outColor = vec4(avLit(kc, fog), 1.0);
 		return;
 	}
 	ivec2 t = ivec2(clamp(floor(vUV * 8.0), 0.0, 7.0));   // pixel de la face (x de gauche à droite, y de bas en haut)
@@ -678,7 +720,7 @@ void main() {
 	}
 	c *= 1.0 - grain + 2.0 * grain * hash(vec2(t) + float(vFace) * 13.0 + float(uPart) * 71.0);
 	c = mix(c, uTint.rgb, uTint.a);
-	outColor = vec4(mix(sky(), c * vShade, fog), 1.0);   // même brouillard que le monde
+	outColor = vec4(avLit(c, fog), 1.0);   // même éclairage et même brouillard que le monde
 }`;
 
 const FADE_FS = `#version 300 es
@@ -737,7 +779,12 @@ export function avatarCube(gl) {
 	gl.bindVertexArray(null);
 	return vao;
 }
-export function compileAvatar(gl) { return compile(gl, AV_VS, AV_FS); }
+export function compileAvatar(gl) {
+	const A = compile(gl, AV_VS, AV_FS);
+	// sampler2DShadow : jamais sur l'unité de l'atlas (0), même sans la Montre (deux types sur une unité = rien n'est dessiné)
+	gl.useProgram(A.p); gl.uniform1i(A.u.uShadow, 2);
+	return A;
+}
 // un personnage (champs de game.animOther et de look.avatarLook) ; origin : position de ses pieds par rapport à l'œil.
 // held : kube en main (uniformes déjà réglés) ; glass : ce kube est en verre teinté
 export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
@@ -1750,7 +1797,7 @@ export class Renderer {
 
 		// les autres joueurs (avant les kubes spéciaux, pour être vus à travers le verre teinté)
 		if (!opts.skyOnly && ((opts.avatars && opts.avatars.length) || (opts.particles && opts.particles.length))) {
-			this._drawAvatars(opts.avatars || [], pv, setSky, opts.particles, !!lux);
+			this._drawAvatars(opts.avatars || [], pv, setSky, opts.particles, lux);
 			gl.useProgram(P.p);
 			gl.enable(gl.CULL_FACE);
 		}
@@ -1940,6 +1987,13 @@ export class Renderer {
 		const gl = this.gl, A = this.avatarProg, u = A.u, eye = this.eye;
 		gl.useProgram(A.p);
 		gl.uniform1i(u.uLux, lux ? 1 : 0);
+		if (lux) {   // éclairage de la Montre Kwatch, comme pour le monde (carte d'ombre déjà sur l'unité 2)
+			gl.uniformMatrix4fv(u.uLPV, false, this.lpv);
+			gl.uniform1f(u.uShadowTexel, this.shadowTexel);
+			gl.uniform3fv(u.uSun, lux.sun); gl.uniform3fv(u.uSunCol, lux.sunCol); gl.uniform3fv(u.uAmb, lux.amb);
+			gl.uniform3fv(u.uSkyTop, lux.top); gl.uniform3fv(u.uSkyHor, lux.hor);
+			gl.uniform1f(u.uExp, lux.exp); gl.uniform1f(u.uNight, lux.night);
+		}
 		gl.uniformMatrix4fv(u.uProj, false, pv);
 		gl.uniform1f(u.uFogD2, this.fogD2);
 		gl.bindVertexArray(this.avatarVao);
