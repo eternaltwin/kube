@@ -17,18 +17,18 @@ export const POWER = 10000;     // jauge d'énergie du jeu
 export const ONLINE_SECONDS = 30;
 export const PASS_MIN = 8;      // longueur minimale des nouveaux mots de passe (les anciens restent valables)
 
-// ------------------------------------------------------------------ réglages modifiables dans l'admin (valeurs d'origine)
+// ------------------------------------------------------------------ réglages modifiables dans l'admin (valeurs par défaut)
 // Affichage : valeurs par défaut des joueurs qui n'ont pas fait leur propre choix (distance de vue et zoom : pour tous les non-admins).
 export const GAME_DEFAULTS = {
-	hd: false, players: true, names: true, mouse: false, fov: 0, viewdist: 96, zoom: '1',
-	welcome: 300, bonus: 100, bonus5: 0, bonus5h: 2, energy: 125, chests: 40, megakubes: 30,
+	hd: true, players: true, names: true, mouse: false, fov: 90, viewdist: 96, zoom: '1',
+	welcome: 500, bonus: 300, bonus5: 0, bonus5h: 2, energy: 125, chests: 9999, megakubes: 9999,
 	// jetons : Dolmen posé (mégakube de Sombre) sans autre Dolmen dans les 5 x 5 zones autour ; Dolmen touché pour la 1re fois (pas les siens)
-	dolmen_mk: 5, dolmen_touch: 1,
+	dolmen_mk: 5, dolmen_touch: 2,
 	// location : « nouveau joueur » sous rent_pts points de récompenses (rent_new_days jours d'avance, rent_new_zones zones au plus) ;
 	// tout le monde : rent_max_days jours d'avance au plus (voir rentLimits, server/controllers/rent.mjs)
 	rent_pts: 100, rent_new_days: 14, rent_new_zones: 3, rent_max_days: 365,
 	// loyers en jetons (RENT_OFFERS : offre spéciale 2 semaines, une semaine, un mois, six mois), réglables dans l'admin
-	rent_special: 20, rent_week: 25, rent_month: 90, rent_six: 500,
+	rent_special: 40, rent_week: 50, rent_month: 180, rent_six: 1000,
 };
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 
@@ -66,14 +66,15 @@ export const CHAT_COLORS = [
 	['arcenciel', REWARD_PTS_ALL, 'rainbow', 'Arc-en-ciel'],
 ];
 
-// ------------------------------------------------------------------ boutique (mêmes prix que src/js/save.js) : objet -> { niveau: prix }
+// ------------------------------------------------------------------ boutique : objet -> { niveau: prix } (prix par défaut, réglables dans
+// l'admin ; src/js/save.js garde ceux d'origine pour le jeu hors ligne, en ligne la boutique prend ceux du serveur)
 export const SHOP = {
-	water: { 0: 15 }, dtc: { 0: 0 }, compass: { 0: 50, 2: 150, 3: 300, 4: 500 },   // Boussole : niveau 2 = positions passées, 3 = 3 repères, 4 = balise GPS (amis)
-	bag: { 1: 100, 2: 500, 3: 1000, 4: 3000, 5: 8000, 6: 20000 },
-	swimsuit: { 0: 200 }, fins: { 1: 150, 2: 450, 3: 1200 }, lava: { 0: 300 }, kwatch: { 0: 400 },
-	camera: { 1: 130, 2: 200, 3: 400 }, baskets: { 1: 250, 2: 700, 3: 2000 }, beton: { 1: 200, 2: 600, 3: 1500, 4: 4000, 5: 10000 }, gloves: { 1: 800, 2: 4000, 3: 10000 },
+	water: { 0: 15 }, dtc: { 0: 0 }, compass: { 0: 50, 2: 100, 3: 200, 4: 300 },   // Boussole : niveau 2 = positions passées, 3 = 3 repères, 4 = balise GPS (amis)
+	bag: { 1: 100, 2: 500, 3: 1000, 4: 3000, 5: 10000, 6: 25000 },
+	swimsuit: { 0: 200 }, fins: { 1: 150, 2: 450, 3: 1200 }, lava: { 0: 300 }, kwatch: { 0: 100 },
+	camera: { 1: 130, 2: 200, 3: 400 }, baskets: { 1: 250, 2: 700, 3: 2000 }, beton: { 1: 200, 2: 600, 3: 1500, 4: 4000, 5: 10000 }, gloves: { 1: 800, 2: 2500, 3: 6000 },
 	// Garde-robe (src/js/look.js) : Teinturier (couleurs du t-shirt, du pantalon, des cheveux), chapeaux, motifs de t-shirt
-	dye: { 0: 300 },
+	dye: { 0: 150 },
 	hat_cap: { 0: 150 }, hat_straw: { 0: 200 }, hat_beanie: { 0: 150 }, hat_hard: { 0: 300 }, hat_crown: { 0: 5000 },
 	hat_propeller: { 0: 400 }, hat_viking: { 0: 600 }, hat_top: { 0: 800 }, hat_wizard: { 0: 1500 },
 	pat_stripes: { 0: 200 }, pat_logo: { 0: 250 }, pat_check: { 0: 250 }, pat_tux: { 0: 1000 }, pat_kube: { 0: 250 },
@@ -94,7 +95,7 @@ export const DTC_PAID = [5, 10];
 // ------------------------------------------------------------------ zones (mêmes règles que src/js/save.js)
 // [zx, zy, kubes découverts nécessaires] (Shinsekai : 40)
 export const START_ZONES = [[-25, 11, 0], [-1, -3, 0], [-2, 25, 0], [17, 7, 0], [66, 7, 40]];
-export const RENT_OFFERS = { special: { days: 14, price: 20 }, week: { days: 7, price: 25 }, month: { months: 1, price: 90 }, six: { months: 6, price: 500 } };
+export const RENT_OFFERS = { special: { days: 14, price: 40 }, week: { days: 7, price: 50 }, month: { months: 1, price: 180 }, six: { months: 6, price: 1000 } };
 // Exil (mégakube de 27 Téléports) : à EXILE_REACH zones au plus, sur chaque coordonnée, d'une zone louée ou publique (Twinpedia)
 export const EXILE_REACH = 500;
 export const RENT_REACH = 1;   // une nouvelle location se fait depuis la zone ou une des 8 autour, pas à distance
@@ -115,11 +116,11 @@ export const MEGAKUBES = { 55: [56, 3], 62: [66, 3], 69: [68, 3], 63: [67, 3], 6
 export const ENERGY_SLACK = 10;      // marge (décalages réseau, annulations)
 export const GLOVES_BONUS = 25;      // Gants de terrassier : actions en plus par jour et par niveau
 export const BETON_DAILY = { 1: 3, 2: 6, 3: 10, 4: 15, 5: 25 };   // Bétonneuse Boch : kubes béton rendus chaque jour selon le niveau
-// kubes rachetés par la boutique, valeurs d'origine (jetons par kube) ; modifiables dans l'admin
+// kubes rachetés par la boutique, valeurs par défaut (jetons par kube) ; modifiables dans l'admin
 // (liste et non objet : l'ordre d'affichage est celui-ci, un objet à clés numériques serait trié)
-export const RARE_SELL_LIST = [[75, 1200], [71, 800], [68, 200], [70, 150], [67, 50], [74, 40], [66, 40], [56, 40]];
+export const RARE_SELL_LIST = [[66, 30], [67, 25], [68, 20], [75, 60], [71, 300], [77, 100]];
 export const RARE_SELL = Object.fromEntries(RARE_SELL_LIST);
-export const SELL_DAY_CAP = 1500;    // jetons gagnés par jour en vendant des kubes
+export const SELL_DAY_CAP = 3000;    // jetons gagnés par jour en vendant des kubes
 export const WALK = 6;               // kubes / s (0,15 par image à 40 images/s)
 export const RUN = { 0: 1, 1: 2, 2: 3, 3: 4 };   // Baskets Konverse / Kuma Turbo / Kuma Éclair
 export const RATE_MAX = 100;         // modifications par fenêtre de 10 s (clic gardé enfoncé : 4,5 / s ; clics rapides : jusqu'à 8-10 / s)
