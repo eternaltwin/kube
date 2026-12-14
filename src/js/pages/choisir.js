@@ -1,11 +1,16 @@
 // Page « Jouez ! » (choisir.html) : machine de télétransportation, choix de la zone de départ.
 import { siteChrome, requireRegistered, loadWallet, sitePopup, net, api, userPage, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, newDay, formatPost, START_ZONES, dtcLocal, pushError } from '../save.js';
+import { loadState, saveState, pushState, newDay, today, formatPost, START_ZONES, dtcLocal, pushError } from '../save.js';
 import { esc } from '../text.js';
 if (loadWallet().id && new URLSearchParams(location.search).has('dtc')) prefetch('dtc', { info: 1 });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
-if (requireRegistered()) {
+const auto = new URLSearchParams(location.search).has('auto');   // envoyé d'office par jouer.html, d'après la sauvegarde du navigateur
+if (auto) history.replaceState(null, '', 'choisir');
+// … mais la sauvegarde du serveur (à jour depuis siteReady) dit que la journée a déjà commencé, sur un autre appareil : on joue
+const started = s => !(s.px === null && !s.spawn || s.day !== today() || (s.dtcFrom && !s.spawn));
+if (auto && requireRegistered() && net.logged && started(loadState())) location.replace('play');
+else if (requireRegistered()) {
 	siteChrome({ active: 'play' });
 	const s = loadState();
 	// arrivée par le Dématérialisateur Tri-Chromé (boutique.html, ?dtc=jetons payés) : le message, au milieu de la page

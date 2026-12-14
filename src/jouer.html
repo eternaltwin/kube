@@ -9,6 +9,23 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="img/app/kube-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+// nouvelle journée (après minuit), première partie, Dématérialisateur : la machine de télétransportation tout de suite, d'après la
+// sauvegarde du navigateur, sans charger le jeu ni attendre le serveur (sinon la page Jouer se chargeait pour rien avant d'y aller).
+// Même règle que js/pages/jouer.js, qui vérifie encore avec la sauvegarde du serveur. « ?auto » : choisir.js revient ici si le
+// serveur dit que la journée a déjà commencé (partie lancée aujourd'hui sur un autre appareil).
+(function () {
+	try {
+		if (/[?&]origine\b/.test(location.search)) return;   // musée
+		var w = JSON.parse(localStorage.getItem('muxxu.wallet') || 'null'), s = JSON.parse(localStorage.getItem('kube.player') || 'null');
+		if (!w || !w.registered || !s) return;
+		var p = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+		var v = function (t) { for (var i = 0; i < p.length; i++) if (p[i].type === t) return +p[i].value; };
+		var today = v('year') + '-' + v('month') + '-' + v('day');
+		if (s.px === null && !s.spawn || s.day !== today || (s.dtcFrom && !s.spawn)) location.replace('choisir?auto');
+	} catch (e) { }
+})();
+</script>
 <link rel="stylesheet" href="css/muxxu.css">
 <link rel="stylesheet" href="css/kube.css">
 <link rel="stylesheet" href="css/port.css">
