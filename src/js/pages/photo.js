@@ -43,7 +43,7 @@ if (visitor || requireRegistered()) {
 			<h2 style="font-variant:small-caps;color:#2d89c5;margin-bottom:8px">Commentaires (${p.comments.length})</h2>
 			<ul class="msg">${p.comments.map((c, i) => `<li class="${i % 2 ? 'even' : ''}"><div class="msgcont"><div class="separator">
 				<div class="header">
-					<div class="avatar40"><div class="corneravatar40"></div><img src="img/muxxu/basic/avatar.gif" alt=""></div>
+					<div class="avatar40"><div class="corneravatar40"></div><img src="${c.avatar ? esc(c.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></div>
 					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author)}">${esc(c.author)}</a></p></div><p class="second"></p></div>
 					<p class="date">${taken(c.date)}${c.author === me || isAdmin ? ` · <a href="#" data-del="${c.id}">effacer</a>` : ''}</p>
 				</div>
