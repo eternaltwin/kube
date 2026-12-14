@@ -110,6 +110,10 @@ function glassesPref(s) { const v = localStorage.getItem('kube.glasses'); return
 // apparence des autres joueurs (choisie d'après leur numéro) : couleurs naturelles, comme des vêtements
 // couleurs, tenue et équipements des autres joueurs : js/look.js (Garde-robe)
 
+// boîte d'un autre joueur autour de ses pieds (bras tendus, chapeaux compris) : r en largeur, de z0 à z1 en hauteur
+// (server/game/photoverif.mjs, AV_BOX : la même)
+const AV_BOX = { r: 0.65, z0: -0.05, z1: 2.4 };
+
 export class Game {
 	// opts.museum : visite du Monde d'origine (archive) — rien ne se pose ni ne se prend, la vraie partie n'est pas touchée
 	// opts.touch : téléphone ou tablette (ce que renvoie touchLayout, js/touch.js)
@@ -117,6 +121,7 @@ export class Game {
 		this.root = root;
 		this.museum = !!opts.museum;
 		this.touchMode = !!opts.touch;
+		this.texHash = opts.texHash || null;   // empreinte des textures chargées, envoyée avec les photos (site.js, loadAtlas)
 		// vol, vitesse, énergie et oxygène illimités : administrateurs (d'après le serveur), musée, jeu hors ligne. Pour les autres, frame()
 		// les remet à zéro : afficher les cases cachées de la page ne sert à rien
 		this.freeMode = this.museum || !net.online || !!(net.me && net.me.admin);
@@ -614,6 +619,29 @@ export class Game {
 			}
 		}
 		o.sink = 0; o.tint = null;
+		// photo (takePhoto chez lui) : état 64 pendant toute la photo, il prend l'appareil sur son torse et le porte à son œil droit,
+		// l'autre fermé (o.cam de 0 à 1 en 0,7 s : la main va au torse, puis monte avec l'appareil, o.camB) ; état 128 au moment où
+		// la photo est prise chez lui (« Photo prise ! ») : le flash, d'un coup puis s'éteint en 0,25 s ; ensuite il range l'appareil
+		if (o.ts & 64) o.camUntil = now + 350;
+		o.cam = Math.max(0, Math.min(1, (o.cam || 0) + (now < (o.camUntil || 0) ? dt / 0.7 : -dt / 0.5)));
+		if (o.ts & 128 && !o.flashOn) o.flashAt = now;
+		o.flashOn = !!(o.ts & 128);
+		const ft = o.flashAt ? now - o.flashAt : 1e9;
+		o.flash = ft < 250 ? Math.exp(-ft / 60) : 0;
+		const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+		const ca = ease(o.cam / 0.35), cb = o.camB = ease((o.cam - 0.35) / 0.65);
+		if (ca) {
+			const up = o.pitch * 0.8, lerp = (a, b, t) => a + (b - a) * t;   // (les mains suivent un peu le regard)
+			// les deux mains ensemble : d'abord sur l'appareil, sur le torse (coudes un peu en arrière, avant-bras relevés et
+			// rentrés, une main de chaque côté), puis jusqu'à l'œil droit avec lui, la droite qui le tient, la gauche de l'autre côté
+			o.armR = lerp(o.armR, lerp(-0.3, 1.5 + up, cb), ca);
+			o.elbowR = lerp(o.elbowR, lerp(1.75, 1.4, cb), ca);
+			o.rollR = lerp(o.rollR, lerp(0.5, 0.1, cb), ca);
+			o.armL = lerp(o.armL, lerp(-0.3, 1.45 + up, cb), ca);
+			o.elbowL = lerp(o.elbowL, lerp(1.75, 1.35, cb), ca);
+			o.rollL = lerp(o.rollL, lerp(-0.7, -0.85, cb), ca);
+		}
+		if (o.flash) o.tint = [1, 1, 1, 0.45 * o.flash];   // éclairé par son propre flash
 		// nage (brasse) : à moitié dans l'eau, bras qui balaient vers l'extérieur coudes pliés, jambes qui battent genoux pliés
 		if (o.swim > 0.01) {
 			const w = o.swim, st = o.swPhase + o.id, out = Math.max(0, Math.sin(st)), mix = (v, t) => v * (1 - w) + t * w;
@@ -1100,23 +1128,69 @@ export class Game {
 		else if (el.requestFullscreen) el.requestFullscreen();
 	}
 
-	// photo : rendue à la définition de l'appareil ; le Kubix 3000 peut masquer les coordonnées (touche P)
-	takePhoto() {
+	// photo : rendue à la définition de l'appareil ; le Kubix 3000 peut masquer les coordonnées (touche P).
+	// Le jeu se fige entièrement le temps de la photo (frame : plus rien ne bouge, ni le joueur, ni les autres joueurs, ni les
+	// feuilles ; « Photo en cours… » dans le cadre de la zone) : jusqu'à ce que le serveur l'ait reçue et vérifiée. Le joueur ne
+	// bouge pas entre la prise et l'envoi : sa position en direct reste celle de la photo (le serveur les compare,
+	// server/game/photoverif.mjs). Refusée par la vérification (textures ou image pas conformes) : « Erreur » en rouge, sans
+	// dire pourquoi
+	async takePhoto() {
 		const lvl = this.state.items.camera || 0;
-		if (!lvl) return;
+		if (!lvl || this.photoBusy) return;
+		if (this.lock || this.fadeFX) { this.ui.warning('Impossible de prendre une photo maintenant.'); return; }
+		// délai entre deux photos en ligne (réglé dans l'admin, donné par le serveur avec la photo d'avant : server/controllers/photos.mjs) :
+		// trop tôt, rien n'est envoyé, le jeu ne se fige pas
+		// (heure gardée dans le navigateur : connue aussi après un rechargement de la page)
+		const gap = net.logged && !(net.me && net.me.admin) ? Math.ceil(((+localStorage.getItem('kube.photoNext') || 0) - Date.now()) / 1000) : 0;
+		if (gap > 0) { this.ui.warning(`Patientez encore ${gap >= 60 ? Math.floor(gap / 60) + ' min' + (gap % 60 ? ' ' + String(gap % 60).padStart(2, '0') + ' s' : '') : gap + ' s'} avant la prochaine photo.`); return; }
+		this.photoBusy = this.frozen = this.lock = true;
+		this.rtPos();   // les autres joueurs le voient sortir son appareil (état 64 : game.animOther)
+		const t0 = performance.now(), ui = this.ui, wait = ms => new Promise(r => setTimeout(r, ms));
+		// le moment de l'appui : la dernière image dessinée, celle qui reste à l'écran pendant le gel
+		const snap = this._shot ? { cam: { ...this._shot.cam }, opts: { ...this._shot.opts } } : null;
+		ui.setInfo('Photo en cours…', 'notice');
+		await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // (le message s'affiche avant le rendu)
+		let sent = null, err = null;
+		// en ligne, la réponse arrive après la vérification par le serveur (quelques dixièmes de seconde, 5 s au plus)
+		try { sent = await this.makePhoto(lvl, snap); }
+		catch (e) {
+			err = net.logged ? e.message   // le serveur dit pourquoi (délai entre deux photos, limite par jour, serveur occupé...)
+				: 'La photo n\'a pas pu être enregistrée (plus de place dans le navigateur ?).';
+			if (e.wait > 0) localStorage.setItem('kube.photoNext', String(Date.now() + e.wait * 1000));
+		}
+		// au moins une seconde figée, comme un vrai déclencheur
+		await wait(Math.max(0, 1000 - (performance.now() - t0)));
+		// photo prise : le flash, vu par les autres au moment où « Photo prise ! » s'affiche ici (état 128, rtPos)
+		const ok = !err && (sent.state === 'ok' || sent.state === 'check');
+		if (ok) this.photoFlashUntil = performance.now() + 400;
+		this.frozen = this.lock = this.photoBusy = false;
+		this.rtPos();
+		if (err) { ui.warning(err); return; }
+		// (compté depuis la réponse, un peu après l'enregistrement : jamais plus tôt que le serveur)
+		if (net.logged) localStorage.setItem('kube.photoNext', String(Date.now() + (sent.gap || 0) * 1000));
+		const st = sent.state;
+		// refusée ou pas vérifiable (elle reste à la modération) : une erreur pour le joueur, sans dire pourquoi
+		if (st !== 'ok' && st !== 'check') { ui.warning('Erreur : photo non conforme, elle n\'a pas été envoyée.'); return; }
+		this.state.stats.photos++;
+		if (st === 'ok') ui.noticeLink('Photo prise !', 'Voir la photo', `photo?id=${sent.id}`, true);
+		else ui.noticeLink('Photo prise ! Elle sera publiée après sa vérification.', 'Mes photos', 'mapage', true);
+	}
+	// rend la photo (caméra snap), l'envoie : { id, held }
+	async makePhoto(lvl, snap) {
 		const [w, h] = PHOTO_SIZES[lvl];
 		const out = document.createElement('canvas');
 		out.width = w; out.height = h;
 		const ctx = out.getContext('2d');
 		ctx.imageSmoothingEnabled = true;
-		if (this._shot) {
+		if (snap) {
 			// chaque appareil a sa vraie définition : l'image est rendue exprès à sa taille (400 x 300, 800 x 600 ou 1024 x 768),
 			// nette, au lieu d'agrandir l'écran (300 lignes, flou du moteur de 2010)
 			const r = this.renderer, hd = r.hd;
 			r.hd = true; r.forceSize = { w, h };
-			r.render(this._shot.cam, this._shot.opts);
+			r.render(snap.cam, snap.opts);
 			ctx.drawImage(this.canvas, 0, 0, w, h);
 			r.hd = hd; r.forceSize = null;   // l'image suivante reprend la taille de l'écran
+			if (this.frozen && this._drawn) r.render(...this._drawn);   // jeu figé : l'écran garde sa dernière image
 		} else ctx.drawImage(this.canvas, 0, 0, w, h);
 		const z = this.zoneOf(this.px, this.py);
 		const priv = lvl === 3 && !!this.state.privatePhoto;   // mode privé (touche P) : aucune coordonnée, nulle part
@@ -1127,15 +1201,21 @@ export class Game {
 		th.width = 100; th.height = 75;
 		th.getContext('2d').drawImage(out, 0, 0, 100, 75);
 		const start = START_ZONES.find(p => p.zx === z.zx && p.zy === z.zy), rent = this.rentalOf(z.zx, z.zy);
-		addPhoto({
-			img: out.toDataURL('image/jpeg', 0.92), thumb: th.toDataURL('image/jpeg', 0.8), w, h,
+		// caméra de la photo : le serveur refait la photo en petit avec le vrai monde et la compare (anti-triche, server/game/photoverif.mjs)
+		// (et l'empreinte des textures chargées : site.js, loadAtlas)
+		const sc = snap && snap.cam, rr = this.renderer;
+		// (et la place des joueurs dessinés sur la photo, que le serveur ne dessine pas : il ignore ces endroits-là ; 1 nage, avec ses
+		// ronds dans l'eau, 2 flash de son appareil)
+		const r2 = v => Math.round(v * 100) / 100;
+		const shot = sc ? { x: sc.x, y: sc.y, z: sc.z, a: sc.angle, p: sc.angleZ, fov: rr.vfov || 0, fx: rr.fx || 0,
+			fade: snap.opts.fade ? 1 : 0, vd: rr.viewDist, tune: rr.fx ? { ...rr.tune() } : null, tex: this.texHash,
+			av: (snap.opts.avatars || []).slice(0, 16).map(o => [r2(o.x), r2(o.y), r2(o.z), ((o.swim || 0) > 0.05 ? 1 : 0) | (o.flash || o.cam ? 2 : 0)]) } : null;
+		return addPhoto({
+			img: out.toDataURL('image/jpeg', 0.92), thumb: th.toDataURL('image/jpeg', 0.8), w, h, shot,
 			zx: z.zx, zy: z.zy, private: priv,
 			title: !priv && start ? start.name : !priv && rent && rent.name ? rent.name : 'Sans nom',   // photo prise hors d'une zone nommée (le joueur peut la renommer)
 			author: this.pseudo, date: Date.now(),
-		}).then(id => this.ui.noticeLink('Clic-clac !', 'Voir la photo', `photo?id=${id}`))
-			.catch(e => this.ui.warning(net.logged ? e.message   // le serveur dit pourquoi (limite par jour, pas d'appareil...)
-				: 'La photo n\'a pas pu être enregistrée (plus de place dans le navigateur ?).'));
-		this.state.stats.photos++;
+		});
 	}
 
 	// ------------------------------------------------------------ actions (Kube.click)
@@ -1784,9 +1864,22 @@ export class Game {
 		if (!this.sky.init) { this.sky.col = this.sky.target.slice(); this.sky.init = true; }
 	}
 
+	// position envoyée au temps réel (à chaque image ; pendant une photo aussi, jeu figé : l'état « photo » part tout de suite)
+	rtPos() {
+		if (this.rt) this.rt.sendPos(this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU, this.angleZ,
+			(this.walking && !this.swimming ? 1 : 0) | (this.swimming ? 2 : 0) | (this.dying === 'water' ? 4 : 0) | (this.dying === 'lava' ? 8 : 0)
+				| (!this.state.infinite && this.state.power <= 0 ? 16 : 0)    // 16 : plus d'énergie (gouttes de sueur)
+				| (this.showPlayers && !this.vanish ? 0 : 32)                   // 32 : invisible pour les autres (« Joueurs » décoché, ou admin invisible)
+				| (this.photoBusy || performance.now() < (this.photoFlashUntil || 0) ? 64 : 0)   // 64 : prend une photo (appareil en main)
+				| (performance.now() < (this.photoFlashUntil || 0) ? 128 : 0),  // 128 : la photo est prise (flash)
+			this.build && (this.state.inv[this.build] || 0) > 0 ? this.build : 0);   // plus de stock : la main est vide
+	}
+
 	// ------------------------------------------------------------ image
 	frame(now) {
 		if (this.kicked) return;
+		// photo en cours (takePhoto) : tout est figé, le temps du jeu ne compte pas (feuilles, eau, autres joueurs, physique)
+		if (this.frozen) { this.last = now; this.rtPos(); requestAnimationFrame(t => this.frame(t)); return; }
 		// mode HD décoché : 40 images par seconde, comme le Kube de 2010 (Flash)
 		// (cadence tenue en moyenne : l'heure prévue de l'image avance de 25 ms à chaque image ; sur un écran 60 Hz, une image sur
 		// deux attendait jusqu'à la suivante, soit 30 images par seconde au lieu de 40)
@@ -2071,19 +2164,20 @@ export class Game {
 		}
 		// en mouvement, l'original affichait une image deux fois plus petite et plus floue
 		this.moving = move;
-		if (this.rt) this.rt.sendPos(this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU, this.angleZ,
-			(this.walking && !this.swimming ? 1 : 0) | (this.swimming ? 2 : 0) | (this.dying === 'water' ? 4 : 0) | (this.dying === 'lava' ? 8 : 0)
-				| (!this.state.infinite && this.state.power <= 0 ? 16 : 0)    // 16 : plus d'énergie (gouttes de sueur)
-				| (this.showPlayers && !this.vanish ? 0 : 32),                  // 32 : invisible pour les autres (« Joueurs » décoché, ou admin invisible)
-			this.build && (this.state.inv[this.build] || 0) > 0 ? this.build : 0);   // plus de stock : la main est vide
+		this.rtPos();
 		if (this.chat) this.chat.setZone(Math.floor(this.px / ZONE), Math.floor(this.py / ZONE));
 		const avatars = this.showPlayers ? this.stepOthers(dtSec) : (this.stepOthers(dtSec), []);
 		const particles = this.stepSweat(dtSec, avatars);
 		const ripples = this.stepRipples(avatars);
-		this._shot = { cam, opts: { time: this.time, sky: sk, select: null, fade: fadeColor, low: false, avatars, particles, ripples } };
+		// sur la photo seulement, un joueur dont le corps contient la caméra (on le traverse) n'est pas dessiné : la photo aurait montré
+		// l'intérieur de son personnage, et le serveur, qui ne voit plus le monde, ne pouvait pas la vérifier. À l'écran, rien ne
+		// change. Même boîte que server/game/photoverif.mjs (AV_BOX)
+		const onPhoto = avatars.filter(o => !(Math.abs(o.x - cam.x) < AV_BOX.r && Math.abs(o.y - cam.y) < AV_BOX.r && cam.z > o.z + AV_BOX.z0 && cam.z < o.z + AV_BOX.z1));
+		this._shot = { cam, opts: { time: this.time, sky: sk, select: null, fade: fadeColor, low: false, avatars: onPhoto, particles, ripples } };
 		// mort (noyade, lave) : une fois l'image teintée, il ne reste que le ciel jusqu'au clic sur « Continuer »
 		const skyOnly = !!(this.fadeFX && this.fadeFX.hold && this.fadeFX.ended);
-		this.renderer.render(cam, { time: this.time, sky: sk, select: sel, fade: skyOnly ? null : fadeColor, low: move, avatars, particles, ripples, skyOnly });
+		this._drawn = [cam, { time: this.time, sky: sk, select: sel, fade: skyOnly ? null : fadeColor, low: move, avatars, particles, ripples, skyOnly }];
+		this.renderer.render(...this._drawn);
 		this.framesDrawn = (this.framesDrawn || 0) + 1;   // l'écran de chargement attend les premières images (jouer.js)
 		this.updateNameTags();
 		if (skyOnly) this.nameLayer.style.display = 'none';   // pseudos des autres joueurs masqués aussi

@@ -92,6 +92,13 @@ export class Ctx {
 	async commit() {
 		if (this.sess) await sessions.commit(this.db, this.sess, v => this.setCookie(sessions.COOKIE, v, sessions.cookieOptions(this.secure)));
 	}
+	// connexion à la base et verrous rendus avant la fin de la requête, pour une action qui attend ensuite longtemps sans eux
+	// (photo_add attend le verdict de la vérification) : ni un joueur bloqué, ni une connexion à la base gardée pour rien.
+	// Une lecture suivante reprend une connexion
+	async letGo() {
+		await this.db.release();
+		for (const name of this.held.splice(0)) release(name);
+	}
 	// après : connexion à la base rendue, verrous rendus
 	async close() {
 		try { await this.db.release(); } catch (e) { console.error('Kube base :', e.message); }

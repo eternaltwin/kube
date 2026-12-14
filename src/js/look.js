@@ -80,7 +80,15 @@ export function lookParts(p) {
 		const L = eq[0], d = 2 + L * 0.4, w = Math.min(8, 6 + L * 0.3), h = 7 + L * 0.5;
 		out.push({ part: 8, size: [d * PX, w * PX, h * PX], off: [-(2 + d / 2) * PX, 0, HIP + (11.5 - h) * PX], lean: 1 });
 	}
-	if (eq[3] & 2) out.push({ part: 10, size: [1.6 * PX, 3 * PX, 2.2 * PX], off: [2.8 * PX, -1.2 * PX, HIP + 6 * PX], lean: 1 });
+	// appareil photo : en bandoulière ; pendant une photo (game.animOther, p.cam), sur son œil droit, l'objectif vers ce qu'il
+	// vise (l'œil gauche fermé : renderer.js, uWink)
+	// (en route, p.camB de 0 à 1 : du torse à l'œil, avec la main)
+	const cb = p.camB || 0;
+	if (cb >= 0.97) out.push({ part: 10, size: [2.5 * PX, 3.5 * PX, 2.6 * PX], off: [5.25 * PX, -2 * PX, NECK + 3.2 * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
+	else if (cb > 0) {
+		const l = (a, b) => a + (b - a) * cb;
+		out.push({ part: 10, size: [l(1.6, 2.5) * PX, l(3, 3.5) * PX, l(2.2, 2.6) * PX], off: [l(2.8, 5.25) * PX, l(-1.2, -2) * PX, l(HIP + 6 * PX, NECK + 3.2 * PX)], lean: 1 });
+	} else if (eq[3] & 2 || p.cam) out.push({ part: 10, size: [1.6 * PX, 3 * PX, 2.2 * PX], off: [2.8 * PX, -1.2 * PX, HIP + 6 * PX], lean: 1 });
 	if (p.fins && (p.swim || 0) > 0.3) for (const s of ['L', 'R']) {
 		const y = s === 'L' ? LY : -LY;
 		out.push({ part: 11, size: [1 * PX, 5.5 * PX, 7 * PX], off: [0, y, -6.5 * PX], pivot: [0, y, HIP], ang: 'leg' + s, joint: [0, y, 6 * PX], jang: 'knee' + s });

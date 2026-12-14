@@ -351,10 +351,10 @@ wss.on('connection', ws => {
 		}
 		if (t === 'pos') {
 			try {
-				// s : 1 sneak, 2 nage, 4 noyade, 8 lave, 16 épuisé, 32 caché ; b : kube en main
+				// s : 1 sneak, 2 nage, 4 noyade, 8 lave, 16 épuisé, 32 caché, 64 prend une photo, 128 photo prise (flash) ; b : kube en main
 				const x = num(m.x, -1e7, 1e7), y = num(m.y, -1e7, 1e7);
 				const u = { x, y, z: num(m.z, -10, 100), a: num(m.a, -100, 100),
-					p: num(m.p ?? 0, -3, 3), s: int(m.s) & 63, b: int(m.b) & 255 };
+					p: num(m.p ?? 0, -3, 3), s: int(m.s) & 255, b: int(m.b) & 255 };
 				if (st.w === 'main' && !st.adm) {
 					// pas encore de position du serveur (connexion, relais redémarré : elle arrive avec le polling suivant, 2 s au plus) :
 					// rien n'est pris, sinon une position inventée ferait recevoir les joueurs et les kubes posés d'ailleurs
@@ -506,3 +506,17 @@ export function upgrade(req, socket, head) {
 	wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 }
 export const connected = () => clients.size;
+
+// vérification des photos (game/photoverif.mjs) : position en direct d'un joueur et son monde (w : main, museum ; null : pas
+// connecté au temps réel), et les autres joueurs du monde principal à moins de r kubes d'un point (ils sont sur la photo, le
+// serveur ne les dessine pas)
+export function livePos(pid) {
+	let best = null;
+	for (const c of clients.values()) if (c.id === pid && c.x !== null && (!best || c.w === 'main')) best = { w: c.w, x: c.x, y: c.y, z: c.z, a: c.a, p: c.p };
+	return best;
+}
+export function playersNear(x, y, r, except) {
+	const out = [];
+	for (const c of clients.values()) if (c.w === 'main' && c.x !== null && c.id !== except && Math.hypot(c.x - x, c.y - y) < r) out.push({ x: c.x, y: c.y, z: c.z });
+	return out;
+}

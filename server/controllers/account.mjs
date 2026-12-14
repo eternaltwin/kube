@@ -3,7 +3,8 @@
 import crypto from 'node:crypto';
 import { etwinCfg } from '../config.mjs';
 import { fail } from '../core/context.mjs';
-import { jenc, mbLen, str } from '../core/values.mjs';
+import { jenc, mbLen, str, int } from '../core/values.mjs';
+import { heldCount } from './admin/moderation.mjs';
 import { PASS_MIN } from '../game/constants.mjs';
 import { gameCfg, announceGet } from '../game/settings.mjs';
 import { maintenanceGet } from '../game/maintenance-mode.mjs';
@@ -35,7 +36,9 @@ export async function meAction(ctx) {
 	// visiteur sans clé de reprise (parties commencées avant elle) : on lui en donne une
 	if (p.is_guest && (await guestCookiePlayer(ctx))?.id !== p.id) await guestCookieIssue(ctx, p.id);
 	await ctx.db.q('UPDATE players SET last_seen = CURRENT_TIMESTAMP, last_ip = ? WHERE id = ?', [ctx.ip || null, p.id]);
-	return { ...(await accountOut(ctx, p)), ...(maintenance ? { maintenanceOn: true } : {}), etwin, etwinLinked: p.etwin_id !== null, announce, ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }) };
+	return { ...(await accountOut(ctx, p)), ...(maintenance ? { maintenanceOn: true } : {}), etwin, etwinLinked: p.etwin_id !== null, announce, ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }),
+		// admins : photos retenues à modérer (pastille du lien Admin)
+		...(p.is_admin ? { modPhotos: int(await heldCount(ctx.db)) } : {}) };
 }
 
 export async function register(ctx) {

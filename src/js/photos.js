@@ -27,9 +27,13 @@ function tx(mode, fn) {
 const req2p = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
 // photo : { id, img (dataURL), thumb (dataURL 100x75), w, h, zx, zy, title, author, date, likes: [pseudo], comments: [{ author, date, text }] }
+// renvoie { id, state } : en ligne, le serveur répond après avoir vérifié la photo (server/controllers/photos.mjs, photoAdd) :
+// 'ok' publiée, 'refused' refusée par la vérification, 'held' retenue pour la modération, 'check' pas encore vérifiée
 export function addPhoto(p) {
-	if (net.logged) return api('photo_add', { img: p.img, thumb: p.thumb, w: p.w, h: p.h, zx: p.zx, zy: p.zy, title: p.title, private: p.private ? 1 : 0 }).then(r => r.id);
-	return tx('readwrite', (st, set) => req2p(st.add({ likes: [], comments: [], ...p })).then(set));
+	if (net.logged) return api('photo_add', { img: p.img, thumb: p.thumb, w: p.w, h: p.h, zx: p.zx, zy: p.zy, title: p.title, private: p.private ? 1 : 0, shot: p.shot || null })
+		.then(r => ({ id: r.id, state: r.state || 'ok', gap: r.gap || 0 }));
+	const { shot, ...keep } = p;   // (hors ligne : rien à vérifier)
+	return tx('readwrite', (st, set) => req2p(st.add({ likes: [], comments: [], ...keep })).then(id => set({ id, state: 'ok' })));
 }
 export function getPhoto(id) {
 	// en ligne, connecté ou non : un visiteur sans compte peut ouvrir une photo (lien partagé)

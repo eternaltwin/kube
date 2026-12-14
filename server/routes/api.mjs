@@ -36,6 +36,7 @@ const ADMIN = {
 	shop: settings.shop, shop_set: settings.shopSet, prices: settings.prices, prices_set: settings.pricesSet,
 	game: settings.game, game_set: settings.gameSet, rewards: settings.rewards, rewards_set: settings.rewardsSet,
 	cheats: moderation.cheats, cheat_clear: moderation.cheatClear, mod_list: moderation.modList, mod_set: moderation.modSet,
+	photos_held: moderation.photosHeld, photo_decide: moderation.photoDecide,
 	msg_reports: moderation.msgReports, msg_report_thread: moderation.msgReportThread, msg_report_done: moderation.msgReportDone,
 	gifts: gifts.gifts, gifts_land: gifts.giftsLand, gifts_gen: gifts.giftsGen, gifts_drop: gifts.giftsDrop, gifts_clear: gifts.giftsClear,
 	rollback: tools.rollback, rentals: tools.rentals, rental_set: tools.rentalSet, status: tools.status,

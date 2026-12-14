@@ -29,6 +29,9 @@ export const GAME_DEFAULTS = {
 	rent_pts: 100, rent_new_days: 14, rent_new_zones: 3, rent_max_days: 365,
 	// loyers en jetons (RENT_OFFERS : offre spéciale 2 semaines, une semaine, un mois, six mois), réglables dans l'admin
 	rent_special: 40, rent_week: 50, rent_month: 180, rent_six: 1000,
+	// photos : délai entre deux photos d'un joueur, en secondes (server/controllers/photos.mjs) ; vérification des photos par le
+	// serveur (photo témoin, server/game/photoverif.mjs ; coupée : publiées sans contrôle) ; contrôle de l'empreinte des textures
+	photo_gap: 60, photo_verif: true, photo_hash: true,
 };
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 

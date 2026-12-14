@@ -52,10 +52,10 @@ export async function game(ctx) { return { cfg: await gameCfg(ctx), defaults: GA
 // réglages du jeu : affichage par défaut des joueurs, règles
 const LIMITS = { welcome: [0, 100000], bonus: [0, 100000], bonus5: [0, 100000], bonus5h: [1, 24], energy: [1, 10000], chests: [0, 10000], megakubes: [0, 10000], dolmen_mk: [0, 100000], dolmen_touch: [0, 100000],
 	rent_pts: [0, 100000], rent_new_days: [1, 3650], rent_new_zones: [1, 1000], rent_max_days: [7, 3650],
-	rent_special: [0, 1000000], rent_week: [0, 1000000], rent_month: [0, 1000000], rent_six: [0, 1000000] };
+	rent_special: [0, 1000000], rent_week: [0, 1000000], rent_month: [0, 1000000], rent_six: [0, 1000000], photo_gap: [0, 3600] };
 export async function gameSet(ctx) {
 	const v = isObj(ctx.in.cfg) ? ctx.in.cfg : {}, c = {};
-	for (const k of ['hd', 'players', 'names', 'mouse']) c[k] = bool(v[k]);
+	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash']) c[k] = bool(v[k]);
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;

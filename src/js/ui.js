@@ -201,9 +201,9 @@ export class UI {
 		el.onclick = () => window.open('mapage', '_blank', 'noopener');
 	}
 
-	// message vert avec un lien (ouvert dans un autre onglet pour ne pas quitter la partie)
-	noticeLink(text, label, href) {
-		this.info.innerHTML = `<div class="notice">${esc(text)} <a href="${href}" target="_blank" rel="noopener">${esc(label)}</a></div>`;
+	// message vert avec un lien (ouvert dans un autre onglet pour ne pas quitter la partie) ; br : le lien sur la ligne suivante
+	noticeLink(text, label, href, br) {
+		this.info.innerHTML = `<div class="notice">${esc(text)}${br ? '<br>' : ' '}<a href="${href}" target="_blank" rel="noopener">${esc(label)}</a></div>`;
 		this.info.querySelector('a').onclick = () => { this.game.save(); };
 		this.infoTimer = 8;
 	}

@@ -429,6 +429,12 @@ ul.mxlogged li.adminlink a, ul.mxlogged li.logout a {
 	line-height : 34px;
 	padding : 0 10px;
 }
+/* photos à modérer (admins) : pastille jaune sur le lien Admin */
+ul.mxlogged li.adminlink a { position: relative; }
+ul.mxlogged li.adminlink .modcount { position: absolute; top: 2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+	border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 9px/16px Verdana, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+ul.gallery li.held { cursor: default; opacity: .75; }
+ul.gallery li.held .photometa { color: #8a5a00; }
 /* avatar par défaut (étoile de Muxxu), coins arrondis comme sur Muxxu */
 ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 

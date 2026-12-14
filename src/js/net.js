@@ -42,6 +42,6 @@ async function send(action, data, { keepalive = false } = {}) {
 	}
 	// partie arrêtée : ouverte ailleurs (other_game) ou Dématérialisateur utilisé (dtc)
 	if ((j.code === 'other_game' || j.code === 'dtc') && !net.kicked) { net.kicked = true; if (net.onKicked) net.onKicked(j.code); }
-	if (j.error) throw Object.assign(new Error(j.error), { status: r.status, code: j.code });
+	if (j.error) throw Object.assign(new Error(j.error), { status: r.status, code: j.code, wait: j.wait });
 	return j;
 }

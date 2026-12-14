@@ -81,8 +81,8 @@ if (requireRegistered()) {
 					net.energyCap = r.energyCap;   // kubes par jour (réglage de l'admin + Gants de terrassier)
 					applyAccount(r);   // « play » renvoie aussi le compte à jour (reprise de la dernière position ou non)
 				}
-				const { img, meta } = await atlasReq;
-				const game = new Game(root, img, meta, { museum, touch: layout });
+				const { img, meta, hash } = await atlasReq;
+				const game = new Game(root, img, meta, { museum, touch: layout, texHash: hash });
 				// annonce de l'admin : rappelée en jeu une fois par session du navigateur
 				if (net.announce && !museum && sessionStorage.getItem('kube.announceGame') !== String(net.announce.at)) {
 					const a = net.announce;

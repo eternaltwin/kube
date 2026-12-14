@@ -63,7 +63,7 @@ try {
 }
 
 // ------------------------------------------------------------------ onglets
-const TABS = { dashboard, players, map, moderation, cheats, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
+const TABS = { dashboard, players, map, photos, moderation, cheats, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
 let stopTab = null;
 function route() {
 	const tab = (location.hash.slice(1).split('/')[0]) || 'dashboard';
@@ -75,6 +75,15 @@ function route() {
 	(TABS[tab] || dashboard)().catch(e => { main.innerHTML = `<div class="msg">${esc(e.message)}</div>`; });
 }
 addEventListener('hashchange', route);
+// pastille rouge de l'onglet Photos : photos retenues à publier ou refuser (relue chaque minute)
+function setPhotoCount(n) {
+	const el = document.getElementById('photocount');
+	if (!el) return;
+	el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
+}
+const refreshPhotoCount = () => api('admin_photos_held', { page: 0, count: 1 }).then(r => setPhotoCount(r.total)).catch(() => { });
+refreshPhotoCount();
+setInterval(refreshPhotoCount, 60000);
 
 // ================================================================== tableau de bord
 async function dashboard() {
@@ -590,8 +599,58 @@ async function map() {
 	stopTab = () => { alive = false; queue.length = 0; clearInterval(iv); removeEventListener('resize', onResize); };
 }
 
+// ================================================================== photos retenues
+// Une photo n'est publiée d'elle-même que si sa vérification (server/game/photoverif.mjs) n'a rien à redire ; les autres attendent
+// ici : Publier (visible de tous) ou Refuser (masquée, comme avec Modération > Masquer)
+const hq = { page: 0 };
+const FX_NAMES = ['rendu d\'origine', 'Montre : Jour', 'Montre : Crépuscule', 'Montre : Nuit'];
+async function photos() {
+	const r = await api('admin_photos_held', hq);
+	setPhotoCount(r.total);
+	main.innerHTML = `<h1>Photos à vérifier <span class="muted">(${nf(r.total)})</span></h1>
+	<p class="muted">Photos que le serveur n'a pas pu valider seul : suspectes (textures ou image retouchée ?), textures du jeu différentes,
+	impossibles à vérifier (musée, fondu, presque rien du monde à l'image…). Elles ne sont visibles de personne, sauf de leur auteur
+	(« En vérification »), tant qu'elles ne sont pas publiées.</p>
+	<div class="heldlist">${r.items.map(it => `<div class="card held" data-id="${it.id}">
+		<a href="${esc(it.img)}" target="_blank" title="Ouvrir en grand"><img src="${esc(it.img)}" alt="" loading="lazy"></a>
+		<div class="heldinfo">
+			<b>${esc(it.title)}</b> · <a href="#" data-pid="${it.authorId}">${esc(it.author)}</a>${it.banned ? ' <span class="badge banned">banni</span>' : ''}<br>
+			<small class="muted">${dt(it.date)} · zone [${it.zone[0]}][${it.zone[1]}] · ${it.w} x ${it.h}${it.fx !== null ? ' · ' + FX_NAMES[it.fx] : ''}</small>
+			${verifBadge(it)}
+		</div>
+		<div class="heldbtns"><button data-ok="1">Publier</button><button class="danger" data-ok="0">Refuser</button></div>
+	</div>`).join('') || '<div class="card"><p class="muted">Aucune photo en attente.</p></div>'}</div>
+	<div class="pager"><span class="muted">page ${hq.page + 1}</span><button class="ghost" id="prev"${hq.page ? '' : ' disabled'}>‹ Précédente</button><button class="ghost" id="next"${r.items.length === 30 ? '' : ' disabled'}>Suivante ›</button></div>`;
+	main.querySelector('#prev').onclick = () => { hq.page--; photos(); };
+	main.querySelector('#next').onclick = () => { hq.page++; photos(); };
+	main.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); openPlayer(+a.dataset.pid); });
+	main.querySelectorAll('.held button').forEach(b => b.onclick = async () => {
+		const card = b.closest('.held');
+		card.querySelectorAll('button').forEach(x => x.disabled = true);
+		try { const res = await api('admin_photo_decide', { id: +card.dataset.id, ok: +b.dataset.ok }); card.remove(); setPhotoCount(res.left); }
+		catch (e) { card.querySelectorAll('button').forEach(x => x.disabled = false); alert(e.message); }
+	});
+}
+
 // ================================================================== modération
-const mq = { type: 'forum', hidden: 0, page: 0 };
+const mq = { type: 'forum', hidden: 0, page: 0, suspect: 0 };
+// anti-triche des photos (server/game/photoverif.mjs) : verdict de la vérification, et pourquoi
+const VERIF_WHY = {
+	'lumière': 'lumière qui ne colle pas au jeu', textures: 'textures différentes de celles du jeu', position: 'caméra loin du joueur',
+	montre: 'éclairage de la Montre sans l\'avoir', format: 'image qui ne vient pas du jeu', fondu: 'prise pendant un fondu',
+	'musée': 'prise au musée', 'caméra absente': 'envoyée sans sa caméra (ancien jeu ?)', 'distance de vue': 'distance de vue admin',
+	'trop long': 'vérification trop longue', 'fil de travail arrêté': 'vérification interrompue',
+	empreinte: 'textures du jeu modifiées (empreinte différente)', 'empreinte absente': 'envoyée sans l\'empreinte des textures',
+};
+const PIX_ON = { ciel: 'ciel', kubes: 'kubes', eau: 'eau' };
+function verifBadge(it) {
+	if (it.verif === undefined) return '';
+	const i = it.verifInfo || {}, why = (i.why || []).map(w => w === 'pixels' ? `zone qui ne colle pas (${PIX_ON[i.on] || 'image'})` : VERIF_WHY[w] || w);
+	if (it.verif === null) return '<br><small class="muted">pas vérifiée (file d\'attente pleine ou serveur relancé)</small>';
+	if (it.verif === 0) return `<br><small class="muted">${i.part ? 'vérifiée en partie (peu de kubes visibles) : rien à redire' : 'vérifiée : rien à redire'}</small>`;
+	if (it.verif === 1) return `<br><small class="verif-bad" title="${esc(JSON.stringify(i))}">⚠ suspecte : ${esc(why.join(', '))}</small>`;
+	return `<br><small class="muted" title="${esc(JSON.stringify(i))}">pas vérifiable : ${esc(why.join(', ') || 'trop peu de monde visible')}</small>`;
+}
 async function moderation() {
 	const TYPES = [['chat', 'Chat du jeu'], ['forum', 'Forum'], ['zone', 'Forums de zone'], ['photos', 'Photos'], ['comments', 'Commentaires de photos'], ['reports', 'Messagerie : signalés']];
 	const rep = mq.type === 'reports';
@@ -599,10 +658,12 @@ async function moderation() {
 	<div class="toolbar">
 		<div class="seg" id="mtype">${TYPES.map(([v, l]) => `<button data-v="${v}" class="${mq.type === v ? 'on' : ''}">${l}</button>`).join('')}</div>
 		<div class="seg" id="mhid"><button data-v="0" class="${mq.hidden ? '' : 'on'}">${rep ? 'À traiter' : 'Visibles'}</button><button data-v="1" class="${mq.hidden ? 'on' : ''}">${rep ? 'Traités' : 'Masqués'}</button></div>
+		${mq.type === 'photos' ? `<div class="seg" id="msus"><button data-v="0" class="${mq.suspect ? '' : 'on'}">Toutes</button><button data-v="1" class="${mq.suspect ? 'on' : ''}" title="Photos que le serveur n'arrive pas à refaire pareil : textures truquées, image retouchée…">Suspectes</button></div>` : ''}
 	</div>
 	<div class="card"><table class="list" id="mlist"></table><div class="pager" id="mpager"></div></div><div id="mthread"></div>`;
 	main.querySelectorAll('#mtype button').forEach(b => b.onclick = () => { mq.type = b.dataset.v; mq.page = 0; moderation(); });
 	main.querySelectorAll('#mhid button').forEach(b => b.onclick = () => { mq.hidden = +b.dataset.v; mq.page = 0; moderation(); });
+	main.querySelectorAll('#msus button').forEach(b => b.onclick = () => { mq.suspect = +b.dataset.v; mq.page = 0; moderation(); });
 	if (rep) return msgReports();
 	const r = await api('admin_mod_list', mq);
 	const tb = main.querySelector('#mlist');
@@ -610,7 +671,7 @@ async function moderation() {
 	const link = it => mq.type === 'forum' ? `forums?t=${it.ctxId}` : (mq.type === 'photos' || mq.type === 'comments') ? `photo?id=${it.ctxId}` : null;
 	tb.innerHTML = `<tr><th>Date</th><th>Auteur</th><th>${isPhoto ? 'Photo' : 'Contexte'}</th><th>${isPhoto ? 'Titre' : 'Message'}</th><th></th></tr>
 	${r.items.map(it => `<tr class="moditem"><td>${dt(it.date)}</td><td><a href="#" data-pid="${it.authorId}">${esc(it.author)}</a></td>
-		<td>${isPhoto ? `<a href="photo?id=${it.id}" target="_blank"><img src="${esc(it.thumb || `uploads/photos/${it.id}_t.jpg`)}" alt="" loading="lazy"></a><small>${esc(it.ctx)}</small>`
+		<td>${isPhoto ? `<a href="photo?id=${it.id}" target="_blank"><img src="${esc(it.thumb || `uploads/photos/${it.id}_t.jpg`)}" alt="" loading="lazy"></a><small>${esc(it.ctx)}</small>${verifBadge(it)}`
 			: link(it) && !mq.hidden ? `<a href="${link(it)}" target="_blank">${esc(it.ctx)}</a>` : esc(it.ctx)}</td>
 		<td class="text">${esc(it.text)}</td>
 		<td><button class="${mq.hidden ? 'ghost' : 'danger'}" data-id="${it.id}">${mq.hidden ? 'Rétablir' : 'Masquer'}</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Rien à afficher.</td></tr>'}`;
@@ -1404,6 +1465,11 @@ async function settings() {
 			row('Jours d\'avance (nouveau joueur)', num('rent_new_days', 1, 3650), D.rent_new_days, 'un nouveau joueur loue ou prolonge une zone jusqu\'à ce nombre de jours à l\'avance au plus'),
 			row('Zones à la fois (nouveau joueur)', num('rent_new_zones', 1, 1000), D.rent_new_zones, 'zones louées en même temps au plus'),
 			row('Jours d\'avance (tous)', num('rent_max_days', 7, 3650), D.rent_max_days, 'personne ne loue plus loin à l\'avance (365 : un an), sauf les admins'),
+		])}
+		${rules('Photos', 'Anti-triche des photos : le serveur refait chaque photo en petit avec le vrai monde et les vraies textures, et la compare (photos truquées, captures collées).', [
+			row('Vérification des photos', chk('photo_verif'), yes(D.photo_verif), 'décoché : les photos sont publiées tout de suite, sans aucun contrôle'),
+			row('Contrôle de l\'empreinte', chk('photo_hash'), yes(D.photo_hash), 'le jeu envoie l\'empreinte des textures qu\'il a chargées : différente de celle du serveur, la photo est refusée sans être comparée (décoché : seule la comparaison compte)'),
+			row('Délai entre deux photos', num('photo_gap', 0, 3600), D.photo_gap, 'en secondes, par joueur (0 : aucun délai) ; un même réseau : 20 secondes au plus ; les admins n\'en ont pas'),
 		])}
 		<div class="toolbar" style="margin:10px 0 20px"><button id="save">Enregistrer tous les réglages</button><button class="ghost" id="reset">Revenir aux valeurs d'origine</button></div>`;
 		const read = () => main.querySelectorAll('[data-k]').forEach(i => { c[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Math.trunc(+i.value) : i.value; });

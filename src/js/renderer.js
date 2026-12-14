@@ -740,7 +740,7 @@ void main() {
 }`;
 const AV_FS = `#version 300 es
 precision highp float;
-uniform int uPart;                  // 0 mollet (chaussure), 1 corps, 2 avant-bras (main), 3 tête, 4 cuisse, 5 haut du bras, 6 kube en main, 7 goutte de sueur
+uniform int uPart;                  // 0 mollet (chaussure), 1 corps, 2 avant-bras (main), 3 tête, 4 cuisse, 5 haut du bras, 6 kube en main, 7 goutte de sueur, 14 flash d'appareil photo
 uniform highp sampler2D uTex; uniform ivec3 uTiles;   // kube en main : atlas, tuiles côté / dessus / dessous
 uniform vec4 uFlat;                 // kube en main « spécial » (verre teinté) : couleur déjà multipliée, opacité (a > 0)
 uniform int uMirage;                // kube en main « mirage » : la couleur du ciel, comme dans le monde
@@ -748,6 +748,7 @@ uniform int uLux;                   // Montre Kwatch : alpha 0 = « ciel », la 
 ${SKY_GLSL}
 uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uHair; uniform vec3 uSkin; uniform float uFogD2;
 uniform int uHat; uniform int uPat; uniform ivec4 uEq; uniform int uFins; uniform int uSide;   // Garde-robe, équipements (js/look.js)
+uniform int uWink;                  // photo en cours : l'œil gauche fermé (l'appareil est sur le droit)
 const uint STAR[13] = uint[13](0x0180u, 0x03C0u, 0x03C0u, 0x07E0u, 0xFFFFu, 0x7FFEu, 0x3FFCu, 0x1FF8u, 0x0FF0u, 0x0FF0u, 0x1FF8u, 0x1E78u, 0x381Cu);   // étoile Motion Twin, 16 x 13 demi-pixels
 const uint KLOGO[12] = uint[12](0x000u, 0x000u, 0x30Cu, 0x318u, 0x330u, 0x3E0u, 0x3E0u, 0x330u, 0x318u, 0x30Cu, 0x000u, 0x000u);   // le K du logo de Kube, 12 x 12 demi-pixels
 uniform vec4 uTint;                 // teinte (brûlure dans la lave, noyade) : couleur, intensité
@@ -798,6 +799,9 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void main() {
 	float fog = clamp(1.0 - (vDist * vDist) / uFogD2, 0.0, 1.0);
 	if (fog <= 0.0) discard;
+	// flash d'appareil photo : lumière ajoutée (uFlat : couleur, force), plus forte au centre de chaque face ; l'alpha de l'image
+	// ne change pas (Montre : le ciel reste le ciel)
+	if (uPart == 14) { vec2 d = vUV - 0.5; float k = exp(-dot(d, d) * 18.0) - 0.011; outColor = vec4(uFlat.rgb * uFlat.a * max(k, 0.0) * fog, 0.0); return; }
 	if (uPart == 7) { outColor = vec4(uLux != 0 ? avLit(vec3(0.62, 0.84, 1.0), fog) : mix(sky(), vec3(0.62, 0.84, 1.0) * (0.75 + 0.35 * vShade), fog), 1.0); return; }   // goutte de sueur
 	if (uPart == 6) {
 		vec3 kc;
@@ -825,6 +829,7 @@ void main() {
 		else if (f == 2 || f == 3) c = (y >= 6 || (y >= 3 && x <= 2)) ? uHair : sk;
 		else if (f == 0) {
 			if (y == 7 || (y == 6 && (x == 0 || x == 7 || x == 3))) c = uHair;          // frange
+			else if (uWink == 1 && y == 4 && (x == 1 || x == 2)) c = sk * 0.55;            // œil gauche fermé (photo)
 			else if (y == 4 && (x == 1 || x == 5)) c = vec3(0.96);                       // blanc des yeux
 			else if (y == 4 && (x == 2 || x == 6)) c = vec3(0.16, 0.22, 0.45);           // pupilles
 			else if (y == 2 && x >= 3 && x <= 4) c = sk * 0.72;                         // bouche
@@ -1015,6 +1020,7 @@ export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
 	const eq = p.eq || [0, 0, 0, 0];
 	i1('uHat', p.hat || 0); i1('uPat', p.pat || 0); i4('uEq', eq[0], eq[1], eq[2], eq[3]);
 	i1('uFins', p.fins || 0);
+	i1('uWink', (p.camB || 0) > 0.9 ? 1 : 0);
 	// sneak : posture de discrétion, corps droit à peine voûté (pivot au cou, les jambes restent dessous),
 	// genoux à peine fléchis (game.animOther) ; aucun mouvement du bassin
 	const body = p.bodyA ?? p.a, twist = p.twist || 0, sneakA = 0;
@@ -2657,7 +2663,7 @@ export class Renderer {
 			// nage : le personnage s'enfonce, la surface de l'eau cache le bas du corps ; noyade / lave : il coule
 			const origin = [p.x - eye[0], p.y - eye[1], p.z - eye[2] - mcRaise - 0.07 * crouch + (p.bob || 0) - (p.sink || 0)];
 			// kube tenu en main (en petit) : sa texture, ou sa couleur s'il est en verre teinté ; rien pour la main vide
-			const hb = p.held ? this.blocks[p.held] : null;
+			const hb = p.held && !(p.cam > 0.3) ? this.blocks[p.held] : null;   // (pendant une photo : l'appareil à la place)
 			const sp = hb && hb.kind === K_SPECIAL ? this.specialIndex[p.held] : -1;
 			if (hb) {
 				gl.uniform3i(u.uTiles, hb.side, hb.up, hb.down);
@@ -2669,6 +2675,37 @@ export class Renderer {
 			drawAvatar(gl, u, p, origin, !!hb, sp >= 0);
 		}
 		u._last = null;   // fin du lot : les gouttes ci-dessous (et l'aperçu de la Garde-robe) envoient tout
+		// flash des appareils photo (game.animOther, p.flash) : un éclat devant l'objectif, tourné vers celui qui regarde (une plaque
+		// très fine), lumière ajoutée en dégradé rond : un cœur blanc très fort, un halo bleuté, une traînée horizontale
+		const flashes = list.filter(p => p.flash > 0);
+		if (flashes.length) {
+			gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false);
+			gl.uniform2f(u.uGlow, 0, 0); gl.uniform1i(u.uPart, 14);
+			gl.uniform2f(u.uRot, 1, 0); gl.uniform3f(u.uOff, 0, 0, 0);
+			gl.uniform4f(u.uRotK, 0, 0, 0, 0); gl.uniform4f(u.uRoll, 0, 0, 0, 0); gl.uniform4f(u.uRotA, 0, 0, 0, 0); gl.uniform4f(u.uRotB, 0, 0, 0, 0);
+			gl.uniform4f(u.uTint, 0, 0, 0, 0);
+			for (const p of flashes) {
+				// devant l'appareil (src/js/look.js : sur l'œil droit, 2 pixels à droite du milieu de la tête, face avant à 6,5 pixels du
+				// cou) : un demi-pixel devant sa face avant, en haut, là où est le flash d'un vrai appareil ; la tête suit le regard
+				// (rotation autour du cou, comme l'appareil)
+				const pa = p.pitch || 0, f0 = 7 * PX, u0 = 4 * PX, fw = f0 * Math.cos(pa) - u0 * Math.sin(pa), fu = f0 * Math.sin(pa) + u0 * Math.cos(pa);
+				const yaw = p.a ?? p.bodyA, c = Math.cos(yaw), s0 = Math.sin(yaw), rt = -2 * PX;
+				let fx = p.x + c * fw - s0 * rt, fy = p.y + s0 * fw + c * rt, fz = p.z + NECK + fu + (p.bob || 0) - (p.sink || 0);
+				// (la plaque un peu avancée vers celui qui regarde : la tête, juste derrière, ne la coupe pas)
+				{ const dx = eye[0] - fx, dy = eye[1] - fy, dz = eye[2] - fz, d = Math.hypot(dx, dy, dz) || 1, m = Math.min(0.15, d * 0.5) / d; fx += dx * m; fy += dy * m; fz += dz * m; }
+				const ta = Math.atan2(eye[1] - fy, eye[0] - fx);   // la plaque face à celui qui regarde
+				gl.uniform2f(u.uRot, Math.cos(ta), Math.sin(ta));
+				// [largeur, hauteur, force, r, g, b]
+				for (const [w, h, k, r, g, b] of [[1.6, 1.6, 0.7, 0.85, 0.92, 1], [2.4, 0.16, 0.9, 0.8, 0.9, 1], [0.45, 0.45, 3, 1, 1, 1]]) {
+					const f = p.flash, sw = w * (0.6 + 0.4 * f), sh = h * (0.6 + 0.4 * f);
+					gl.uniform4f(u.uFlat, r, g, b, k * f);
+					gl.uniform3f(u.uOrigin, fx - eye[0], fy - eye[1], fz - sh / 2 - eye[2]);
+					gl.uniform3f(u.uSize, 0.002, sw, sh);
+					gl.drawArrays(gl.TRIANGLES, 0, 36);
+				}
+			}
+			gl.disable(gl.BLEND); gl.depthMask(true);
+		}
 		// gouttes de sueur (joueurs épuisés) : petits cubes bleu clair
 		if (particles && particles.length) {
 			gl.uniform2f(u.uGlow, 0, 0);

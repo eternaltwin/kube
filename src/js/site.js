@@ -23,6 +23,10 @@ export function applyAccount(r) {
 	net.announce = r.announce || null;   // annonce générale de l'admin
 	if (r.maintenanceOn !== undefined) net.maintenanceOn = !!r.maintenanceOn;
 	if (r.nf) net.nf = r.nf;   // notifications (enveloppe)
+	// admins : photos retenues à modérer (pastille jaune du lien Admin, mise à jour si la barre est déjà là)
+	net.modPhotos = r.logged && r.player.admin ? r.modPhotos || 0 : 0;
+	const al = document.querySelector('ul.mxlogged li.adminlink a');
+	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
 	saveWallet({ tokens: r.player.tokens, pseudo: r.player.pseudo, registered: true, bonusDay: r.player.bonusDay, bonus5Next: r.player.bonus5Next || 0,
 		history: r.history, admin: r.player.admin, guest: r.player.guest, id: r.player.id, avatar: r.player.avatar });
@@ -82,7 +86,7 @@ export function siteChrome({ active } = {}) {
 		<ul class="mxlogged">${w.registered ? `
 			<li class="token"><a href="jetons" title="Vos jetons Muxxu">${w.tokens} <img src="img/pixel.gif" class="token" alt=""></a></li>
 			<li class="prevuser"><a href="mapage"><img src="${net.online && w.avatar ? esc(w.avatar) : 'img/muxxu/basic/avatar.gif'}" class="avatar" alt=""> ${esc(w.pseudo)}</a></li>
-			${net.online && w.admin ? `<li class="adminlink"><a href="admin">Admin</a></li>` : ''}
+			${net.online && w.admin ? `<li class="adminlink"><a href="admin">Admin${modBadge()}</a></li>` : ''}
 			${net.online && w.guest ? `<li class="mxconnect signup"><a href="./#inscription" title="Gratuit : votre partie est conservée">Créer mon compte</a></li>` : ''}
 			${net.online ? `<li class="logout"><a href="#" id="mxlogout">Déconnexion</a></li>` : ''}`
 			: `<li class="mxconnect"><a href="./#${net.online ? 'connexion' : 'inscription'}">Se connecter</a></li>`}
@@ -144,12 +148,25 @@ async function showAnnounce(box) {
 	box.prepend(el);
 }
 
+// pastille des photos à modérer (lien Admin)
+const modBadge = () => net.modPhotos ? `<span class="modcount" title="${net.modPhotos} photo${net.modPhotos > 1 ? 's' : ''} à modérer">${net.modPhotos > 99 ? '99+' : net.modPhotos}</span>` : '';
+
+// textures : l'image et sa description. hash : empreinte (SHA-256 de atlas.png puis atlas.json) des octets vraiment chargés, envoyée
+// avec chaque photo (le serveur la compare à celle de ses textures : server/game/photoverif.mjs). Revalidées à chaque chargement
+// (no-cache : 304 si rien n'a changé), sinon une ancienne image gardée par le navigateur après une mise à jour ferait retenir les photos
 export async function loadAtlas() {
-	const [img, meta] = await Promise.all([
-		new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'tex/atlas.png'; }),
-		fetch('tex/atlas.json').then(r => r.json()),
-	]);
-	return { img, meta };
+	const get = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f + ' : ' + r.status); return r.arrayBuffer(); });
+	const [png, json] = await Promise.all([get('tex/atlas.png'), get('tex/atlas.json')]);
+	const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+	const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+	const meta = JSON.parse(new TextDecoder().decode(json));
+	let hash = null;
+	try {
+		const all = new Uint8Array(png.byteLength + json.byteLength);
+		all.set(new Uint8Array(png), 0); all.set(new Uint8Array(json), png.byteLength);
+		hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))].map(b => b.toString(16).padStart(2, '0')).join('');
+	} catch (e) { }   // (page sans HTTPS : pas de crypto.subtle)
+	return { img, meta, hash };
 }
 
 export function fileProtocolWarning(el) {

@@ -275,16 +275,22 @@ CREATE TABLE IF NOT EXISTS photos (
 	zx INTEGER NOT NULL, zy INTEGER NOT NULL,
 	title VARCHAR(40) NOT NULL,
 	private SMALLINT NOT NULL DEFAULT 0,   -- coordonnées masquées (Kubix 3000, touche P)
-	hidden SMALLINT NOT NULL DEFAULT 0,
+	hidden SMALLINT NOT NULL DEFAULT 0,   -- 0 visible, 1 masquée (auteur, modération), 2 retenue : pas encore vérifiée, ou à valider par la modération
 	created_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
 );
 -- base plus ancienne : colonnes ajoutées depuis (sans effet si elles existent)
 ALTER TABLE photos
 	ADD COLUMN IF NOT EXISTS private SMALLINT NOT NULL DEFAULT 0,
 	ADD COLUMN IF NOT EXISTS hidden SMALLINT NOT NULL DEFAULT 0,
-	ADD COLUMN IF NOT EXISTS created_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc');
+	ADD COLUMN IF NOT EXISTS created_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+	-- anti-triche (game/photoverif.mjs) : caméra envoyée par le jeu (JSON), verdict (NULL pas vérifiée, 0 rien à redire,
+	-- 1 suspecte, 2 impossible à vérifier) et son détail (JSON)
+	ADD COLUMN IF NOT EXISTS shot TEXT,
+	ADD COLUMN IF NOT EXISTS verif SMALLINT,
+	ADD COLUMN IF NOT EXISTS verif_info TEXT;
 CREATE INDEX IF NOT EXISTS photos_player ON photos (player_id, id);
 CREATE INDEX IF NOT EXISTS photos_player_date ON photos (player_id, created_at);
+CREATE INDEX IF NOT EXISTS photos_held ON photos (id) WHERE hidden = 2;   -- photos retenues (pastille du panneau admin)
 
 CREATE TABLE IF NOT EXISTS photo_likes (
 	photo_id INTEGER NOT NULL,

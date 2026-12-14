@@ -1,7 +1,7 @@
 // Admin : journal de l'anti-triche et modération des contenus publiés (forum, forums de zone, photos, commentaires, chat).
 import { cfg } from '../../config.mjs';
 import { fail } from '../../core/context.mjs';
-import { int, ts } from '../../core/values.mjs';
+import { int, ts, jdec } from '../../core/values.mjs';
 import { photoThumb } from '../../game/photos.mjs';
 import { publish } from '../../realtime.mjs';
 
@@ -35,8 +35,11 @@ const MOD_LIST = {
 		FROM forum_posts f JOIN players p ON p.id = f.player_id JOIN forum_threads t ON t.id = f.thread_id WHERE f.hidden = ? ORDER BY f.id DESC`,
 	zone: `SELECT z.id, z.text, z.created_at, z.hidden, p.pseudo, p.id AS pid, CONCAT('Zone [', z.zx, '][', z.zy, ']') AS ctx, NULL::int AS cid
 		FROM zone_posts z JOIN players p ON p.id = z.player_id WHERE z.hidden = ? ORDER BY z.id DESC`,
-	photos: `SELECT ph.id, ph.title AS text, ph.created_at, ph.hidden, p.pseudo, p.id AS pid, CONCAT('Zone [', ph.zx, '][', ph.zy, ']') AS ctx, ph.id AS cid
-		FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ph.hidden = ? ORDER BY ph.id DESC`,
+	photos: `SELECT ph.id, ph.title AS text, ph.created_at, ph.hidden, p.pseudo, p.id AS pid, CONCAT('Zone [', ph.zx, '][', ph.zy, ']') AS ctx, ph.id AS cid,
+		ph.verif, ph.verif_info FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ph.hidden = ? ORDER BY ph.id DESC`,
+	// photos que la vérification (game/photoverif.mjs) trouve suspectes
+	photosSuspect: `SELECT ph.id, ph.title AS text, ph.created_at, ph.hidden, p.pseudo, p.id AS pid, CONCAT('Zone [', ph.zx, '][', ph.zy, ']') AS ctx, ph.id AS cid,
+		ph.verif, ph.verif_info FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ph.hidden = ? AND ph.verif = 1 ORDER BY ph.id DESC`,
 	comments: `SELECT c.id, c.text, c.created_at, c.hidden, p.pseudo, p.id AS pid, ph.title AS ctx, ph.id AS cid
 		FROM photo_comments c JOIN players p ON p.id = c.player_id JOIN photos ph ON ph.id = c.photo_id WHERE c.hidden = ? ORDER BY c.id DESC`,
 	chat: `SELECT c.id, c.text, c.created_at, c.hidden, p.pseudo, p.id AS pid,
@@ -45,15 +48,48 @@ const MOD_LIST = {
 };
 export async function modList(ctx) {
 	const type = ctx.str('type', 20);
-	if (!Object.hasOwn(MOD_LIST, type)) fail('Type inconnu.');
+	if (!Object.hasOwn(MOD_LIST, type) || type === 'photosSuspect') fail('Type inconnu.');
 	const page = Math.max(0, ctx.int('page'));
-	const rows = await ctx.db.all(MOD_LIST[type] + ' LIMIT 50 OFFSET ?', [ctx.int('hidden') ? 1 : 0, page * 50]);
+	const sql = type === 'photos' && ctx.int('suspect') ? MOD_LIST.photosSuspect : MOD_LIST[type];
+	const rows = await ctx.db.all(sql + ' LIMIT 50 OFFSET ?', [ctx.int('hidden') ? 1 : 0, page * 50]);
 	return {
 		items: rows.map(r => ({
 			id: r.id, text: r.text, date: ts(r.created_at), hidden: !!r.hidden, author: r.pseudo, authorId: r.pid, ctx: r.ctx, ctxId: r.cid,
 			thumb: type === 'photos' ? photoThumb(r.id, !!r.hidden) : null,
+			// anti-triche : null pas vérifiée, 0 rien à redire, 1 suspecte, 2 impossible à vérifier ; info : le détail
+			verif: type === 'photos' ? r.verif ?? null : undefined, verifInfo: type === 'photos' ? jdec(r.verif_info, null) : undefined,
 		})),
 	};
+}
+
+// ------------------------------------------------------------------ photos retenues (game/photoverif.mjs) : à publier ou refuser
+// À modérer : retenues et déjà vérifiées (suspectes, pas vérifiables, textures différentes), ou pas vérifiées après une minute
+// (file pleine, serveur relancé) ; celles en cours de vérification n'y sont pas encore
+const HELD = `ph.hidden = 2 AND (ph.verif IS NOT NULL OR ph.created_at < (now() AT TIME ZONE 'utc') - INTERVAL '1' MINUTE)`;
+export const heldCount = db => db.val(`SELECT COUNT(*) FROM photos ph WHERE ${HELD}`);
+export async function photosHeld(ctx) {
+	if (ctx.int('count')) return { total: await heldCount(ctx.db) };   // pastille seulement
+	const page = Math.max(0, ctx.int('page'));
+	const [total, rows] = await Promise.all([heldCount(ctx.db), ctx.db.all(`SELECT ph.id, ph.title, ph.created_at, ph.zx, ph.zy, ph.w, ph.h, ph.verif, ph.verif_info, ph.shot,
+		p.pseudo, p.id AS pid, p.banned FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ${HELD} ORDER BY ph.id LIMIT 30 OFFSET ?`, [page * 30])]);
+	return {
+		total,
+		items: rows.map(r => {
+			const shot = jdec(r.shot, null);
+			return {
+				id: r.id, title: r.title, date: ts(r.created_at), zone: [r.zx, r.zy], w: r.w, h: r.h, author: r.pseudo, authorId: r.pid, banned: !!r.banned,
+				img: photoThumb(r.id, true).replace('_t.jpg', '.jpg'), thumb: photoThumb(r.id, true),
+				verif: r.verif ?? null, verifInfo: jdec(r.verif_info, null), fx: shot ? shot.fx : null,
+			};
+		}),
+	};
+}
+// publier (ok = 1) ou refuser (masquée) une photo retenue
+export async function photoDecide(ctx) {
+	const id = ctx.int('id'), ok = !!ctx.int('ok');
+	const n = await ctx.db.q('UPDATE photos SET hidden = ? WHERE id = ? AND hidden = 2', [ok ? 0 : 1, id]);
+	if (!n?.rowCount && !(await ctx.db.val('SELECT 1 FROM photos WHERE id = ?', [id]))) fail('Photo introuvable.', 404);
+	return { ok: true, left: await heldCount(ctx.db) };
 }
 
 // masquer / rétablir un contenu
