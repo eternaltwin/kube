@@ -13,15 +13,22 @@ export const ZONE = 32;                   // une zone = 32 x 32 kubes (GameConst
 
 // le jour du jeu change à minuit heure de Paris, pour tout le monde (comme le serveur) : [année, mois, jour]
 // (le format est créé une seule fois : le construire coûte cher, et le jeu demande la date à chaque image)
-let parisFmt = null;
+// (et la réponse est gardée une seconde : formatToParts à chaque image prenait 2 % du temps du processeur ; minuit est vu
+// au plus une seconde plus tard)
+let parisFmt = null, parisAt = -Infinity, parisLast = null;
 function parisParts() {
-	const d = new Date();
+	const now = Date.now();
+	if (parisLast && now - parisAt >= 0 && now - parisAt < 1000) return parisLast.slice();
+	const d = new Date(now);
+	let r;
 	try {
 		parisFmt = parisFmt || new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric' });
 		const p = parisFmt.formatToParts(d);
 		const v = t => +p.find(x => x.type === t).value;
-		return [v('year'), v('month'), v('day')];
-	} catch (e) { return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; }   // navigateur sans fuseaux horaires : heure de l'appareil
+		r = [v('year'), v('month'), v('day')];
+	} catch (e) { r = [d.getFullYear(), d.getMonth() + 1, d.getDate()]; }   // navigateur sans fuseaux horaires : heure de l'appareil
+	parisAt = now; parisLast = r;
+	return r.slice();
 }
 export function today() { return parisParts().join('-'); }
 // même jour, au format du serveur (AAAA-MM-JJ)

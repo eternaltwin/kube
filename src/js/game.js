@@ -1788,14 +1788,20 @@ export class Game {
 	frame(now) {
 		if (this.kicked) return;
 		// mode HD décoché : 40 images par seconde, comme le Kube de 2010 (Flash)
+		// (cadence tenue en moyenne : l'heure prévue de l'image avance de 25 ms à chaque image ; sur un écran 60 Hz, une image sur
+		// deux attendait jusqu'à la suivante, soit 30 images par seconde au lieu de 40)
 		if (this.fps40) {
-			if (now - (this._lastFrame || 0) < 1000 / 40 - 2) { requestAnimationFrame(t => this.frame(t)); return; }
-			this._lastFrame = now;
+			const due = (this._lastFrame || 0) + 1000 / 40;
+			if (now < due - 2) { requestAnimationFrame(t => this.frame(t)); return; }
+			this._lastFrame = now - due > 1000 / 40 ? now : due;   // (retard de plus d'une image : on repart d'ici)
 		}
 		const dtSec = Math.min(0.25, (now - this.last) / 1000);
 		this.last = now;
 		this.time += dtSec;
-		this.fps = this.fps * 0.95 + (dtSec > 0 ? 1 / dtSec : 0) * 0.05;
+		// images par seconde : d'après la durée moyenne d'une image (la moyenne de 1 / durée comptait trop les images courtes :
+		// 45 affiché pour 40 réelles quand elles alternent 17 et 33 ms)
+		this._dtAvg = this._dtAvg ? this._dtAvg * 0.95 + dtSec * 0.05 : dtSec;
+		this.fps = this._dtAvg > 0 ? 1 / this._dtAvg : 0;
 		const tmod = Math.min(10, dtSec * FPS);
 		const st = this.state;
 		if (!this.freeMode) { st.fly = st.infinite = st.infiniteAir = st.noCeiling = this.vanish = false; st.walkSpeed = 1; }
