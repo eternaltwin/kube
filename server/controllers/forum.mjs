@@ -186,9 +186,9 @@ async function zoneForumOpen(ctx, me, zx, zy) {
 	if (!has) fail('Il n\'y a aucun kube Forum dans cette zone.', 403);
 }
 async function zonePosts(ctx, zx, zy) {
-	const rows = await ctx.db.all(`SELECT z.id, z.text, z.created_at, p.pseudo FROM zone_posts z JOIN players p ON p.id = z.player_id
+	const rows = await ctx.db.all(`SELECT z.id, z.text, z.created_at, p.id AS pid, p.pseudo, p.avatar FROM zone_posts z JOIN players p ON p.id = z.player_id
 		WHERE z.zx = ? AND z.zy = ? AND z.hidden = 0 ORDER BY z.id`, [zx, zy]);
-	return { posts: rows.map(r => ({ id: r.id, author: r.pseudo, date: ts(r.created_at), text: r.text })) };
+	return { posts: rows.map(r => ({ id: r.id, author: r.pseudo, avatar: avatarUrl({ id: r.pid, avatar: r.avatar }), date: ts(r.created_at), text: r.text })) };
 }
 
 export async function zforum(ctx) {

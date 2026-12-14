@@ -288,6 +288,8 @@ ul.shop .shopfoot { margin-top: 8px; margin-bottom: 8px; }
 .game #infos .zone a.who:hover, .game #text a.who:hover { color: #fff; }
 .game #infos .zone .pos { font-size: 8pt; color: #ccc; }
 .game #infos .zone .pos { display: flex; justify-content: space-between; align-items: center; }
+/* infos de la zone : texte sélectionnable (coordonnées, nom... à copier dans un message du forum) */
+.game #infos .zone, .game #text { user-select: text; -webkit-user-select: text; }
 .game #infos .zone .pos a.button { position: static; margin: 0 6px 0 0; width: 62px; height: 15px; line-height: 15px; display: block; flex: none; }
 .game #infos .zone .timer, .game #text .timer { display: inline-block; color: #fff; font-size: 8pt; line-height: 13px; padding: 0 0 0 15px; background-size: 12px 12px; background-position: 0 1px; margin-top: 2px; }
 .game #infos .zone .more a.button { position: absolute; margin: 0; left: 151px; top: 280px; width: 15px; }
@@ -316,6 +318,8 @@ img.freward { width: 16px; height: 16px; vertical-align: -3px; margin: 0 1px; }
 table.forum { width: 100%; }
 table.forum td.who { text-align: left; white-space: nowrap; width: 150px; vertical-align: top; }
 table.forum td.who small { color: #b9c6e6; }
+table.forum td.who a.zav { float: left; margin: 1px 7px 2px 0; }   /* avatar de l'auteur (forum de zone) */
+table.forum td.who a.zav img { display: block; width: 40px; height: 40px; border-radius: 3px; }
 table.forum td.msg { text-align: left; vertical-align: top; }
 
 /* forum de Kube (pages Muxxu) : fond clair comme sur muxxu.com */

@@ -68,7 +68,9 @@ if (requireRegistered()) {
 		if (!posts.length) html += `<tr><td colspan="3"><i>Aucun message pour l'instant. Soyez le premier !</i></td></tr>`;
 		// les plus récents en haut (le serveur et la sauvegarde locale les donnent du plus ancien au plus récent)
 		[...posts].reverse().forEach(p => {
-			html += `<tr><td class="who"><b><a href="${userPage(p.author)}" target="_blank">${esc(p.author)}</a></b><br><small>${dateTime(p.date)}</small></td>
+			// avatar de l'auteur, comme sur le forum général et les commentaires des photos (sinon l'avatar par défaut)
+			html += `<tr><td class="who"><a class="zav" href="${userPage(p.author)}" target="_blank"><img src="${p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></a>
+				<b><a href="${userPage(p.author)}" target="_blank">${esc(p.author)}</a></b><br><small>${dateTime(p.date)}</small></td>
 				<td class="msg">${formatPost(p.text, true)}</td>
 				<td>${(p.author === me && !hasRolls(p.text)) || isAdmin ? `<a href="#" data-del="${p.id}" title="Effacer"><img src="img/icons/suppr.gif" alt="Effacer"></a>` : ''}</td></tr>`;
 		});
