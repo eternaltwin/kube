@@ -125,6 +125,13 @@ if (requireRegistered()) {
 					const box = document.createElement('div');
 					box.className = 'fsopts';
 					root.append(btn, box);
+					// jetons du joueur, au-dessus du bouton Options (la barre du haut du site n'est plus visible) ; tenus à jour par saveWallet
+					if (net.logged) {
+						const tk = document.createElement('div');
+						tk.className = 'fstokens'; tk.title = 'Vos jetons Muxxu';
+						tk.innerHTML = `<img src="img/muxxu/token.png" alt=""> <b>${loadWallet().tokens}</b> jetons`;
+						root.append(tk);
+					}
 					btn.onclick = e => { e.preventDefault(); box.classList.toggle('open'); btn.blur(); };
 					document.addEventListener('fullscreenchange', () => {
 						const fs = document.fullscreenElement === root;

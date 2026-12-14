@@ -506,6 +506,13 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 .game:fullscreen .fsoptsbtn { display: block; position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; border-radius: 4px;
 	background: #2b3a6b; color: #fff; font: bold 9pt Verdana, sans-serif; text-decoration: none; z-index: 30; }
 .game:fullscreen .fsoptsbtn:hover { background: #3a4f8f; }
+/* plein écran : jetons du joueur juste au-dessus du bouton Options, dans son style (ses panneaux, quand ils s'ouvrent, passent
+   par-dessus) */
+.game .fstokens { display: none; }
+.game:fullscreen .fstokens { display: flex; align-items: center; gap: 5px; position: absolute; left: 12px; bottom: 48px; padding: 5px 12px 5px 8px;
+	border-radius: 4px; background: #2b3a6b; color: #dfe8ff; font: 9pt Verdana, sans-serif; z-index: 29; pointer-events: none; }
+.game:fullscreen .fstokens b { color: #ffe27a; }
+.touchplay .game .fstokens { display: none !important; }   /* téléphone : l'inventaire n'est pas à gauche, pas de place prévue */
 .game:fullscreen .fsopts.open { display: block; position: absolute; left: 12px; bottom: 48px; width: 172px; max-height: calc(100vh - 520px); min-height: 120px;
 	overflow-y: auto; box-sizing: border-box; padding: 10px; border-radius: 6px; background: rgba(20, 30, 62, .96); z-index: 30; }
 .game:fullscreen .fsopts .portopts { margin: 0 0 10px; max-width: none; flex-direction: column; align-items: flex-start; gap: 8px; color: #dfe8ff; }

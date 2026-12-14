@@ -175,12 +175,14 @@ export function saveWallet(w) {
 	try { localStorage.setItem(WALLET, JSON.stringify(w)); } catch (e) { }
 	showTokens(w.tokens);
 }
-// jetons de la barre du haut (site.js) : remis à jour à chaque changement du portefeuille (récompense, Dolmen, achat...),
-// sans attendre le prochain chargement de page
+// jetons de la barre du haut (site.js) et du plein écran du jeu (jouer.js) : remis à jour à chaque changement du portefeuille
+// (récompense, Dolmen, achat...), sans attendre le prochain chargement de page
 function showTokens(n) {
 	if (typeof document === 'undefined' || n === undefined) return;
 	const a = document.querySelector('.mxlogged li.token a');
 	if (a && a.firstChild && a.firstChild.nodeType === 3) a.firstChild.nodeValue = n + ' ';
+	const fs = document.querySelector('.fstokens b');
+	if (fs) fs.textContent = n;
 }
 // et depuis un autre onglet (une boutique ouverte à côté du jeu)
 if (typeof window !== 'undefined') window.addEventListener('storage', e => {
