@@ -43,7 +43,8 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		['Kubes découverts', s.found.filter(k => !NOT_COLLECTABLE.includes(k)).length + ' / ' + COLLECTION], ['Zones découvertes', s.discovered.length],
 		['Kubes pris', st.taken], ['Kubes posés', st.placed], ['Coffres ouverts', st.chests], ['Morts par noyade', st.drowned || 0],
 		['Eau Vitale bue', st.waters || 0],
-		['Jours de location', st.rentDays], ['Téléportations', st.teleports], ['Mégakubes', st.megakubes], ['Photos', st.photos],
+		['Jours de location', st.rentDays], ['Téléportations', st.teleports], ['Mégakubes', st.megakubes],
+		['Exils', `<span id="exiles">${P ? st.exiles || 0 : '–'}</span>`], ['Photos', st.photos],
 	].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('');
 	if (P) ptsLine(P.player.points || 0, P.player.color, P.player.colorName, P.player.admin);
 	const drawRewards = (tok = {}, paid = new Set()) => {
@@ -59,6 +60,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		const keys = new Set(P ? P.rewards : r.paid);
 		drawRewards(Object.fromEntries(r.list.map(x => [x.label, x.tokens])), new Set(r.list.filter(x => keys.has(x.key)).map(x => x.label)));
 		if (!P && r.colors) drawChatColors(r);
+		if (!P) document.getElementById('exiles').textContent = r.exiles ?? 0;   // compté par le serveur seulement
 	}).catch(() => {});
 	// couleur du pseudo dans le chat, débloquée par les points de récompenses (1 point pour 10 jetons d'une récompense)
 	function drawChatColors(r) {

@@ -138,7 +138,7 @@ export async function rewards(ctx) {
 	return { list: await rewardsList(ctx), paid: p ? vals(jdec(p.rewards_paid ?? null, [])) : [], ...(p ? chatColorsOut(p) : {}) };
 }
 // couleurs du pseudo dans le chat : points du joueur, couleur choisie, toutes les couleurs (débloquées ou non)
-const chatColorsOut = p => ({ points: rewardPoints(p), chatColor: p.chat_color || '',
+const chatColorsOut = p => ({ points: rewardPoints(p), exiles: int(p.exiles_total ?? 0), chatColor: p.chat_color || '',
 	colors: CHAT_COLORS.map(([k, pts, hex, name]) => ({ k, pts, hex, name, ok: rewardPoints(p) >= pts })) });
 export async function chatColorSet(ctx) {
 	const me = await lockMe(ctx, await needMember(ctx, 'choisir la couleur de votre pseudo.'));

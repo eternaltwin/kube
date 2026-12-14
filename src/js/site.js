@@ -76,7 +76,7 @@ export function siteChrome({ active } = {}) {
 		<a href="./" class="mxminilogo" title="Muxxu"><img src="img/pixel.gif" alt="Muxxu"></a>
 		<ul class="mxdirectnav">${w.registered ? `<li class="museumlink${location.search.includes('origine') ? ' on' : ''}"><a href="play?origine" title="Le Monde d'origine : le monde officiel de Kube, archivé, à visiter">Musée</a></li>
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
-			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, explorateurs, collectionneurs... et votre place">Classement</a></li>`
+			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
 			: net.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `

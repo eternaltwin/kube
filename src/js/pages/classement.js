@@ -1,14 +1,15 @@
-// Page « Classement » (classement.html) : plusieurs catégories (bâtisseurs, explorateurs, collectionneurs...), 50 joueurs par
+// Page « Classement » (classement.html) : plusieurs catégories (bâtisseurs, cartographes, collectionneurs...), 50 joueurs par
 // page (on arrive sur celle du joueur connecté) et sa place quand il n'est pas sur la page affichée. Un clic sur un joueur ouvre sa fiche publique. Lien « Classement » de la barre du haut.
 import { siteChrome, net, api, userPage, siteReady, prefetch, loadWallet } from '../site.js';
 import { esc, fmtPts, pagesNav } from '../text.js';
 const CATS = [
 	['points', 'Récompenses', 'points de récompenses', 'r_found77.png?v=3'],   // en premier : la catégorie par défaut
-	['placed', 'Bâtisseurs', 'kubes posés', 'pose2.png'], ['taken', 'Mineurs', 'kubes pris', 'pose1.png'], ['discovered', 'Explorateurs', 'zones découvertes', 'map1.png'],
-	['distance', 'Voyageurs', 'kubes parcourus', 'r_walk1.png?v=3'], ['chests', 'Chasseurs de Coffres', 'Coffres ouverts', 'r_chests100.png?v=4'],
-	['megakubes', 'Mégakubes', 'mégakubes transmutés', 'r_mk50.png?v=3'], ['likes', 'Photographes', "« J'aime » reçus sur leurs photos", 'r_photos50.png?v=3'],
+	['kubes', 'Bâtisseurs', 'kubes pris et posés', 'pose2.png'], ['discovered', 'Cartographes', 'zones découvertes', 'map2.png'],
+	['distance', 'Voyageurs', 'kubes parcourus', 'r_walk2.png?v=3'], ['chests', 'Chasseurs de Coffres', 'Coffres ouverts', 'r_chests100.png?v=4'],
+	['megakubes', 'Mégakubes', 'mégakubes transmutés', 'r_mk50.png?v=3'], ['exiles', 'Exils', 'exils faits', 'r_exile1.png'], ['likes', 'Photographes', "« J'aime » reçus sur leurs photos", 'r_photos50.png?v=3'],
 ];
 const q = new URLSearchParams(location.search);
+if (['placed', 'taken'].includes(q.get('c'))) q.set('c', 'kubes');   // anciennes catégories Bâtisseurs et Mineurs, réunies
 let cat = CATS.some(([k]) => k === q.get('c')) ? q.get('c') : 'points';
 let page = +q.get('p') || 0;   // 0 : la page du joueur connecté (le serveur la choisit ; la première s'il n'est pas classé)
 const req = () => page ? { cat, page } : { cat };

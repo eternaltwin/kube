@@ -25,7 +25,7 @@ export async function playerPage(ctx) {
 		taken: admin ? int(st.taken ?? 0) : p.kubes_taken, placed: admin ? int(st.placed ?? 0) : p.kubes_placed,
 		chests: admin ? int(st.chests ?? 0) : p.chests_total, megakubes: admin ? int(st.megakubes ?? 0) : p.mk_total,
 		teleports: int(st.teleports ?? 0), rentDays: int(st.rentDays ?? 0), drowned: int(st.drowned ?? 0), waters: int(st.waters ?? 0),
-		photos: nPhotos,
+		photos: nPhotos, exiles: int(p.exiles_total ?? 0),
 	};
 	return {
 		player: { pseudo: p.pseudo, avatar: avatarUrl(p), admin, guest: !!p.is_guest, points: rewardPoints(p),
@@ -54,7 +54,8 @@ export async function playerPage(ctx) {
 // sauvegarde illisible pour la base (caractère nul, moitié d'émoji : retirés depuis, voir jencDb) : 0, sans faire échouer le classement
 const NUM = "CASE WHEN state LIKE '{%' AND state !~ '\\\\u(0000|d[89a-f])' THEN COALESCE((state::jsonb #>> '{stats,distance}')::float, 0) ELSE 0 END";
 const RANKS = {
-	placed: 'kubes_placed', taken: 'kubes_taken',
+	kubes: 'kubes_placed + kubes_taken',   // kubes pris et posés
+	exiles: 'exiles_total',
 	points: null,   // points de récompenses : comptés ici (rewardPoints), pas en SQL
 	discovered: "CASE WHEN discovered LIKE '[%' THEN json_array_length(discovered::json) ELSE 0 END",
 	distance: `FLOOR(${NUM})`, chests: 'chests_total', megakubes: 'mk_total',
