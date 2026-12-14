@@ -701,7 +701,14 @@ async function checkMove(ctx, me, x, y, z, tp) {
 	// début de partie : seulement depuis un lieu autorisé
 	if (me.pos_at === null) {
 		// même jour, là où il s'était arrêté : la suite du même déplacement (recharger la page ne redonne ni distance ni souffle)
-		if (resumeNear(me, x, y)) return done(movePay(me, Math.hypot(x - me.px, y - me.py), dt) ? null : [me.px, me.py, me.pz]);
+		if (resumeNear(me, x, y)) {
+			const ok = movePay(me, Math.hypot(x - me.px, y - me.py), dt);
+			// sans réveil noté : Dématérialisateur vers une zone louée le même jour (le menu « choisir » a effacé le réveil et placé le
+			// joueur au centre de la zone, sa première position passe donc pour une reprise). Noté ici, sinon le jeu réveillait le noyé
+			// au point choisi et le serveur prenait ce saut pour de la vitesse : renvoyé où il s'était noyé, souffle plein (2026-12-15)
+			if (!dayStartOf(me)) await setWake(ctx, me, ...(ok ? [x, y, z] : [me.px, me.py, me.pz]));
+			return done(ok ? null : [me.px, me.py, me.pz]);
+		}
 		// départ accepté : l'autorisation du Dématérialisateur et la zone quittée sont consommées
 		if (await startAllowed(ctx, me, x, y)) {
 			if (ctx.flags.dtc_spent || me.dtc_from !== null) await ctx.db.q('UPDATE players SET dtc_until = 0, dtc_from = NULL WHERE id = ?', [me.id]);
@@ -734,6 +741,9 @@ async function checkMove(ctx, me, x, y, z, tp) {
 	const wake = dayStartOf(me);
 	if (wake && dh > step && Math.hypot(x - float(wake.x), y - float(wake.y)) <= step + startSlack(me)) {
 		await ctx.db.q('UPDATE players SET st_drown = st_drown + 1 WHERE id = ?', [me.id]);   // réveil : noyade (ou lave) comptée par le serveur
+		// le jeu a rendu tout le souffle : la nage comptée avant la noyade ne compte plus (réveil au bord de l'eau, ou dans l'eau d'une
+		// zone louée : sinon, renvoyé au dernier sol après quelques kubes de nage)
+		acSet(me, 'swim', 0); acSet(me, 'air', 0); acSet(me, 'wb', WB_NONE);
 		return done(null, true);
 	}
 	const fast = !movePay(me, dh, dt);
