@@ -1912,10 +1912,14 @@ export class Renderer {
 	_autoRes(gpuMs, frameMs) {
 		const A = this._auto || (this._auto = { ema: 0, n: 0, t: 0, upBlock: 0, upWait: 10000, lastUp: -1e9, probe: null });
 		const now = performance.now();
-		const ms = gpuMs ?? frameMs;
+		let ms = gpuMs ?? frameMs;
 		if (!(ms > 0) || ms > 1000) return;   // onglet caché, chargement : rien à en tirer (une puce lente en plein écran peut
 		                                      // mettre 250 ms par image : celles-là comptent)
 		if (A.skip > 0) { A.skip--; return; }   // (les 2 images après un changement de taille : nouvelles images de travail, plus lentes)
+		// sans minuteries : une image isolée très longue (ramasse-miettes, tronçons chargés) compte au plus pour le double de la
+		// moyenne, elle ne fait pas baisser la résolution pour rien. Un vrai ralentissement (plusieurs images de suite) fait
+		// monter la moyenne d'environ 10 % par image : il est vu aussitôt
+		if (gpuMs == null && A.n >= 5) ms = Math.min(ms, A.ema * 2 + 10);
 		// moyenne vraie sur les 30 premières images après un changement, puis moyenne glissante
 		A.ema = A.n < 30 ? (A.ema * A.n + ms) / (A.n + 1) : A.ema * 0.9 + ms * 0.1;
 		A.n++;
@@ -1985,7 +1989,15 @@ export class Renderer {
 		this._render(cam, opts);
 		this._mark(null);
 		if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); this._tqs.push(q); this._tqf.push(this._preUsed); }
-		if (auto) {
+		// fenêtre quittée (Alt+Tab, autre onglet) : le navigateur ralentit ou saccade les images, puis rattrape au retour ; ces
+		// temps-là ne disent rien de la carte graphique. Rien n'est mesuré sans la fenêtre, ni 2 s après son retour
+		const away = document.hidden || (document.hasFocus && !document.hasFocus());
+		if (away) this._awayUntil = Infinity;
+		else if (this._awayUntil === Infinity) {
+			this._awayUntil = now + 2000;
+			if (this._auto) { this._auto.n = 0; this._auto.probe = null; }   // (moyenne repartie de zéro, essai de palier oublié)
+		}
+		if (auto && !(this._awayUntil > now)) {
 			if (gpuMs != null) this.gpuMs = gpuMs;
 			// (sans minuteries : le temps depuis l'image d'avant est celui de l'image d'avant, dessinée avec ou sans pré-passe)
 			const ms = ext ? gpuMs : this._lastRender ? now - this._lastRender : 0;
