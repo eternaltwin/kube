@@ -339,6 +339,9 @@ ul.gallery li .photometa { position: absolute; right: 9px; top: 64px; display: f
 ul.gallery li .photometa img { width: 10px; height: 10px; margin-left: 2px; }
 img.heart { width: 11px; height: 11px; vertical-align: -1px; }
 .photoactions { text-align: center; margin: 10px 0; }
+/* photo privée : qui voit sa position (une phrase sous le titre) */
+p.photopriv { margin: 6px 0 8px 0; padding: 5px 8px; border-radius: 4px; background: #e8f1fa; color: #0b376e; font-size: 9pt; }
+p.photopriv img { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
 .photoactions .like { display: inline-block; padding: 3px 12px; border-radius: 12px; background: #0b376e; color: #fff; cursor: pointer; font-weight: bold; text-decoration: none; }
 .photoactions .like.on { background: #c0303a; }
 .photoactions .like.own { cursor: default; opacity: .75; }

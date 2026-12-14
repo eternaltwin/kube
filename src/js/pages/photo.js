@@ -23,12 +23,22 @@ if (visitor || requireRegistered()) {
 		return `${d.toLocaleDateString('fr-FR', { weekday: 'long' })} ${pad(d.getDate())} ${d.toLocaleDateString('fr-FR', { month: 'long' })} ${d.getFullYear()} à ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 	};
 
+	// photo privée : qui voit sa position. Son auteur la voit seul (avec les administrateurs) ; les autres voient la photo sans
+	// coordonnées
+	const privNote = p => {
+		if (!p.private) return '';
+		const txt = p.author === me ? `Photo privée : vous êtes le seul à voir sa position. Les autres joueurs voient la photo, sans les coordonnées.`
+			: p.zx != null ? `Photo privée : sa position n'est visible que par ${esc(p.author)} et les administrateurs.`
+			: `Photo privée : ${esc(p.author)} a choisi de garder sa position secrète.`;
+		return `<p class="photopriv"><img src="img/icons/locked.gif" alt=""> ${txt}</p>`;
+	};
 	const render = p => {
 		if (!p) { box.innerHTML = `<p class="text">Cette photo n'existe pas (ou plus). <a href="${back}" style="color:#fff">${backLabel}</a></p>`; return; }
 		document.title = 'Kube - Photo - ' + p.title;
 		const liked = p.likes.includes(me);
 		box.innerHTML = `
-		<h1><p class="name">${esc(p.title)} ${p.private ? (p.zx == null ? '' : `<span class="pos" title="Visibles par vous seul">[${p.zx}] [${p.zy}] · coordonnées privées</span>`) : `<span class="pos">[${p.zx}] [${p.zy}]</span>`}</p><img src="img/h1.gif" alt=""></h1>
+		<h1><p class="name">${esc(p.title)} ${p.zx == null ? '' : `<span class="pos">[${p.zx}] [${p.zy}]</span>`}</p><img src="img/h1.gif" alt=""></h1>
+		${privNote(p)}
 		<p>Photo prise le ${taken(p.date)} par <a href="${userPage(p.author)}">${esc(p.author)}</a> :</p>
 		<div class="thephoto"><a href="${p.img}" target="_blank"><img src="${p.img}" alt=""></a></div>
 		<div class="clear"></div>
