@@ -304,7 +304,7 @@ if (requireRegistered()) {
 				// pour les autres, on tape le début du pseudo et les étiquettes des joueurs trouvés apparaissent (8 au plus), Entrée
 				// prend le premier. Liste relue toutes les 30 s et quand on clique dans le champ (2026-12-12 : avant, une longue liste
 				// déroulante à parcourir).
-				const tpIn = document.getElementById('tp-player'), tpOn = document.getElementById('tp-online'), tpFound = document.getElementById('tp-found');
+				const tpIn = document.getElementById('tp-player'), tpOn = document.getElementById('tp-online'), tpFound = document.getElementById('tp-found'), tpCount = document.getElementById('tp-count');
 				let tpList = [];
 				const tpChip = p => `<a href="#" class="tpchip ${p.online ? 'on' : 'off'}" data-id="${p.id}" title="Aller à côté de ${p.pseudo.replace(/[<>&"]/g, '')}">${p.online ? '🟢' : '🔴'} ${p.pseudo.replace(/[<>&"]/g, '')} <small>[${Math.floor(p.x / 32)}][${Math.floor(p.y / 32)}]</small></a>`;
 				const tpMatch = () => {
@@ -316,6 +316,7 @@ if (requireRegistered()) {
 				const tpDraw = () => {
 					const on = tpList.filter(p => p.online);
 					tpOn.innerHTML = on.length ? on.map(tpChip).join('') : '<i>aucun</i>';
+					tpCount.textContent = on.length;   // (les autres joueurs : vous n'êtes pas dans la liste)
 					const l = tpMatch();
 					tpFound.innerHTML = !tpIn.value.trim() ? '' : l.length ? l.slice(0, 8).map(tpChip).join('') + (l.length > 8 ? ` <i>+${l.length - 8}</i>` : '') : '<i>aucun joueur</i>';
 				};
