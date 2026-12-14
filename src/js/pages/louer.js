@@ -1,6 +1,6 @@
 // Page « Location de zone » (louer.html) : louer, prolonger, nom, description et droits des autres joueurs.
 import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, fileProtocolWarning, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc } from '../save.js';
+import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc } from '../save.js';
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
 import { esc, dateTime } from '../text.js';
@@ -48,6 +48,15 @@ if (requireRegistered()) {
 		if (special) render();
 	};
 
+	// temps restant de la location, comme dans le cadre de la zone du jeu (ui.js) ; à jour chaque seconde
+	const rentTime = until => {
+		const left = Math.max(0, Math.floor((until - Date.now()) / 1000));
+		return `${Math.floor(left / 86400)}j ${Math.floor(left / 3600) % 24}h ${Math.floor(left / 60) % 60}min ${String(left % 60).padStart(2, '0')}s`;
+	};
+	setInterval(() => {
+		const t = document.getElementById('ztimer'), r = loadState().rentals[key];
+		if (t && r) t.textContent = rentTime(r.until);
+	}, 1000);
 	let myPhotos = null;   // mes photos prises dans cette zone (promesse, voir render)
 	const render = () => {
 		const s = loadState(), w = loadWallet();
@@ -87,19 +96,20 @@ if (requireRegistered()) {
 		const RIGHTS = ['put', 'take', 'sleep', 'manage'];
 		const locked = (p, k) => manager && (k === 'manage' || !!p.manage);
 		if (active) {
-			const left = r.until - Date.now(), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
-			const until = `jusqu'au <b>${dateTime(r.until)}</b> (encore ${d} jour${d > 1 ? 's' : ''} et ${h} heure${h > 1 ? 's' : ''})${r.exile ? ' — exil' : ''}`;
+			const until = `jusqu'au <b>${dateTime(r.until)}</b>${r.exile ? ' — exil' : ''}`;
 			html += (manager ? `<p class="text">Cette zone est louée par <b>${esc(r.owner)}</b> ${until}. Vous avez le droit de la <b>gérer</b> :
 				nom, description, droits des autres joueurs (sauf « Gérer ») et prolongation de la location, avec vos jetons.</p>`
 				: `<p class="text">Vous louez cette zone ${until}.
 				Vous êtes seul à pouvoir la modifier, les kubes béton peuvent y être pris, et vous avez le droit d'y dormir.</p>`)
 				+ `
-				<table class="maininfo" style="margin-left:0"><tr><th>Nom</th><td><input class="field" id="zname" maxlength="40" value="${esc(r.name || '')}"></td></tr>
+				<table class="maininfo zoneinfo" style="margin-left:0">
+				<tr><th>Temps restant</th><td><span class="timer${r.until - Date.now() < RENT_SOON ? ' soon' : ''}" id="ztimer">${rentTime(r.until)}</span></td></tr>
+				<tr><th>Nom</th><td><input class="field" id="zname" maxlength="40" value="${esc(r.name || '')}"></td></tr>
 				<tr><th>Description</th><td><textarea id="zdesc" maxlength="300">${esc(r.desc || '')}</textarea>
 					<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div></td></tr>
 				${manager ? '' : `<tr><th>Confidentialité</th><td><label><input type="checkbox" id="zsecret"${r.secret ? ' checked' : ''}> Ne pas afficher cette zone sur ma fiche publique</label></td></tr>`}
 				<tr><th></th><td><a href="#" class="button" id="zsave">Enregistrer</a></td></tr></table>
-				<h2 style="font-variant:small-caps">Droits sur la zone</h2>
+				<h2 class="zsec">Droits sur la zone</h2>
 				<table class="table" id="rights"><tr><th>Joueur</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>
 				${(r.rights || []).map((p, i) => p.name === '*' ? '' : `<tr><td>${esc(p.name)}</td>
 					${RIGHTS.map(k => `<td><input type="checkbox" data-i="${i}" data-k="${k}"${p[k] ? ' checked' : ''}${locked(p, k) ? ' disabled' : ''}></td>`).join('')}
@@ -111,10 +121,10 @@ if (requireRegistered()) {
 					<td><input type="checkbox" id="rput" checked></td><td><input type="checkbox" id="rtake" checked></td><td><input type="checkbox" id="rsleep"></td>
 					<td><input type="checkbox" id="rmanage"${manager ? ' disabled' : ''}></td>
 					<td><a href="#" class="button" id="radd" style="width:70px">Ajouter</a></td></tr></table>
-				${net.logged ? `<h2 style="font-variant:small-caps">Photo de la zone</h2>
-				<p class="text">Elle illustre la zone sur la page « Jouez ! ». Choisissez une de vos photos prises ici :</p>
-				<div id="zphotos" class="zphotos"><p class="text">Chargement…</p></div>` : ''}
-				<h2 style="font-variant:small-caps">Prolonger la location</h2>`;
+				${net.logged ? `<h2 class="zsec">Photo de la zone</h2>
+				<p class="zhint">Elle illustre la zone sur la page « Jouez ! ». Choisissez une de vos photos prises ici :</p>
+				<div id="zphotos" class="zphotos"></div>` : ''}
+				<h2 class="zsec">Prolonger la location</h2>`;
 		} else {
 			html += `<p class="text">Cette zone est <b>non habitée</b>. En la louant, vous devenez seul à pouvoir la modifier, vous pouvez y prendre les kubes béton,
 				lui donner un nom et une description, et y dormir. Vous avez <b>${w.tokens}</b> jetons <img src="img/muxxu/token.png" alt="" style="vertical-align:-20%">.</p>`;
@@ -137,10 +147,14 @@ if (requireRegistered()) {
 			myPhotos ??= api('photo_list').then(res => res.photos.filter(p => p.zx === zx && p.zy === zy), () => []);
 			myPhotos.then(list => {
 				const cur = r.photo ? r.photo.id : 0;
-				pbox.innerHTML = list.length
-					? [`<button type="button" data-ph="0" class="${cur ? '' : 'on'}">Aucune</button>`,
-						...list.map(p => `<button type="button" data-ph="${p.id}" class="${p.id === cur ? 'on' : ''}" title="${esc(p.title)}"><img src="${p.thumb}" alt="" loading="lazy"></button>`)].join('')
-					: '<p class="text">Vous n’avez pas encore de photo prise dans cette zone : prenez-en une dans le jeu (Appareil photo).</p>';
+				// pas encore de photo ici : une case vide à la place des vignettes
+				if (!list.length) {
+					pbox.innerHTML = `<div class="zpnone"><img src="img/icons/photo.gif" alt=""><span><b>Pas encore de photo dans cette zone</b>
+						Prenez-en une dans le jeu avec l’Appareil photo, puis revenez la choisir ici.</span></div>`;
+					return;
+				}
+				pbox.innerHTML = [`<button type="button" data-ph="0" class="${cur ? '' : 'on'}">Aucune</button>`,
+					...list.map(p => `<button type="button" data-ph="${p.id}" class="${p.id === cur ? 'on' : ''}" title="${esc(p.title)}"><img src="${p.thumb}" alt="" loading="lazy"></button>`)].join('');
 				pbox.onclick = e => {
 					const b = e.target.closest('[data-ph]');
 					if (!b || b.classList.contains('on')) return;

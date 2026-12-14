@@ -580,6 +580,14 @@ table.plsheet td.avatar .avatar110 { position: relative; width: 110px; height: 1
 .zphotos button img { display: block; width: 100px; height: 75px; object-fit: cover; }
 .zphotos button:hover { border-color: #9fb3d9; }
 .zphotos button.on { border-color: #ffd23f; cursor: default; }
+/* page Louer : catégories (droits, photo, prolongation) bien séparées, et leur phrase d'explication sans cadre */
+h2.zsec { font-variant: small-caps; margin: 42px 0 10px 0; padding-bottom: 3px; border-bottom: 1px solid rgba(11, 55, 110, .35); }
+p.zhint { margin: 0 0 10px 0; color: #0b376e; font-size: 10pt; }
+/* pas encore de photo dans la zone : une case vide en pointillés, à la place des vignettes */
+.zphotos .zpnone { display: flex; align-items: center; gap: 10px; min-height: 59px; padding: 8px 16px 8px 12px; border: 2px dashed rgba(11, 55, 110, .45);
+	border-radius: 4px; background: rgba(255, 255, 255, .18); color: #0b376e; font-size: 9pt; line-height: 1.5; }
+.zphotos .zpnone img { flex: none; opacity: .8; }
+.zphotos .zpnone b { display: block; }
 
 /* page « Jouez ! » : icône « Gérer » en haut à droite d'une zone louée, temps restant de la location */
 ul.zones .zonemanage { position: absolute; top: 14px; right: 16px; display: flex; align-items: center; gap: 4px;
@@ -606,6 +614,11 @@ ul.myzones { margin: 4px 0 0 0; padding: 0; list-style: none; }
 ul.myzones li { margin: 0 0 6px 0; }
 ul.myzones a { display: flex; align-items: center; gap: 5px; font-size: 10pt; color: #0b376e; text-decoration: none; }
 ul.myzones a:hover span { text-decoration: underline; }
+/* page Louer : temps restant (style timer d'origine), la montre centrée dans un encadré net */
+table.maininfo .timer { display: inline-block; line-height: 20px; padding: 2px 10px 2px 28px; border-radius: 3px; background-position: 5px center;
+	background-color: rgba(255, 255, 255, .25); }
+table.maininfo.zoneinfo th { vertical-align: top; padding-top: 6px; }   /* page Louer : chaque titre en face de la première ligne de son champ */
+ul.myzones li.soon small, table.maininfo .timer.soon { color: #c0101a; }   /* location qui expire bientôt (moins de 7 jours) */
 ul.myzones small { display: block; margin-left: 21px; font-size: 8pt; color: #3f2f6b; }
 /* Ma page / fiche joueur : titres Récompenses, Équipement, Position, Mes zones en gras (normal dans l'original) */
 table.plsheet h2 { font-weight: bold; }

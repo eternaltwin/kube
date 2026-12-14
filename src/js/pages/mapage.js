@@ -1,6 +1,6 @@
 // Page « Ma page » (mapage.html, aussi joueur?u=pseudo) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION } from '../save.js';
+import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, RENT_SOON } from '../save.js';
 import { buildBlockTable } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
@@ -102,7 +102,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 				const ms = r.until - Date.now(), d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mn = Math.floor(ms / 60000) % 60;
 				const left = d ? `${d} j ${h} h` : `${h} h ${String(mn).padStart(2, '0')}`;
 				const other = r.ownerId && r.ownerId !== w.id;
-				return `<li><a href="louer?zx=${zx}&zy=${zy}" title="Gérer cette zone"><img src="img/icons/gerer.gif" alt="">
+				return `<li${ms < RENT_SOON ? ' class="soon"' : ''}><a href="louer?zx=${zx}&zy=${zy}" title="Gérer cette zone"><img src="img/icons/gerer.gif" alt="">
 					<span><b>[${zx}][${zy}]</b> ${r.name ? esc(r.name) : 'Zone louée'}</span></a>
 					<small>${other ? `Zone de ${esc(r.owner)} · ` : ''}expire dans ${left}</small></li>`;
 			}).join('');

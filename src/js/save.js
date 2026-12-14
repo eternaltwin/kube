@@ -391,6 +391,8 @@ export const REWARDS = [
 ];
 
 // ------------------------------------------------------------------ location de zones (tarifs d'origine, Twinpedia)
+// location qui expire bientôt (moins de 7 jours) : temps restant en rouge (page Louer, Mes zones)
+export const RENT_SOON = 7 * 86400000;
 export const RENT_OFFERS = [
 	{ id: 'special', name: 'Deux semaines — offre spéciale !', days: 14, price: 20,
 		cond: "Réservée aux zones contenant moins de 200 kubes, dont la surface au sol n'excède pas 130 kubes." },
