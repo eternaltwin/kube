@@ -13,7 +13,7 @@ import {
 	discoveredGet, discoveredAdd, startAllowed, checkPosition, acCols, chestRoll, placeRule, itemsOf, moveSpeed, acExempt,
 	canRestart, startedToday, marksOf,
 } from '../game/anticheat.mjs';
-import { needMe, needAdmin, lockMe, lockWorld, accountOut, itemsOut, fixState, rewardsPay, addTokensDaily, gpsOk, gpsList } from '../game/players.mjs';
+import { needMe, needMeLocked, needAdmin, lockWorld, accountOut, itemsOut, fixState, rewardsPay, addTokensDaily, gpsOk, gpsList } from '../game/players.mjs';
 import { rtToken, publish } from '../realtime.mjs';
 import { notifCount } from '../game/notifs.mjs';
 
@@ -48,7 +48,7 @@ export async function rtTokenAction(ctx) {
 // ============================================================ sauvegarde (toutes les quelques secondes pendant le jeu)
 export async function save(ctx) {
 	const input = ctx.in;
-	let me = await lockMe(ctx, await needMe(ctx));
+	let me = await needMeLocked(ctx);
 	// jeton de partie obligatoire, sauf depuis le menu « choisir » (zone de départ) : aucune partie n'y est ouverte
 	playCheck(me, input, empty(input.menu));
 	// sauvegarde restée dans le navigateur d'un autre compte (connexion sans déconnexion) : ignorée
@@ -150,7 +150,7 @@ export async function save(ctx) {
 export async function poll(ctx) {
 	const input = ctx.in;
 	const withPos = isObj(input.pos);
-	const me = withPos ? await lockMe(ctx, await needMe(ctx)) : await needMe(ctx);   // position : une à la fois (compteurs anti-triche)
+	const me = withPos ? await needMeLocked(ctx) : await needMe(ctx);   // position : une à la fois (compteurs anti-triche)
 	playCheck(me, input, withPos);   // position envoyée : seulement par la partie ouverte
 	let players = [], correct = null, center = null;
 	const pos = withPos ? vals(input.pos) : null;
@@ -229,7 +229,7 @@ const VIOLATIONS = {
 };
 export async function set(ctx) {
 	const input = ctx.in;
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	playCheck(me, input, true);
 	await lockWorld(ctx);
 	await counters(ctx, me);
@@ -397,7 +397,7 @@ export async function set(ctx) {
 const DOLMEN_PUBLIC = 'Pas de Dolmen dans une zone publique.';   // même texte dans src/js/game.js (checkMegakube)
 // ============================================================ mégakube : 27 kubes identiques en 3 x 3 x 3, transformés par le serveur
 export async function mk(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	playCheck(me, ctx.in, true);
 	await lockWorld(ctx);
 	await counters(ctx, me);
@@ -451,7 +451,7 @@ async function dolmenNear(ctx, x, y, skip = false, r = 2) {
 // rien ne va dans le sac. dry : vérifie seulement (le jeu demande ensuite confirmation).
 const DOLMEN_DEL_ENERGY = 10;   // même valeur que DOLMEN_DEL_ENERGY dans src/js/game.js
 export async function dolmenDel(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	playCheck(me, ctx.in, true);
 	const dry = !empty(ctx.in.dry);
 	if (!dry) await lockWorld(ctx);
@@ -491,7 +491,7 @@ export async function dolmenDel(ctx) {
 
 // ============================================================ Dolmen touché : les zones autour (5 x 5) sont révélées sur la carte
 export async function dolmen(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));   // deux Dolmens touchés au même instant : les zones du premier étaient perdues
+	const me = await needMeLocked(ctx);   // deux Dolmens touchés au même instant : les zones du premier étaient perdues
 	playCheck(me, ctx.in, true);
 	const x = ctx.int('x'), y = ctx.int('y'), z = ctx.int('z');
 	// la distance d'abord, avant de lire la case : « trop loin » ne doit pas révéler s'il y a un Dolmen à cet endroit (sondage de la

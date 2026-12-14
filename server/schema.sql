@@ -173,6 +173,10 @@ ALTER TABLE world_edits
 	ADD COLUMN IF NOT EXISTS player_id INTEGER NULL,
 	ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc');
 CREATE INDEX IF NOT EXISTS world_edits_block ON world_edits (gx, gy, block);
+-- tuiles 16 x 16 demandées par le jeu (action tiles, controllers/world.mjs) : numéro de la tuile dans la grande zone, écrit exactement
+-- comme dans la requête. Quelques tuiles d'une grande zone très construite : 0,2 ms au lieu de 1,2 ms (sans lui, toute la grande zone
+-- était relue, 10 000 kubes et plus).
+CREATE INDEX IF NOT EXISTS world_edits_tile ON world_edits (gx, gy, (((addr >> 4) & 15) | ((addr >> 8) & 240)));
 
 -- journal des modifications (les joueurs le lisent toutes les quelques secondes)
 CREATE TABLE IF NOT EXISTS edit_log (

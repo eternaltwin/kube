@@ -5,7 +5,7 @@ import { EXILE_REACH, B_TELEPORT } from '../game/constants.mjs';
 import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows } from '../game/zones.mjs';
 import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mjs';
 import { playCheck, actPos } from '../game/anticheat.mjs';
-import { needMe, lockMe, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
+import { needMeLocked, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
 import { gameCfg, rentOffers } from '../game/settings.mjs';
 
 // nouvelle location (ou exil) d'une zone : la ligne d'une ancienne location d'un AUTRE joueur, finie, est remise à neuf (nom,
@@ -48,7 +48,7 @@ async function rentLimits(ctx, owner, zx, zy, until, newZone, self) {
 }
 
 export async function rent(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	const zx = ctx.int('zx'), zy = ctx.int('zy'), offer = ctx.str('offer', 10);
 	const offers = await rentOffers(ctx);
 	const o = Object.hasOwn(offers, offer) ? offers[offer] : null;
@@ -76,7 +76,7 @@ export async function rent(ctx) {
 }
 
 export async function rentUpdate(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	const zx = ctx.int('zx'), zy = ctx.int('zy'), r = await activeRental(ctx, zx, zy);
 	const owner = !!r && r.player_id === me.id;
 	if (!owner && !(r && rentalRight(r, me, 'manage'))) fail('Cette zone n\'est pas à vous.');
@@ -111,7 +111,7 @@ export async function rentUpdate(ctx) {
 
 // mégakube de 27 téléports : zone louée 100 jours, même isolée
 export async function exile(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	playCheck(me, ctx.in, true);
 	await lockWorld(ctx);
 	const ox = ctx.int('x'), oy = ctx.int('y'), oz = ctx.int('z');

@@ -391,6 +391,11 @@ function broadcastPositions() {
 		grid.get(k).push(o);
 	}
 	const r = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
+	// ligne d'un joueur, en JSON, faite une seule fois par envoi (et pas pour chacun de ceux qui le voient : dans une foule, 40 fois)
+	const row = o => {
+		if (o.rowTick !== tick) { o.rowTick = tick; o.row = JSON.stringify([o.id, o.n, r(o.x, 2), r(o.y, 2), r(o.z, 2), r(o.a, 3), r(o.p, 3), o.s, o.adm, o.b]); }
+		return o.row;
+	};
 	for (const [ws, c] of snap) {
 		// caché (bit 32) : il ne reçoit personne non plus, sauf un admin (option « Invisible » : il voit sans être vu)
 		// (inv : vrai admin, même en test anti-triche : « Invisible » le cache sans l'empêcher de voir)
@@ -407,19 +412,20 @@ function broadcastPositions() {
 					if (o.s & 32 && !c.adm) continue;   // joueur caché (case « Joueurs » décochée) : seuls les admins le voient
 					cand.push(o);
 				}
-		if (cand.length > MAX_SEEN) {   // foule : seulement les plus proches
-			cand.sort((a, b) => ((a.x - c.x) ** 2 + (a.y - c.y) ** 2) - ((b.x - c.x) ** 2 + (b.y - c.y) ** 2));
+		if (cand.length > MAX_SEEN) {   // foule : seulement les plus proches (distance calculée une fois par joueur, même ordre)
+			for (const o of cand) o.d2 = (o.x - c.x) ** 2 + (o.y - c.y) ** 2;   // carré de la distance à c, le temps de ce tri
+			cand.sort((a, b) => a.d2 - b.d2);
 			cand = cand.slice(0, MAX_SEEN);
 		}
 		const near = [], ids = new Set();
 		for (const o of cand) {
 			ids.add(o.id);
-			if (full || o.dirty || !c.seen.has(o.id))
-				near.push([o.id, o.n, r(o.x, 2), r(o.y, 2), r(o.z, 2), r(o.a, 3), r(o.p, 3), o.s, o.adm, o.b]);
+			if (full || o.dirty || !c.seen.has(o.id)) near.push(row(o));
 		}
 		const gone = [...c.seen].filter(id => !ids.has(id));
 		c.seen = ids;
-		if (near.length || gone.length) send(ws, { t: 'ps', l: near, gone });
+		// même texte que JSON.stringify({ t: 'ps', l: [...], gone }), avec les lignes déjà écrites
+		if (near.length || gone.length) send(ws, `{"t":"ps","l":[${near.join(',')}],"gone":${JSON.stringify(gone)}}`);
 	}
 	for (const [, c] of snap) c.dirty = false;
 }

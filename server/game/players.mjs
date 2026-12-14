@@ -61,6 +61,19 @@ export async function lockMe(ctx, p) {
 	if (r) r._acTest = await acTestOn(ctx, r);
 	return r;
 }
+// même chose que lockMe(ctx, await needMe(ctx)), avec une lecture du joueur de moins : le verrou est pris d'après la session, puis
+// le joueur est lu une seule fois, déjà sous son verrou (poll et save, plusieurs fois par seconde à plusieurs : une ligne de
+// plusieurs dizaines de Ko avec la sauvegarde). Joueur déjà lu avant le verrou (contrôle du mode maintenance) : relu, comme lockMe.
+export async function needMeLocked(ctx) {
+	if (!ctx.meDone) {
+		const s = await ctx.session();
+		if (bool(s.get('pid'))) await lockPlayer(ctx, int(s.get('pid')));
+		const p = await needMe(ctx);
+		if (ctx.held.includes('kube_p' + p.id)) return p;
+		return lockMe(ctx, p);   // pas le joueur de la session (impossible) : comme avant
+	}
+	return lockMe(ctx, await needMe(ctx));
+}
 // le verrou seul, sans relire le joueur
 export async function lockPlayer(ctx, id) {
 	if (!(await ctx.lock('kube_p' + id))) fail('Serveur occupé : réessayez dans un instant.', 503);

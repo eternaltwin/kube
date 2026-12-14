@@ -4,7 +4,7 @@ import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, time, ts } fr
 import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '../game/constants.mjs';
 import { gameCfg, shopPrices, rareShop, rareSell, sellCap, rewardsList } from '../game/settings.mjs';
 import { dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
-import { me as currentPlayer, needMe, needMember, lockMe, addTokens, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
+import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
 import { publish } from '../realtime.mjs';
 
 export async function bonus(ctx) {
@@ -43,7 +43,7 @@ export async function bonus5(ctx) {
 // ============================================================ Garde-robe : apparence du personnage
 // tenue choisie (garderobe) : seulement les couleurs et objets possédés
 export async function lookSet(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	const items = itemsOut(me);
 	items.look = lookClean(items, ctx.in.look ?? []);
 	await ctx.db.q('UPDATE players SET items = ? WHERE id = ?', [jenc(items), me.id]);
@@ -64,7 +64,7 @@ export async function looks(ctx) {
 }
 
 export async function buy(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	const id = ctx.str('id', 20), level = ctx.int('level');
 	if (!shopHas(id, level)) fail('Objet inconnu.');
 	if (id === 'dtc') fail('Rechargez la page pour utiliser le Dématérialisateur.');   // action dtc
@@ -101,7 +101,7 @@ export async function buy(ctx) {
 
 // Dématérialisateur Tri-Chromé : { info: 1 } -> utilisations du jour ; sinon l'utilise (price = prix affiché)
 export async function dtc(ctx) {
-	const me = await lockMe(ctx, await needMe(ctx));
+	const me = await needMeLocked(ctx);
 	if (!empty(ctx.in.info)) return dtcInfo(me);
 	const used = dtcUsed(me), price = dtcPrice(used);
 	if (price === null) fail(`Vous avez déjà utilisé ${DTC_FREE + DTC_PAID.length} fois le Dématérialisateur Tri-Chromé aujourd'hui. Revenez demain !`);

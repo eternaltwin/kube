@@ -32,7 +32,20 @@ export function itemsOf(me) {
 	return me._items;
 }
 const stateOf = me => { const s = jdec(me.state, {}); return isObj(s) ? s : {}; };
-const dayStartOf = me => { const d = stateOf(me).dayStart; return bool(d) && isObj(d) ? d : null; };
+// Réveil du jour (dayStart de la sauvegarde) : lu à chaque position reçue (poll, toutes les 2 s), alors que la sauvegarde ne change
+// qu'avec save. Gardé par joueur avec le texte de la sauvegarde d'où il vient : même texte, même réveil, sans réanalyser toute la
+// sauvegarde (11 Ko en moyenne, plus de 60 Ko pour certains). Les joueurs les plus récents seulement. Objet à ne pas modifier.
+const DAY_STARTS_MAX = 1000;
+const dayStarts = new Map();   // id -> [texte de players.state, réveil ou null]
+const dayStartOf = me => {
+	const c = dayStarts.get(me.id);
+	if (c && c[0] === me.state) return c[1];
+	const d = stateOf(me).dayStart, ds = bool(d) && isObj(d) ? d : null;
+	dayStarts.delete(me.id);
+	dayStarts.set(me.id, [me.state, ds]);
+	if (dayStarts.size > DAY_STARTS_MAX) dayStarts.delete(dayStarts.keys().next().value);
+	return ds;
+};
 // Réveil du jour : noté par le serveur au vrai départ (checkMove), avec le jour (d). Avant, il venait de la sauvegarde du jeu, à
 // n'importe quel moment : un jeu modifié le posait où il était, pour y revenir d'un coup ou y commencer la journée du lendemain.
 // Pas de sauvegarde encore (compte tout neuf) : c'est la première qui le donnera (action save).

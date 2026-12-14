@@ -43,6 +43,7 @@ export async function tiles(ctx) {
 	const edits = new Map();   // "bx,by,t" -> [cases..., kubes...]
 	for (const [k, ts] of byZone) {
 		const [bx, by] = k.split(',').map(Number), nums = [...ts];
+		// numéro de tuile écrit comme dans l'index world_edits_tile (schema.sql) : sinon PostgreSQL ne s'en sert pas
 		const rows = await ctx.db.rows(`SELECT addr, block FROM world_edits WHERE gx = ? AND gy = ?
 			AND (((addr >> 4) & 15) | ((addr >> 8) & 240)) IN (${nums.map(() => '?').join(', ')})`, [bx, by, ...nums]);
 		for (const [a, b] of rows) {
