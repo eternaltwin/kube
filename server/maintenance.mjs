@@ -30,6 +30,7 @@ export async function maintenance() {
 		}
 		await db.q("DELETE FROM admin_log WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '365' DAY");
 		await db.q("DELETE FROM notifs WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '60' DAY");   // la liste ne montre que 30 jours
+		await db.q('DELETE FROM server_errors WHERE at < ?', [Date.now() - 30 * DAY]);   // journal des erreurs : 30 jours
 		const fails = (await db.q("DELETE FROM login_fails WHERE at < CURRENT_TIMESTAMP - INTERVAL '1' DAY")).rowCount;
 		const sessions = await pruneSessions(db);
 		await db.release();

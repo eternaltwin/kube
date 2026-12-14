@@ -958,11 +958,19 @@ async function serveur(clear = false) {
 		<div class="card"><h2>Plus grosses tables</h2><table class="list"><tr><th>Table</th><th class="num">Lignes (env.)</th><th class="num">Taille</th></tr>
 			${r.tables.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${nf(t.n)}</td><td class="num">${bytes(t.bytes)}</td></tr>`).join('')}</table></div>
 	</div>
-	<div class="card"><h2>Dernières erreurs <span class="muted" style="font-size:9pt">(gardées en mémoire depuis le démarrage, 200 au plus)</span></h2>
+	<div class="card"><h2>Dernières erreurs <span class="muted" style="font-size:9pt">(30 jours, même après un redémarrage ; 200 au plus)</span></h2>
 		<div class="toolbar"><button class="ghost" id="s-refresh">Actualiser</button>${r.errors.length ? '<button class="ghost" id="s-clear">Vider</button>' : ''}</div>
 		<table class="list"><tr><th>Date</th><th>Type</th><th>Message</th></tr>
 		${r.errors.map(e => `<tr><td style="white-space:nowrap">${dt(e.at)}${e.n > 1 ? ` <span class="badge">×${e.n}</span>` : ''}</td><td>${e.level === 'error' ? 'erreur' : 'avertissement'}</td>
-			<td class="text"><pre style="white-space:pre-wrap;margin:0;font-size:8pt">${esc(e.msg)}</pre></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune erreur depuis le démarrage.</td></tr>'}</table></div>`;
+			<td class="text"><pre style="white-space:pre-wrap;margin:0;font-size:8pt">${esc(e.msg)}</pre></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune erreur ces 30 derniers jours.</td></tr>'}</table></div>
+	<div class="card"><h2>Corrections automatiques</h2>
+		<p class="muted">Changements de données écrits dans le code (server/game/once.mjs) et faits une seule fois, au démarrage qui suit
+			la mise à jour qui les apporte. Une correction en échec est réessayée au démarrage suivant.</p>
+		<table class="list"><tr><th>Correction</th><th>État</th><th>Résultat</th></tr>
+		${r.once.map(t => `<tr><td><b>${esc(t.label || t.id)}</b><br><span class="muted">${esc(t.id)}${t.gone ? ' (retirée du code)' : ''}</span></td>
+			<td style="white-space:nowrap">${t.state === 'faite' ? `<span style="color:#2e9d4f">faite</span> le ${dt(t.at)}` : t.state === 'echec'
+				? `<b style="color:#c0392b">en échec</b> (${nf(t.tries)} essai${t.tries > 1 ? 's' : ''}, dernier le ${dt(t.at)})` : 'au prochain démarrage'}</td>
+			<td class="text">${esc(t.result)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune correction pour l\'instant.</td></tr>'}</table></div>`;
 	main.querySelector('#s-refresh').onclick = () => serveur();
 	const c = main.querySelector('#s-clear');
 	if (c) c.onclick = () => { if (confirm('Vider la liste des erreurs ?')) serveur(true); };

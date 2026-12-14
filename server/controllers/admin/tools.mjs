@@ -1,7 +1,7 @@
 // Panneau admin : ce qui demandait jusqu'ici un accès à la base ou au serveur (une fois hébergé par Eternaltwin, il n'y en a plus).
 //   rollback   : annuler les kubes posés / pris par un joueur (dégâts), d'après le journal des kubes (30 jours)
 //   rentals    : locations de zones (prolonger, terminer, donner à un autre joueur)
-//   status     : état du serveur et dernières erreurs
+//   status     : état du serveur, dernières erreurs (30 jours) et corrections uniques
 //   tokensAll  : des jetons pour tous les joueurs (ou les actifs seulement)
 import { fail } from '../../core/context.mjs';
 import { int, sameName, ts } from '../../core/values.mjs';
@@ -9,6 +9,7 @@ import { worldBase } from '../../game/world.mjs';
 import { connected } from '../../realtime.mjs';
 import { lastMaintenance } from '../../maintenance.mjs';
 import { recentErrors, clearErrors, startedAt } from '../../core/errlog.mjs';
+import { onceTasksStatus } from '../../game/once.mjs';
 
 // ------------------------------------------------------------------ annuler les dégâts d'un joueur
 const MAX_CELLS = 20000;   // au-delà : réduire la période ou la zone (une seule requête raisonnable)
@@ -116,7 +117,7 @@ export async function rentalSet(ctx) {
 
 // ------------------------------------------------------------------ état du serveur
 export async function status(ctx) {
-	if (ctx.int('clear')) clearErrors();
+	if (ctx.int('clear')) await clearErrors(ctx.db);
 	const mem = process.memoryUsage();
 	const [size, tables, online] = await Promise.all([
 		ctx.db.val('SELECT pg_database_size(current_database())'),
@@ -129,7 +130,7 @@ export async function status(ctx) {
 		dbSize: int(size), tables: tables.map(t => ({ name: t.name, n: int(t.n), bytes: int(t.bytes) })),
 		realtime: connected(), online: int(online),
 		maintenance: lastMaintenance.at ? { at: lastMaintenance.at, summary: lastMaintenance.summary } : null,
-		errors: recentErrors(),
+		errors: await recentErrors(ctx.db), once: await onceTasksStatus(ctx.db),
 	};
 }
 

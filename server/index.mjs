@@ -1,13 +1,14 @@
 // Serveur de Kube : pages du site, API du jeu, temps réel (WebSocket) et ménage quotidien, dans un seul processus.
 //   npm start (ou yarn start)  ->  écoute sur HOST:PORT ; WebSocket sur <base>ws, ou sur WSS_PORT s'il est donné.
 // Configuration : variables d'environnement ou fichier .env (voir .env.example).
-import './core/errlog.mjs';   // en premier : il garde aussi les erreurs du démarrage
+import { storeErrors, flushErrors } from './core/errlog.mjs';   // en premier : il garde aussi les erreurs du démarrage
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { cfg, BASE, PORT, WSS_PORT, HOST } from './config.mjs';
 import { pool, migrate, schemaState, Db } from './core/db.mjs';
 import { grantConfigAdmins } from './game/admins.mjs';
+import { runOnceTasks } from './game/once.mjs';
 import { syncWorldFiles } from './game/world.mjs';
 import { autoSeedBeton } from './game/beton.mjs';
 import * as realtime from './realtime.mjs';
@@ -31,6 +32,7 @@ try {
 		process.exit(1);
 	}
 	if (st === 'unknown') console.warn('Kube : table schema_sync illisible pour ce compte : schéma de la base supposé à jour.');
+	storeErrors(Db);   // journal des erreurs en base, à partir d'ici
 } catch (e) {
 	console.error('Kube : base de données inaccessible ou schéma impossible à appliquer :', e?.message || e);
 	console.error('Vérifiez KUBE_DB_URL (ou KUBE_DB_HOST, KUBE_DB_NAME, KUBE_DB_USER, KUBE_DB_PASS) dans .env.');
@@ -91,6 +93,7 @@ startMaintenance();
 		if (n) console.log(`Kube : ${n} administrateur(s) de départ nommé(s) (KUBE_ADMINS).`);
 	} catch (e) { console.error('Kube : KUBE_ADMINS :', e?.message || e); }
 	finally { await db.release(); }
+	try { await runOnceTasks(); } catch (e) { console.error('Kube : corrections uniques :', e?.message || e); }
 	await autoSeedBeton();
 })();
 console.log(`Kube : http://${HOST}:${PORT}${BASE} (temps réel : ${wsServer ? `port ${WSS_PORT}` : wsPath})`);
@@ -109,6 +112,7 @@ async function shutdown(sig) {
 	const force = setTimeout(() => { server.closeAllConnections(); wsServer?.closeAllConnections(); }, 8000);
 	await closed;
 	clearTimeout(force);
+	await flushErrors();
 	await pool.end().catch(() => { });
 	process.exit(0);
 }
