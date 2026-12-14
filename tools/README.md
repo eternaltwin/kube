@@ -31,6 +31,7 @@ racine du dépôt. Chaque fichier explique son usage en tête. La construction d
 | `test/api_smoke.py` | Passe sur toutes les actions de l'API et signale les erreurs du serveur. |
 | `test/cdp.mjs` | Pilote un Chrome/Edge sans fenêtre : erreurs JavaScript, clics, captures d'écran. |
 | `test/rt_bot.mjs` | Joueur automatique pour tester le temps réel (chat, déplacements, kubes). |
+| `test/charge_api.mjs` | Test de charge au plus près du jeu : ouverture de la partie, tuiles, `poll`, sauvegardes et temps réel, temps de réponse par action. |
 | `test/load_poll.py`, `test/load_rt.py` | Tests de charge (API, temps réel) avec N joueurs. |
 | `test/anticheat_sim.py` | Simule des tricheurs et des joueurs honnêtes pour régler l'anti-triche. |
 | `test/*_test.mjs` | Essais ciblés d'une règle (forum, messagerie, notifications, vision, anti-triche...) sur un serveur de test local ; le but de chacun est écrit en tête du fichier. |

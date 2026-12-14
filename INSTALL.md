@@ -220,8 +220,9 @@ temps réel ~10 fois par seconde. Mesures sur la configuration Docker de `tools/
 
 Réglages : `KUBE_DB_POOL` (20 connexions à la base par défaut ; `max_connections` de PostgreSQL au-dessus), `KUBE_WORLD_MEM`
 (grandes zones gardées en mémoire, 2 Mo chacune). Le serveur web doit laisser passer autant de WebSockets ouverts que de joueurs.
-**Tests de charge** : `tools/test/load_poll.py` (API) et `tools/test/load_rt.py` (temps réel), sur une base de test avec des
-comptes `Charge001`, `Charge002`… (voir l'en-tête des scripts).
+**Tests de charge** : `tools/test/charge_api.mjs` (partie complète : tuiles, `poll`, sauvegardes, temps réel),
+`tools/test/load_poll.py` (API) et `tools/test/load_rt.py` (temps réel), sur une base de test avec des comptes `Charge001`,
+`Charge002`… (voir l'en-tête des scripts).
 
 ## Mettre à jour le code
 
