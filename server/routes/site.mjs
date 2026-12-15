@@ -7,6 +7,7 @@ import path from 'node:path';
 import express from 'express';
 import { ROOT, BASE, ARCHIVE } from '../config.mjs';
 import { uploadsHandler } from '../game/photos.mjs';
+import { museeLa } from '../game/musee.mjs';
 
 export const DIST = path.join(ROOT, 'public');   // site construit
 const ALIASES = { play: 'jouer', joueur: 'mapage' };          // adresse propre -> page
@@ -42,7 +43,8 @@ export function siteRouter() {
 	r.use('/archive', files(ARCHIVE));   // Monde d'origine (musée), facultatif
 	// grande zone absente de l'archive (jamais visitée) : réponse vide, le jeu y met de la mer. Pas une 404 : en volant vite au bord
 	// du monde archivé, le jeu en demande des centaines par minute, qu'un pare-feu (fail2ban) prendrait pour un robot et bannirait.
-	r.get(/^\/archive\/w\/-?\d+\/-?\d+_-?\d+\.bin$/, (req, res) => res.set('Cache-Control', YEAR).status(204).end());
+	// Gardée un an seulement si le musée est là : sinon (pas encore fabriqué), le navigateur verrait de la mer même après.
+	r.get(/^\/archive\/w\/-?\d+\/-?\d+_-?\d+\.bin$/, (req, res) => res.set('Cache-Control', museeLa() ? YEAR : 'no-store').status(204).end());
 
 	// anciennes adresses en .html : vers l'adresse propre (les liens partagés marchent toujours)
 	r.get(/^\/([a-z]+)\.html$/, (req, res, next) => {

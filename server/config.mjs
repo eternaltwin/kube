@@ -31,7 +31,10 @@ export const HOST = process.env.HOST || cfg('host', '127.0.0.1');
 const dir = (k, def) => path.resolve(ROOT, String(cfg(k, def)));
 export const UPLOADS = dir('uploads', 'uploads');             // ancien dossier des photos et avatars (tools/import_uploads.mjs) : ils sont en base
 export const WORLD_CACHE = dir('world_cache', 'cache/world');  // grandes zones générées
-export const ARCHIVE = dir('archive', 'archive');             // musée (Monde d'origine), facultatif
+// musée (Monde d'origine), facultatif : KUBE_ARCHIVE, sinon archive/ du site s'il existe (installation à la main, tools/musee),
+// sinon <KUBE_WORLD_CACHE>/musee, où le panneau admin le fabrique (onglet Serveur) : hors du dossier du site, gardé d'une version à l'autre
+export const ARCHIVE = cfg('archive') ? dir('archive', 'archive')
+	: fs.existsSync(path.join(ROOT, 'archive', 'zones.json')) ? path.join(ROOT, 'archive') : path.join(WORLD_CACHE, 'musee');
 
 // connexion avec Eternaltwin : null si elle n'est pas remplie. Avec elle, les comptes se créent seulement par Eternaltwin.
 // Variables écrites par Katal (outil de mise en ligne d'Eternaltwin) : ETERNALTWIN_URL, ETERNALTWIN_CLIENT_ID et

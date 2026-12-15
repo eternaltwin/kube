@@ -40,6 +40,7 @@ const ADMIN = {
 	msg_reports: moderation.msgReports, msg_report_thread: moderation.msgReportThread, msg_report_done: moderation.msgReportDone,
 	gifts: gifts.gifts, gifts_land: gifts.giftsLand, gifts_gen: gifts.giftsGen, gifts_drop: gifts.giftsDrop, gifts_clear: gifts.giftsClear,
 	rollback: tools.rollback, rentals: tools.rentals, rental_set: tools.rentalSet, status: tools.status,
+	musee: tools.musee, musee_build: tools.museeBuild,
 	tokens_all: tools.tokensAll, activity: dashboard.activity, storage: dashboard.storage,
 	log: journal.log, zone_who: journal.zoneWho, announce: journal.announce, announce_set: journal.announceSet,
 	maintenance: journal.maintenance, maintenance_set: journal.maintenanceSet,

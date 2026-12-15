@@ -12,7 +12,26 @@ le musée est seulement indisponible.
 - Licence de l'archive : **CC BY-NC-SA 4.0** (pas d'usage commercial, citer Eternaltwin, même licence pour les données dérivées).
   Elle contient les noms de zones, leurs descriptions et les pseudos des joueurs de l'époque.
 
-## Étapes
+## Le plus simple : depuis le panneau admin
+
+Onglet **Serveur**, bloc « Monde d'origine (musée) », bouton **Fabriquer le musée**. Le serveur fait tout lui-même, sans rien
+installer (ni PostgreSQL, ni Docker, ni Python) : il télécharge l'archive et la lit au fil de l'eau (`server/game/musee-fabrique.mjs`,
+lecteur du format custom de `pg_dump`, rien n'est gardé à part le résultat), puis dessine la carte (`carte.mjs`, 2 threads).
+Le résultat va dans `KUBE_ARCHIVE` ; à défaut, dans `archive/` du site s'il y en a déjà un, sinon dans `<KUBE_WORLD_CACHE>/musee`
+(hors du dossier du site : il reste d'une mise à jour à l'autre). Il est fabriqué à côté (`<dossier>.nouveau`) et ne remplace
+l'ancien qu'une fois fini. Il faut environ 2,6 Go de disque (le double pendant un « Refaire »). Un redémarrage du serveur
+arrête la fabrication : la relancer.
+
+Même chose à la main, sans le panneau (fichier déjà téléchargé ou adresse) :
+
+```sh
+node server/game/musee-fabrique.mjs kube_db-2022-04-02.pgdump archive
+node tools/musee/carte.mjs archive
+```
+
+Le résultat est identique, octet pour octet, à celui de la méthode ci-dessous (vérifié le 2026-12-15 : chaque `.bin` et `zones.json`).
+
+## À l'ancienne : PostgreSQL et Python
 
 Il faut Docker et Python 3.
 

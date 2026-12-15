@@ -3,6 +3,7 @@
 //   rentals    : locations de zones (prolonger, terminer, donner à un autre joueur)
 //   status     : état du serveur, dernières erreurs (30 jours) et corrections uniques
 //   tokensAll  : des jetons pour tous les joueurs (ou les actifs seulement)
+//   musee      : Monde d'origine, état et fabrication depuis l'archive d'Eternaltwin (game/musee.mjs)
 import { fail } from '../../core/context.mjs';
 import { int, sameName, ts } from '../../core/values.mjs';
 import { worldBase } from '../../game/world.mjs';
@@ -10,6 +11,7 @@ import { connected } from '../../realtime.mjs';
 import { lastMaintenance } from '../../maintenance.mjs';
 import { recentErrors, clearErrors, startedAt } from '../../core/errlog.mjs';
 import { onceTasksStatus } from '../../game/once.mjs';
+import { museeEtat, museeFabriquer } from '../../game/musee.mjs';
 
 // ------------------------------------------------------------------ annuler les dégâts d'un joueur
 const MAX_CELLS = 20000;   // au-delà : réduire la période ou la zone (une seule requête raisonnable)
@@ -153,4 +155,11 @@ export async function tokensAll(ctx) {
 			[JSON.stringify([{ type: 'message', text }])]);
 	});
 	return { count, done: true };
+}
+
+// ------------------------------------------------------------------ Monde d'origine (musée)
+export async function musee() { return museeEtat(); }
+export async function museeBuild() {
+	try { museeFabriquer(); } catch (e) { fail(e.message); }
+	return museeEtat();
 }

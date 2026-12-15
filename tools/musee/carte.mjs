@@ -1,11 +1,12 @@
 // Carte du Monde d'origine (page cartemusee.html) : fabrique, une fois pour toutes, les images de la vue de loin à partir de
 // l'archive (archive/w/<cx div 16>/<cx>_<cy>.bin, grandes zones de 256 x 256 kubes).
-//   node tools/musee/carte.mjs [dossier archive] [--only x0,y0,x1,y1] [--levels]   (dossier : archive/ du site par défaut)
+//   node tools/musee/carte.mjs [dossier archive] [--only x0,y0,x1,y1] [--levels] [--workers n]   (dossier : archive/ du site par défaut)
 // Écrit <dossier archive>/carte/<niveau>/<tx>_<ty>.png et <dossier archive>/carte/index.json.
 // Niveau 0 : 1 pixel pour 8 x 8 kubes (couleur moyenne des kubes vus du dessus, comme la mini-carte du jeu), une image de
 // 256 x 256 pixels couvre 8 x 8 grandes zones. Niveau n : 2^n fois moins détaillé. Une image n'est écrite que s'il y a quelque
 // chose dessus ; ailleurs c'est la mer (fond de la page). De près, la page lit directement les grandes zones de l'archive.
 // --only : seulement les grandes zones de ce rectangle (essai). --levels : refaire seulement les niveaux 1 et plus (niveau 0 déjà fait).
+// --workers : nombre de threads (par défaut, tous les processeurs moins un ; le panneau admin en prend 2 pour laisser le jeu tourner).
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -121,6 +122,8 @@ async function main() {
 	const oi = process.argv.indexOf('--only');
 	const only = oi > 0 ? process.argv[oi + 1].split(',').map(Number) : null;
 	const levelsOnly = process.argv.includes('--levels');
+	const wi = process.argv.indexOf('--workers');
+	const workers = wi > 0 ? Math.max(1, parseInt(process.argv[wi + 1], 10) || 1) : os.cpus().length - 1;
 	const { buildBlockTable, blockMapColors, B } = await import(pathToFileURL(path.join(ROOT, 'src/js/blocks.js')).href);
 	const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/public/tex/atlas.json'), 'utf8'));
 	const colors = blockMapColors(buildBlockTable(meta)).map(c => c && { c: c.c.slice(0, 3), soil: c.soil });
@@ -144,7 +147,7 @@ async function main() {
 	const todo = [...tiles.values()], done0 = new Set();
 	let bytes = 0, n = 0;
 	const t0 = Date.now();
-	await Promise.all(Array.from({ length: Math.max(1, Math.min(todo.length, os.cpus().length - 1)) }, () => new Promise((res, rej) => {
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(todo.length, workers)) }, () => new Promise((res, rej) => {
 		const w = new Worker(fileURLToPath(import.meta.url), { workerData: { dir, colors, invisible: B.BInvisible } });
 		const next = () => { const t = todo.pop(); if (!t) { w.terminate(); res(); return; } w.postMessage(t); };
 		w.on('message', r => {

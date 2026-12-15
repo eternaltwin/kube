@@ -926,7 +926,7 @@ async function patchnotes(editId = 0) {
 const ACTION_LABELS = {
 	act: 'Fiche joueur', shop_set: 'Boutique (kubes rachetés)', prices_set: 'Prix des objets', game_set: 'Réglages du jeu', rewards_set: 'Récompenses',
 	cheat_clear: 'Anti-triche effacé', mod_set: 'Modération', gifts_drop: 'Cadeaux posés', gifts_clear: 'Cadeaux retirés', rollback: 'Dégâts annulés',
-	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées',
+	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées', musee_build: 'Musée fabriqué',
 };
 function actionText(it) {
 	const d = it.detail || {}, item = k => (ITEMS.find(i => i[0] === k) || [k, k])[1];
@@ -1034,10 +1034,39 @@ async function serveur(clear = false) {
 		${r.once.map(t => `<tr><td><b>${esc(t.label || t.id)}</b><br><span class="muted">${esc(t.id)}${t.gone ? ' (retirée du code)' : ''}</span></td>
 			<td style="white-space:nowrap">${t.state === 'faite' ? `<span style="color:#2e9d4f">faite</span> le ${dt(t.at)}` : t.state === 'echec'
 				? `<b style="color:#c0392b">en échec</b> (${nf(t.tries)} essai${t.tries > 1 ? 's' : ''}, dernier le ${dt(t.at)})` : 'au prochain démarrage'}</td>
-			<td class="text">${esc(t.result)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune correction pour l\'instant.</td></tr>'}</table></div>`;
+			<td class="text">${esc(t.result)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune correction pour l\'instant.</td></tr>'}</table></div>
+	<div class="card" id="s-musee"></div>`;
+	museeCarte().catch(e => { const b = main.querySelector("#s-musee"); if (b) b.textContent = e.message; });
 	main.querySelector('#s-refresh').onclick = () => serveur();
 	const c = main.querySelector('#s-clear');
 	if (c) c.onclick = () => { if (confirm('Vider la liste des erreurs ?')) serveur(true); };
+}
+
+// Monde d'origine (musée) : état, et fabrication à partir de l'archive publique d'Eternaltwin (server/game/musee.mjs)
+async function museeCarte(r) {
+	clearTimeout(museeCarte.t);
+	if (!main.querySelector('#s-musee')) return;
+	r ??= await api('admin_musee');
+	const box = main.querySelector('#s-musee');   // encore là ? (onglet changé pendant la requête)
+	if (!box) return;
+	const j = r.job, enCours = j && !j.fin, i = r.info;
+	const pct = j && j.total ? Math.floor(j.lu / j.total * 100) : 0;
+	box.innerHTML = `<h2>Monde d'origine (musée)</h2>
+		<p class="muted">Le monde de Kube d'avant (archive publique d'Eternaltwin, 2022), visité par <code>play?origine</code>, avec sa carte.
+			Le serveur le fabrique lui-même : il télécharge l'archive (1,8 Go, rien n'est gardé), en tire les grandes zones et les zones
+			nommées, puis dessine la carte. Environ 2,6 Go sur le disque ; environ 25 minutes (surtout la carte). Le jeu reste ouvert pendant ce temps,
+			l'ancien musée aussi s'il y en a un. Un redémarrage du serveur arrête la fabrication : il suffit de la relancer.</p>
+		<dl class="kv"><dt>État</dt><dd>${r.la ? `<span style="color:#2e9d4f">installé</span>${i ? ` le ${dt(i.at)} : ${nf(i.grandesZones)} grandes zones (${bytes(i.octets)}), ${nf(i.zones)} zones nommées` : ''}` : 'pas installé'}</dd>
+		${j ? `<dt>Fabrication</dt><dd>${enCours ? `<b>${esc(j.etape)}</b>${j.etape === 'téléchargement' ? ` : ${pct} % (${bytes(j.lu)} sur ${j.total ? bytes(j.total) : '?'})` : ''}, depuis ${dt(j.debut)}`
+			: j.erreur ? `<b style="color:#c0392b">échec</b> le ${dt(j.fin)} : ${esc(j.erreur)}` : `finie le ${dt(j.fin)} (${Math.max(1, Math.round((j.fin - j.debut) / 60000))} min)`}</dd>` : ''}</dl>
+		${enCours && j.etape === 'téléchargement' ? `<div style="height:8px;background:#0002;border-radius:4px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:#2e9d4f"></div></div>` : ''}
+		<div class="toolbar"><button id="m-go"${enCours ? ' disabled' : ''}>${r.la ? 'Refaire le musée' : 'Fabriquer le musée'}</button></div>
+		${j && j.log.length ? `<pre style="white-space:pre-wrap;margin:0;font-size:8pt;max-height:180px;overflow:auto" class="muted">${esc(j.log.slice(-12).join('\n'))}</pre>` : ''}`;
+	box.querySelector('#m-go').onclick = async () => {
+		if (!confirm(r.la ? 'Refaire le musée ? L\'actuel reste en place jusqu\'à la fin.' : 'Fabriquer le musée ? (environ 2,6 Go sur le disque du serveur)')) return;
+		try { museeCarte(await api('admin_musee_build')); } catch (e) { alert(e.message); }
+	};
+	if (enCours) museeCarte.t = setTimeout(() => museeCarte().catch(() => {}), 3000);
 }
 
 // ================================================================== anti-triche

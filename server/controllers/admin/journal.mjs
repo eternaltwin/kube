@@ -12,6 +12,7 @@ const WRITES = {
 	cheat_clear: () => true, mod_set: () => true, gifts_drop: () => true, gifts_clear: () => true,
 	rollback: i => !!int(i.go ?? 0), tokens_all: i => !!int(i.go ?? 0), rental_set: () => true, announce_set: () => true,
 	maintenance_set: () => true,
+	musee_build: () => true,
 	patchnote_save: () => true, patchnote_delete: () => true,
 	status: i => !!int(i.clear ?? 0),
 };
