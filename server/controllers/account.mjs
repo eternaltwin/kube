@@ -14,7 +14,7 @@ import {
 } from '../game/players.mjs';
 import { jpegData, jpegSize } from '../game/photos.mjs';
 import { notifCount } from '../game/notifs.mjs';
-import { etwinPending } from './etwin.mjs';
+import { etwinPending, pendingConfigAdmin } from './etwin.mjs';
 
 const PSEUDO_RE = /^[A-Za-z0-9À-ÖØ-öø-ÿ_-]{3,20}$/u;   // lettres latines : pas de « а » cyrillique qui imite un pseudo existant
 
@@ -25,7 +25,8 @@ export async function meAction(ctx) {
 	if (p && p.is_guest && etwin) p = null;
 	// maintenance : rien du compte n'est envoyé ni modifié, seulement le message (les administrateurs entrent normalement)
 	const maintenance = await maintenanceGet(ctx);
-	if (maintenance && !p?.is_admin) return { logged: false, maintenance: { text: maintenance.text, etwin } };
+	if (maintenance && !p?.is_admin && !(!p && etwin && await pendingConfigAdmin(ctx)))
+		return { logged: false, maintenance: { text: maintenance.text, etwin } };
 	const announce = await announceGet(ctx);
 	if (!p) {
 		const g = await guestCookiePlayer(ctx);

@@ -192,6 +192,12 @@ export async function etwinPending(ctx) {
 	if (time() - int(v.at) > 1800 || !UUID_RE.test(str(v.uid))) { s.del('etwinNew'); return null; }
 	return v;
 }
+// maintenance : un compte de KUBE_ADMINS qui revient d'Eternaltwin sans joueur Kube passe quand même, le temps de choisir
+// « nouveau » ou « ancien compte » (sinon le premier administrateur ne peut pas entrer sur un site en maintenance)
+export async function pendingConfigAdmin(ctx) {
+	const v = await etwinPending(ctx);
+	return !!v && isConfigAdmin(v.uid);
+}
 async function pendingOrFail(ctx) {
 	const v = await etwinPending(ctx);
 	if (!v) fail('La demande de connexion a expiré : reconnectez-vous avec Eternaltwin.', 403);

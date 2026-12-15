@@ -17,7 +17,7 @@ import * as photos from '../controllers/photos.mjs';
 import * as profile from '../controllers/profile.mjs';
 import * as notifs from '../controllers/notifs.mjs';
 import * as messages from '../controllers/messages.mjs';
-import { etwinAuth, etwinNew, etwinClaim } from '../controllers/etwin.mjs';
+import { etwinAuth, etwinNew, etwinClaim, pendingConfigAdmin } from '../controllers/etwin.mjs';
 import { devLogin, devLoginOn } from '../controllers/devlogin.mjs';
 import * as dashboard from '../controllers/admin/dashboard.mjs';
 import * as act from '../controllers/admin/act.mjs';
@@ -133,15 +133,19 @@ function body(req) {
 	} catch { return {}; }
 }
 
+const ETWIN_CHOICE = new Set(['etwin_new', 'etwin_claim']);   // « Je suis nouveau » / « J'avais déjà un compte »
+
 async function api(req, res, action) {
 	// simple protection CSRF : en-tête ajouté par le client (un autre site ne peut pas l'envoyer sans permission)
 	if (req.get('X-Kube') !== '1') return res.status(403).set('Cache-Control', 'no-store').json({ error: 'Requête refusée.' });
 	const fn = typeof action === 'string' && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
 	if (!fn) return res.status(404).set('Cache-Control', 'no-store').json({ error: 'Action inconnue.' });
-	// mode maintenance : tout est refusé, sauf aux administrateurs
+	// mode maintenance : tout est refusé, sauf aux administrateurs (et, pour relier son compte, à un compte de KUBE_ADMINS qui
+	// revient d'Eternaltwin sans joueur Kube)
 	const gated = MAINTENANCE_OPEN.has(action) ? fn : async ctx => {
 		const m = await maintenanceGet(ctx);
-		if (m && !(await me(ctx))?.is_admin) fail(m.text, 503, { code: 'maintenance' });
+		if (m && !(await me(ctx))?.is_admin && !(ETWIN_CHOICE.has(action) && await pendingConfigAdmin(ctx)))
+			fail(m.text, 503, { code: 'maintenance' });
 		return fn(ctx);
 	};
 	await run(req, res, gated, body(req), 'API');
