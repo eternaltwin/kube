@@ -134,7 +134,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		e.preventDefault();
 		sitePopup('<p>Retirer votre avatar ?</p>', [['Retirer', () => { api('avatar_remove').then(() => refreshAccount()).then(() => location.reload()); }], ['Annuler', null]]);
 	};
-	// jetons d'accès de l'application Kube (en ligne, compte inscrit) : création (montré une fois), liste, révocation
+	// jetons d'accès pour les applications non officielles (en ligne, compte inscrit) : création (montré une fois), liste, révocation
 	if (!P && net.logged && !w.guest) {
 		const box = document.getElementById('patbox'), tbl = document.getElementById('patlist');
 		const when = t => t ? dateTime(t) : 'jamais';

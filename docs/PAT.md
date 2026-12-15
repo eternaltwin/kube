@@ -1,6 +1,6 @@
 # Jetons d'accès personnels (PAT) — branche `feat/pat-auth`
 
-But : laisser l'application native de Kube (Windows, Linux, Android : projet `kube-rs`) jouer sans passer par la connexion
+But : laisser une application faite par un joueur, non officielle (par exemple le client natif `kube-rs`), jouer sans passer par la connexion
 OAuth Eternaltwin, qui demande un navigateur. Le joueur crée un jeton sur « Ma page », le colle une fois dans l'application,
 qui l'envoie ensuite avec chaque requête.
 
@@ -15,7 +15,7 @@ qui l'envoie ensuite avec chaque requête.
 | `server/controllers/pat.mjs` | Nouveau : actions `pat_list`, `pat_create`, `pat_revoke`. |
 | `server/routes/api.mjs` | Les trois actions ; les actions `admin_*` refusées avec un jeton (`403 site_only`). |
 | `server/controllers/admin/act.mjs` | Suppression d'un compte : ses jetons aussi. |
-| `src/mapage.html`, `src/js/pages/mapage.js`, `src/css/port.css` | Section « Application Kube » de Ma page : créer (jeton montré une seule fois, bouton Copier), lister, révoquer. |
+| `src/mapage.html`, `src/js/pages/mapage.js`, `src/css/port.css` | Section « Jetons d'accès (applications non officielles) » de Ma page : créer (jeton montré une seule fois, bouton Copier), lister, révoquer. |
 | `tools/test/pat_test.mjs` | Nouveau test (22 vérifications). |
 
 ## Règles

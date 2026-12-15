@@ -1,4 +1,4 @@
-// Jetons d'accès personnels (PAT) : pour les applications de Kube (client natif Windows, Linux, Android), qui ne passent pas par la
+// Jetons d'accès personnels (PAT) : pour les applications non officielles (client natif kube-rs…), qui ne passent pas par la
 // connexion Eternaltwin. Le joueur crée un jeton sur « Ma page » (connecté au site, par cookie), le copie une fois dans
 // l'application, qui l'envoie ensuite avec chaque requête : en-tête « Authorization: Bearer kube_pat_… », à la place du cookie.
 //
