@@ -312,6 +312,15 @@ span.fgame { display: inline-block; padding: 1px 3px 1px 19px; border-radius: 2p
 .formatbar .rewbar { display: none; margin-left: 6px; }
 .formatbar .rewbar.on { display: inline; }
 .formatbar .rewbar img { cursor: pointer; margin: 0 1px; width: 16px; height: 16px; vertical-align: -3px; }
+.formatbar .phobtn img { width: 16px; height: 16px; vertical-align: -3px; }
+.formatbar .phobar { display: none; margin-left: 6px; }
+.formatbar .phobar.on { display: block; margin: 4px 0 0; }
+.formatbar .phobar img { cursor: pointer; margin: 0 3px 3px 0; width: 60px; height: 45px; border: 1px solid #8aa6c1; vertical-align: top; }
+.formatbar .phobar img:hover { border-color: #f60; }
+a.fphoto { display: inline-block; margin: 2px 4px 2px 0; vertical-align: top; line-height: 0; }
+a.fphoto img { width: 100px; height: 75px; border: 1px solid #8aa6c1; }
+a.fphoto:hover img { border-color: #f60; }
+.fphotogone { color: #888; font-style: italic; }
 img.freward { width: 16px; height: 16px; vertical-align: -3px; margin: 0 1px; }
 
 /* forum de zone */

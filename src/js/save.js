@@ -466,12 +466,18 @@ const gameOf = k => GAMES.find(g => g[0] === `{${k}}`);
 // récompenses débloquées montrées dans un message : {r=chests:500} -> son icône, son nom au survol. Le serveur retire le code
 // si l'auteur ne l'a pas (server/game/jeux.mjs rewardCodes).
 export const REWARD_RE = /\{r=([a-zA-Z]+:\d+)\}/g;
+// photos montrées dans un message : {photo=123} (le serveur en garde 10 au plus : server/game/jeux.mjs rewardCodes)
+export const PHOTO_RE = /\{photo=(\d{1,9})\}/g;
+const PHOTOS_MAX = 10;
 // links : adresses web (http://, https://, www.) en liens cliquables, ouverts dans un nouvel onglet (forum)
 export function formatPost(text, games = false, rewards = games, links = false) {
-	text = String(text).replace(/[\u0001-\u0003]/g, '');   // repères utilisés ci-dessous
+	text = String(text).replace(/[\u0001-\u0004]/g, '');   // repères utilisés ci-dessous
 	// codes de récompense mis de côté avant les smileys (« :5 »...), remis en image après
 	const rw = [];
 	if (rewards) text = text.replace(REWARD_RE, (m, k) => { const r = REWARDS.find(x => x.k === k); if (!r) return ''; rw.push(r); return `\u0001${rw.length - 1}\u0001`; });
+	// photos du site : {photo=123} -> sa miniature, lien vers sa page. Mises de côté elles aussi (chiffres et « = » pris pour des smileys)
+	const ph = [];
+	if (rewards) text = text.replace(PHOTO_RE, (m, id) => ph.length < PHOTOS_MAX ? `\u0004${ph.push(+id) - 1}\u0004` : '');
 	// adresses aussi mises de côté : elles contiennent souvent des codes de smiley (« :p », « :D », « :) ») ou un « // »
 	const lk = [];
 	if (links) text = text.replace(URL_RE, (m, b, u) => {
@@ -500,6 +506,7 @@ export function formatPost(text, games = false, rewards = games, links = false) 
 	h = marks(h);
 	while (h.includes('\u0003')) h = h.replace(/\u0003(\d+)\u0003/g, (m, i) => held[i]);
 	return h
+		.replace(/\u0004(\d+)\u0004/g, (m, i) => `<a class="fphoto" href="photo?id=${ph[i]}" target="_blank" title="Voir la photo"><img src="uploads/photos/${ph[i]}_t.jpg" width="100" height="75" loading="lazy" alt="Photo"></a>`)
 		.replace(/\u0002(\d+)\u0002/g, (m, i) => { const [href, url] = lk[i], cut = url.length > 70;   // très longue : le début et la fin
 			return `<a class="flink" href="${esc(href)}" target="_blank" rel="noopener nofollow ugc"${cut ? ` title="${esc(href)}"` : ''}>${esc(cut ? url.slice(0, 50) + '…' + url.slice(-15) : url)}</a>`; });
 }

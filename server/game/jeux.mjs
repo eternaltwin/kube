@@ -8,11 +8,14 @@ import { jdec, vals } from '../core/values.mjs';
 
 // Récompenses montrées dans un message : {r=chests:500} (forums, forums de zone, commentaires de photos). On ne garde que celles
 // que l'auteur a débloquées (players.rewards_paid) et qui existent encore, 20 au plus ; l'affichage est dans src/js/save.js.
+// Photos du site montrées en miniature : {photo=123}, 10 au plus.
 const REWARD_KEYS = new Set(REWARDS.map(([k, n]) => `${k}:${n}`));
 export function rewardCodes(text, author) {
 	const paid = new Set(vals(jdec(author?.rewards_paid ?? null, [])));
 	let n = 0;
-	return String(text).replace(/\{r=([a-zA-Z]+:\d+)\}/g, (m, k) => REWARD_KEYS.has(k) && paid.has(k) && ++n <= 20 ? m : '').trim();
+	let photos = 0;
+	return String(text).replace(/\{r=([a-zA-Z]+:\d+)\}/g, (m, k) => REWARD_KEYS.has(k) && paid.has(k) && ++n <= 20 ? m : '')
+		.replace(/\{photo=\d{1,9}\}/g, m => ++photos <= 10 ? m : '').trim();
 }
 
 const pick = s => s[randomInt(s.length)];
@@ -34,9 +37,9 @@ const NAMES = {
 	carte: 'carte', card: 'carte', skat: 'carte', blatt: 'carte', carta: 'carte', karte: 'carte',
 };
 const DICE = ['dice', 'dc', 'de', 'des', 'd', 'w', 'dado'], SIDES = ['4', '6', '8', '10', '12', '20', '100'];
-// début d'un message, sans les codes de mise en forme, ni les récompenses, ni le contenu des spoilers (messagerie, notifications)
+// début d'un message, sans les codes de mise en forme, ni les récompenses (une photo devient « [photo] »), ni le contenu des spoilers (messagerie, notifications)
 export function excerpt(text, max) {
-	const t = String(text ?? '').replace(/\|\|[\s\S]+?\|\|/g, '[spoiler]').replace(/\{r=[^}]*\}|\*\*|\/\/|~~|__|^> /gm, '').replace(/\s+/g, ' ').trim();
+	const t = String(text ?? '').replace(/\|\|[\s\S]+?\|\|/g, '[spoiler]').replace(/\{photo=\d+\}/g, '[photo]').replace(/\{r=[^}]*\}|\*\*|\/\/|~~|__|^> /gm, '').replace(/\s+/g, ' ').trim();
 	return t.length > max ? t.slice(0, max) + '…' : t;
 }
 // nom canonique d'un code ({D6} -> d6, {rps} -> pfc), ou null

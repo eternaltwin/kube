@@ -182,10 +182,18 @@ export function formatTools(id, games = false, rewards = true) {
 	return `<div class="formatbar"><a href="#" data-wrap="**" data-for="${id}" title="Gras : **texte**"><b>G</b></a><a href="#" data-wrap="//" data-for="${id}" title="Italique : //texte//"><i>I</i></a><a href="#" data-wrap="__" data-for="${id}" title="Souligné : __texte__"><u>S</u></a><a href="#" data-wrap="~~" data-for="${id}" title="Barré : ~~texte~~"><s>B</s></a><a href="#" data-wrap="||" data-for="${id}" title="Spoiler, caché tant qu'on ne clique pas dessus : ||texte||"><svg class="spico" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5C3 2 5.4 .8 8 .8S13 2 15 5c-2 3-4.4 4.2-7 4.2S3 8 1 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="5" r="2.3" fill="currentColor"/></svg></a><a href="#" data-quote data-for="${id}" title="Citation : > au début de la ligne">»</a>${games
 		? `<a href="#" class="gamesbtn" title="Jeux : dés, pile ou face, cartes..."><img src="img/forum/dices_alone.gif" alt="Jeux"></a><span class="gamesbar">${GAMES
 			.map(([c, im, l]) => `<img src="img/forum/${im}.png" title="${l} : ${c}" data-c="${c}" data-for="${id}" alt="">`).join('')}</span>` : ''}${rewards && net.logged
-		? `<a href="#" class="rewbtn" data-for="${id}" title="Mes récompenses : en montrer une dans le message"><img src="img/icons/play.gif" alt="Récompenses"></a><span class="rewbar"></span>` : ''}</div>`;
+		? `<a href="#" class="rewbtn" data-for="${id}" title="Mes récompenses : en montrer une dans le message"><img src="img/icons/play.gif" alt="Récompenses"></a><span class="rewbar"></span><a href="#" class="phobtn" data-for="${id}" title="Mes photos : en montrer une dans le message"><img src="img/icons/photo.gif" alt="Photos"></a><span class="phobar"></span>` : ''}</div>`;
 }
 // récompenses débloquées du joueur connecté (une seule demande par page)
 let myRewards = null;
+// ses dernières photos (une seule demande par page)
+let myPhotos = null;
+const PHOTOS_SHOWN = 12;
+// photo retirée ou masquée depuis le message : sa miniature n'est plus servie (404), on l'écrit au lieu d'une image cassée
+document.addEventListener('error', e => {
+	const a = e.target.closest?.('a.fphoto');
+	if (a) a.replaceWith(Object.assign(document.createElement('span'), { className: 'fphotogone', textContent: '[photo retirée]' }));
+}, true);
 const insertAt = (t, c) => {
 	const p = t.selectionStart ?? t.value.length;
 	t.value = t.value.slice(0, p) + c + t.value.slice(t.selectionEnd ?? p);
@@ -233,6 +241,20 @@ export function bindFormatTools(root, preview) {
 				bar.innerHTML = mine.length ? mine.map(r => `<img src="${r.icon}" title="${esc(r.label)}" data-k="${r.k}" alt="">`).join('') : '<small>Aucune récompense débloquée.</small>';
 				bar.querySelectorAll('img').forEach(im => im.onclick = () => insertAt(document.getElementById(a.dataset.for), `{r=${im.dataset.k}}`));
 			}, () => { myRewards = null; bar.textContent = 'Impossible de lire vos récompenses.'; });
+		}
+	});
+	root.querySelectorAll('.formatbar .phobtn').forEach(a => a.onclick = e => {
+		e.preventDefault();
+		const bar = a.nextElementSibling;
+		if (bar.classList.toggle('on') && !bar.dataset.done) {
+			bar.textContent = '...';
+			// ses dernières photos visibles (pas celles qui attendent leur vérification : leur miniature n'est pas publique)
+			(myPhotos ||= api('photo_list').then(r => r.photos.filter(p => !p.held).slice(0, PHOTOS_SHOWN))).then(list => {
+				bar.dataset.done = 1;
+				bar.innerHTML = list.length ? list.map(p => `<img src="${esc(p.thumb)}" title="${esc(p.title)}" data-id="${p.id}" alt="">`).join('')
+					: '<small>Aucune photo pour l\'instant : prenez-en une en jeu avec un appareil photo.</small>';
+				bar.querySelectorAll('img').forEach(im => im.onclick = () => insertAt(document.getElementById(a.dataset.for), `{photo=${im.dataset.id}}`));
+			}, () => { myPhotos = null; bar.textContent = 'Impossible de lire vos photos.'; });
 		}
 	});
 	root.querySelectorAll('.formatbar .gamesbtn').forEach(a => a.onclick = e => { e.preventDefault(); a.nextElementSibling.classList.toggle('on'); });
