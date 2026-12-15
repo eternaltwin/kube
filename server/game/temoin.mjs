@@ -260,7 +260,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 			const sh = SHD[id * 12 + (z < zbOf(lx, ly) ? 6 : 0) + f];
 			hit.r = Ld[o] * sh; hit.g = Ld[o + 1] * sh; hit.b = Ld[o + 2] * sh; hit.d = t; hit.s = FACES[f].s; hit.t = tile; hit.f = f;
 			hit.lr = LIN[Ld[o]]; hit.lg = LIN[Ld[o + 1]]; hit.lb = LIN[Ld[o + 2]]; hit.sh = sh; hit.leaf = leafy[id]; hit.lod = lod;
-			hit.x = ox + dx * t; hit.y = oy + dy * t; hit.z = oz + dz * t; hit.cell = (lx + ly * S + z * SS) * 6 + f;
+			hit.x = ox + dx * t; hit.y = oy + dy * t; hit.z = oz + dz * t; hit.cell = (lx + ly * S + z * SS) * 6 + f; hit.u = u; hit.v = v;
 			return 1;
 		}
 	};
@@ -368,7 +368,25 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// feuillages avec la Montre), on les juge avec plus de tolérance
 	const alpha = new Set();
 	for (const bk of blocks) if (bk && bk.kind === K_ALPHA) { alpha.add(bk.up); alpha.add(bk.down); alpha.add(bk.side); }
-	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam };
+	// rayon de vue isolé, pour le contrôle du dessin des textures (detailCheck) : point (nx, ny) de l'image, de -1 à 1. Renvoie le
+	// point touché (objet réutilisé : à lire avant le rayon suivant), ou null (ciel, eau, kube à ignorer)
+	const probe = (nx, ny) => {
+		let dx = Fx + Rx * nx / cam.sx + Ux * ny / cam.sy, dy = Fy + Ry * nx / cam.sx + Uy * ny / cam.sy, dz = Fz + Uz * ny / cam.sy;
+		const l = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= l; dy /= l; dz /= l;
+		return cast(cam.x, cam.y, cam.z, dx, dy, dz, maxD, -1) === 1 ? hit : null;
+	};
+	// soleil (ou lune) de l'éclairage q reçu en un point d'une face f : -1 si la face ne lui fait pas face, sinon la part qui passe
+	// (ombre portée, comme sunOf)
+	const sunVis = (q, x, y, z, f) => {
+		const P = LUX[q], N = FACES[f].n;
+		if (N[0] * P.dir[0] + N[1] * P.dir[1] + N[2] * P.dir[2] <= 0) return -1;
+		if ((x - cam.x) * (x - cam.x) + (y - cam.y) * (y - cam.y) >= SHADOW_R * SHADOW_R) return 1;
+		return 1 - cast(x + N[0] * 0.04 + P.dir[0] * 0.02, y + N[1] * 0.04 + P.dir[1] * 0.02, z + N[2] * 0.04 + P.dir[2] * 0.02, P.dir[0], P.dir[1], P.dir[2], SHADOW_R * 1.5, 2);
+	};
+	// tuiles des feuillages pleins (Feuilles..., ni trous ni transparence) : avec la Montre, ils ondulent et le soleil les traverse
+	const leafTiles = new Set();
+	for (const bk of blocks) if (bk && leafy[bk.id]) { leafTiles.add(bk.up); leafTiles.add(bk.down); leafTiles.add(bk.side); }
+	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam, probe, sunVis, atlas: levels[0], leafy, leafTiles };
 }
 
 // Ce que le témoin ne dessine pas (autres joueurs, avec une marge pour leur mouvement) : boîtes { x0, y0, z0, x1, y1, z1 } en
@@ -668,6 +686,7 @@ export const TUNE = {
 	skyChroma: 0.3, skyDark: 0.35,
 	waterChroma: 0.4, waterDark: 0.5,
 	frac: 0.15, pixMin: 0.15,         // part de pixels de kubes qui ne collent pas (jugée s'il y en a assez)
+	lcMin: -0.15,                     // sans Montre : lumière d'une orientation de face, au plus 14 % sous celle du témoin
 	blob: 0.02,                       // plus grande tache qui ne colle pas, en part de toute l'image (collage, retouche)
 	// lectures essayées : la Montre (lux1 à lux3) seulement si le joueur l'a (le serveur le sait)
 	models: ['base', 'lux1', 'lux2', 'lux3'],
@@ -675,15 +694,226 @@ export const TUNE = {
 	// (et la lumière restante, les textures : la lumière calculée n'est pas parfaite, occlusion des coins non comprise)
 	lux1: null, lux2: null, lux3: null,
 };
-TUNE.lux1 = TUNE.lux2 = TUNE.lux3 = { alphaPix: 2, light: [[-0.45, 0.3], [-0.55, 0.3]], tileChroma: 0.5, tileRef0: 1, tileLum: 1.3, skyGrey: 0.6, skyModelChroma: 0.25, skyModelLum: 0.35 };
+TUNE.lux1 = TUNE.lux2 = TUNE.lux3 = { alphaPix: 2, light: [[-0.45, 0.3], [-0.55, 0.3]], tileChroma: 0.5, tileRef0: 1, tileLum: 1.3, skyGrey: 0.6, skyModelChroma: 0.25, skyModelLum: 0.35,
+	aMin: 0.45, aMax: 2.5, leafChroma: 1.3 };   // luminosité mesurée : de 0,45 à 2,5 fois celle des réglages du joueur
+// dessin des textures (detailCheck) : écart toléré entre les rapports de clarté (log) ; contraste minimal d'une paire jugée
+TUNE.detailErr = 0.35; TUNE.detailContrast = 0.12;
+// kubes jugés : un texel d'au moins detailPx pixels de la photo lue ; point à au moins detailMargin texel des bords (en plus du
+// demi-pixel) ; au plus detailRays rayons. Sans Montre : detailPx0, detailMargin0 (plus petits, essayés : rien de plus attrapé)
+TUNE.detailPx = 2.5; TUNE.detailMargin = 0.12; TUNE.detailPx0 = 2.5; TUNE.detailMargin0 = 0.12; TUNE.detailRays = 12000;
+// une texture est accusée avec au moins 15 paires jugées, dont au moins 5 et 15 % qui ne collent pas (vraies photos : 0,7 % au pire)
+TUNE.detailPairs = 15; TUNE.detailBadMin = 5; TUNE.detailFrac = 0.15;
+// « dans le doute » : une photo qui passe, mais plus avec toutes les tolérances resserrées de 15 %, est retenue elle aussi pour
+// la modération (sans être accusée). Banc : ~1 % des vraies photos ; collages et textures truquées nettement mieux attrapés
+TUNE.doubt = 0.85;
+// toutes les tolérances resserrées (k < 1)
+export function strictTune(tune, k) {
+	const tight = src => {
+		const o = { ...src };
+		for (const n of ['frac', 'blob', 'fakeShare', 'tileChroma', 'tileLum', 'chroma', 'lum', 'skyChroma', 'skyDark', 'waterChroma', 'waterDark', 'skyModelChroma', 'skyModelLum', 'detailFrac']) if (typeof o[n] === 'number') o[n] *= k;
+		if (o.light) o.light = o.light.map(r => r.map(v => v * k));
+		if (o.aMin) o.aMin = Math.pow(o.aMin, k);
+		if (o.aMax) o.aMax = Math.pow(o.aMax, k);
+		if (o.lcMin) o.lcMin *= k;
+		return o;
+	};
+	const out = tight(tune);
+	for (const q of ['lux1', 'lux2', 'lux3']) if (tune[q]) out[q] = tight(tune[q]);
+	return out;
+}
+
+// ------------------------------------------------------------------ dessin des textures
+// La comparaison (comparePhoto) ne voit que la couleur des textures : l'image témoin est petite. Une texture remplacée par une
+// autre de même couleur, mais d'un autre dessin, y passe. Ici, sur les kubes proches (un texel y fait plusieurs pixels de la
+// photo), le dessin est vérifié : le jeu lit ses textures texel par texel (renderer.js, texelFetch), sans flou, et deux texels
+// voisins d'une même face reçoivent presque la même lumière. Le rapport de leurs clartés sur la photo est donc celui de la
+// texture, quelle que soit la lumière. Rayons lancés seulement là, sur la photo lue en plus grand (img : { w, h, data RGBA }).
+// fx : éclairage de la Montre (0 sans) ; decl : réglages « Lumière » du joueur (couleurs) ; P : la photo réduite (halo)
+// Renvoie { pairs, bad, frac, tiles: [{ tile, pairs, bad }] } : paires de texels jugées (assez contrastées), celles qui ne collent pas
+export function detailCheck(t, img, P, fx, decl, tune = TUNE) {
+	const { W, H, kind, tiles, alpha, fog, cam, probe, atlas } = t, sw = img.w, sh = img.h, D = img.data;
+	const L = fx ? LUX[fx] : null, sat = fx ? Math.max(1.06 * (decl ? decl.sat : 1), 0.05) : 1;
+	if (fx && sat < 0.35) return null;   // couleurs presque coupées : clarté de la photo trop instable
+	// halo de la Montre (bloomOf) : là où il y en a, pas de mesure
+	let vig = null, bl = null;
+	if (fx) {
+		vig = new Float32Array(W * H);
+		for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) vig[y * W + x] = vignette((x + 0.5) / W, 1 - (y + 0.5) / H);
+		bl = bloomOf(t, P, vig, decl ? Math.max(decl.sat, 0.02) : 1, L.night);
+	}
+	// clarté d'un pixel de la photo, comme le jeu la calcule avant l'écran : sans Montre, en couleurs d'écran (texture x ombrage) ;
+	// avec, en lumière brute (vignette, couleurs, courbe défaites)
+	const photoLum = (x, y) => {
+		const o = (y * sw + x) * 4;
+		if (!fx) return luma(D[o], D[o + 1], D[o + 2]) / 255;
+		const v = vignette((x + 0.5) / sw, 1 - (y + 0.5) / sh), r = D[o] / 255 / v, g = D[o + 1] / 255 / v, b = D[o + 2] / 255 / v, lu = luma(r, g, b);
+		return luma(undispOf(lu + (r - lu) / sat), undispOf(lu + (g - lu) / sat), undispOf(lu + (b - lu) / sat));
+	};
+	const AD = atlas.data, AW = atlas.w;
+	const texLum = (tile, ix, iy) => {
+		const o = (((tile >> 4) * 16 + iy) * AW + (tile & 15) * 16 + ix) * 4;
+		return fx ? luma(LIN[AD[o]], LIN[AD[o + 1]], LIN[AD[o + 2]]) : luma(AD[o], AD[o + 1], AD[o + 2]) / 255;
+	};
+	// kubes assez proches : un texel fait au moins ~2,5 pixels de la photo lue (de face ; de biais, la marge aux bords le règle)
+	const pxPerKube = cam.sx * sw / 2, dMax = pxPerKube / 16 / (fx ? tune.detailPx : tune.detailPx0);
+	const fogMin = 1 - dMax * dMax / FOG_D2;
+	// pixels de la photo à sonder : un sur deux en x et en y, sous les pixels témoin proches d'une seule texture, ni à trous ni
+	// dans le halo ; au plus ~12 000 rayons (sinon un sur trois, quatre...)
+	const cand = [];
+	for (let k = 0; k < W * H; k++) if (kind[k] === 1 && fog[k] >= fogMin && tiles[k] >= 0 && !alpha.has(tiles[k]) && !(bl && bl[k * 3] + bl[k * 3 + 1] > 0.01)) cand.push(k);
+	if (!cand.length) return { pairs: 0, bad: 0, frac: 0, tiles: [] };
+	const fx2 = sw / W, fy2 = sh / H;
+	let step = fx ? 2 : 1;
+	while (cand.length * (fx2 / step) * (fy2 / step) > tune.detailRays) step++;
+	// texels vus : clé (case, face, texel) -> somme des clartés de la photo, nombre ; seulement les points bien dans le texel
+	const seen = new Map();
+	for (const k of cand) {
+		const x0 = Math.floor((k % W) * fx2), x1 = Math.floor(((k % W) + 1) * fx2), y0 = Math.floor(((k / W) | 0) * fy2), y1 = Math.floor((((k / W) | 0) + 1) * fy2);
+		for (let y = y0 + (y0 % step ? step - y0 % step : 0); y < y1; y += step) for (let x = x0 + (x0 % step ? step - x0 % step : 0); x < x1; x += step) {
+			const h = probe(((x + 0.5) / sw) * 2 - 1, 1 - ((y + 0.5) / sh) * 2);
+			if (!h || h.t !== tiles[k]) continue;
+			// taille d'un pixel de la photo en texels, à cette distance (de biais : plus) ; le point doit être à plus d'un demi-pixel
+			// (et d'un peu de marge, pour le placement de la caméra) des bords du texel
+			const cosi = Math.abs(FACES[h.f].n[0] * (h.x - cam.x) + FACES[h.f].n[1] * (h.y - cam.y) + FACES[h.f].n[2] * (h.z - cam.z)) / Math.max(h.d, 1e-6);
+			const pix = 16 * h.d / pxPerKube / Math.max(cosi, 0.2), m = 0.5 * pix + (fx ? tune.detailMargin : tune.detailMargin0);
+			const U = h.u * 16, V = h.v * 16, iu = Math.min(15, Math.floor(U)), iv = Math.min(15, Math.floor(V));
+			if (U - iu < m || iu + 1 - U < m || V - iv < m || iv + 1 - V < m) continue;
+			// (Montre : les feuillages ondulent, pas jugés)
+			if (fx && h.leaf) continue;
+			const key = (h.cell * 16 + iv) * 16 + iu;
+			let e = seen.get(key);
+			if (!e) seen.set(key, e = { s: 0, sd: 0, n: 0, tile: h.t, cell: h.cell, iu, iv, x: h.x, y: h.y, z: h.z, f: h.f, vis: NaN });
+			const o = (y * sw + x) * 4;
+			e.s += photoLum(x, y); e.sd += luma(D[o], D[o + 1], D[o + 2]); e.n++;
+		}
+	}
+	// paires de texels d'une même face, à 3 texels l'un de l'autre au plus : rapport de clarté de la photo contre celui de la texture
+	const byFace = new Map();
+	for (const e of seen.values()) { let a = byFace.get(e.cell); if (!a) byFace.set(e.cell, a = []); a.push(e); }
+	// soleil sur un texel (Montre) : -1 face qui ne lui fait pas face, 1 plein soleil, 0 ombre, 2 entre les deux. Les ombres du
+	// jeu sont adoucies (carte d'ombre filtrée) : le texel et 4 points à 0,25 kube autour de lui doivent tous être au soleil, ou
+	// tous à l'ombre. Au plus ~2 000 texels examinés (au-delà : 2, pas jugés)
+	let visBudget = 2000;
+	const visOf = e => (e.vis = visOf0(e));
+	const visOf0 = e => {
+		const F = FACES[e.f], ta = F.t[0], tb = F.t[1], p = [e.x, e.y, e.z];
+		const v0 = t.sunVis(fx, p[0], p[1], p[2], e.f);
+		if (v0 === -1) return -1;
+		if (v0 > 0.001 && v0 < 0.999) return 2;
+		if (visBudget-- <= 0) return 2;
+		for (const [da, db] of [[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) {
+			const q = p.slice(); q[ta] += da; q[tb] += db;
+			const v = t.sunVis(fx, q[0], q[1], q[2], e.f);
+			if (v0 >= 0.999 ? v < 0.999 : v > 0.001) return 2;
+		}
+		return v0 >= 0.999 ? 1 : 0;
+	};
+	const tl = new Map(), off = fx ? 0.004 : 0.02, lim = tune.detailErr, minC = tune.detailContrast;
+	let pairs = 0, bad = 0;
+	for (const face of byFace.values()) {
+		// Montre : le soleil passe par les trous des feuillages (ombre mouchetée, que le jeu adoucit) : une face est jugée par
+		// morceaux, ses texels hors du soleil, en plein soleil, ou à l'ombre complète ; ceux qui sont entre les deux sont laissés.
+		// Et les texels trop sombres sur la photo (sa compression y pèse trop)
+		const groups = new Map();
+		for (const e of face) {
+			if (e.sd / e.n < (fx ? 40 : 20)) continue;
+			const g = fx ? visOf(e) : 0;
+			if (g === 2) continue;
+			let a = groups.get(g); if (!a) groups.set(g, a = []); a.push(e);
+		}
+		for (const a of groups.values()) {
+			// lumière lente sur le morceau (Montre : assombrie vers les coins, occlusion que le témoin ne calcule pas) : écart photo /
+			// texture ajusté par a + b u + c v + d u v (moindres carrés, puis sans les texels qui s'en écartent nettement), retiré
+			for (const e of a) { e.le = Math.log(texLum(e.tile, e.iu, e.iv) + off); e.lp = Math.log(e.s / e.n + off); e.fit = 0; }
+			if (a.length >= 6) {
+				let c = fitBilin(a);
+				if (c) { const keep = a.filter(e => Math.abs(e.lp - e.le - evalBilin(c, e)) < 0.3); if (keep.length >= 6 && keep.length < a.length) c = fitBilin(keep) || c; }
+				if (c) for (const e of a) e.fit = evalBilin(c, e);
+			}
+			for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+				const A = a[i], B2 = a[j];
+				if (Math.abs(A.iu - B2.iu) + Math.abs(A.iv - B2.iv) > 3) continue;
+				const le = A.le - B2.le, lp = A.lp - B2.lp - (A.fit - B2.fit);
+				// paire sans contraste ni sur la texture ni sur la photo : n'apprend rien
+				if (Math.abs(le) < minC && Math.abs(lp) < minC) continue;
+				const isBad = Math.abs(lp - le) > lim;
+				pairs++; bad += isBad;
+				let e = tl.get(A.tile); if (!e) tl.set(A.tile, e = { tile: A.tile, pairs: 0, bad: 0 }); e.pairs++; e.bad += isBad;
+			}
+		}
+	}
+	return { pairs, bad, frac: pairs ? bad / pairs : 0, tiles: [...tl.values()].sort((x, y) => y.bad - x.bad) };
+}
+
+// Vérification complète d'une photo (temoin-worker.mjs) : t, le témoin (maskBoxes déjà passé) ; img, la photo telle que
+// decodeJpeg(..., { minW: DETAIL_W }) la rend ({ w, h, sw, sh, data RGBA }). Une seule lecture, celle de l'éclairage de la photo
+// (sans Montre : la lumière d'origine), puis le dessin des textures des kubes proches
+export const DETAIL_W = 384;
+// la photo comme decodeJpeg la rendrait avec minW = TW (moyenne de carrés de pixels : même chose, aux arrondis près) : la
+// comparaison reste celle qui a été réglée
+function asSmall(img) {
+	let k = 8;
+	while (k > 1 && Math.ceil(img.w / k) < TW) k >>= 1;
+	const f = Math.max(1, Math.round(k * img.sw / img.w));
+	if (f === 1) return { w: img.sw, h: img.sh, data: img.data };
+	const w = Math.ceil(img.sw / f), h = Math.ceil(img.sh / f), out = new Uint8ClampedArray(w * h * 4), D = img.data;
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+		let r = 0, g = 0, b = 0, n = 0;
+		for (let v = y * f; v < Math.min(img.sh, y * f + f); v++) for (let u = x * f; u < Math.min(img.sw, x * f + f); u++) { const o = (v * img.sw + u) * 4; r += D[o]; g += D[o + 1]; b += D[o + 2]; n++; }
+		const o = (y * w + x) * 4; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+	}
+	return { w, h, data: out };
+}
+// Verdict : 'ok', 'suspect', 'doute' (passe, mais plus avec les tolérances resserrées : retenue aussi), 'incomplet'
+export function judgePhoto(t, img, fx, decl, tune = TUNE) {
+	const P = shrink(asSmall(img), t.W, t.H);
+	img = { w: img.sw, h: img.sh, data: img.data };
+	const dc = fx ? decl || { exp: 1, sun: 1, amb: 1, sat: 1 } : null, models = [fx ? 'lux' + fx : 'base'];
+	const d = detailCheck(t, img, P, fx, dc, tune);
+	// une texture dont le dessin ne colle pas : assez de paires de texels jugées, et assez qui ne collent pas
+	const drawn = tn => d ? d.tiles.some(e => e.pairs >= tn.detailPairs && e.bad >= tn.detailBadMin && e.bad >= e.pairs * tn.detailFrac) : false;
+	const cache = new Map();
+	const judge = tn => {
+		const r = comparePhoto(t, P, { ...tn, models }, dc, cache), why = [...r.why];
+		if (drawn(tn)) why.push('dessin');
+		return { ...r, why, verdict: why.length ? 'suspect' : r.verdict };
+	};
+	const detail = d ? { pairs: d.pairs, bad: d.bad, tiles: d.tiles.slice(0, 4) } : null;
+	const r = judge(tune);
+	if (r.verdict === 'suspect' || !tune.doubt) return { ...r, detail };
+	const s = judge(strictTune(tune, tune.doubt));
+	if (s.verdict === 'suspect') return { ...s, verdict: 'doute', why: ['doute', ...s.why], detail };
+	return { ...r, detail };
+}
+
+// ajustement de lp - le par a + b u + c v + d u v sur les texels d'une face (u, v : texel, centrés) ; null si dégénéré
+const evalBilin = (c, e) => { const u = e.iu - 7.5, v = e.iv - 7.5; return c[0] + c[1] * u + c[2] * v + c[3] * u * v; };
+function fitBilin(a) {
+	const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], R = [0, 0, 0, 0];
+	for (const e of a) {
+		const u = e.iu - 7.5, v = e.iv - 7.5, x = [1, u, v, u * v], y = e.lp - e.le;
+		for (let i = 0; i < 4; i++) { R[i] += x[i] * y; for (let j = 0; j < 4; j++) M[i][j] += x[i] * x[j]; }
+	}
+	// (texels sur une seule ligne, en u ou en v : le terme u v et l'une des pentes sont indéterminés ; un peu de rappel vers 0)
+	for (let i = 1; i < 4; i++) M[i][i] += 1e-3 * a.length * (i === 3 ? 10 : 1);
+	for (let i = 0; i < 4; i++) {
+		let p = i; for (let r = i + 1; r < 4; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+		if (Math.abs(M[p][i]) < 1e-12) return null;
+		[M[i], M[p]] = [M[p], M[i]]; [R[i], R[p]] = [R[p], R[i]];
+		for (let r = 0; r < 4; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let k = i; k < 4; k++) M[r][k] -= f * M[i][k]; R[r] -= f * R[i]; }
+	}
+	return R.map((v, i) => v / M[i][i]);
+}
 
 // t : renderTemoin ; P : shrink(photo). Renvoie la lecture qui explique le mieux la photo : un truquage doit échouer à toutes.
 // decl : réglages « Lumière » du joueur envoyés avec la photo (Montre), ou rien (estimés)
-export function comparePhoto(t, P, tune = TUNE, decl = null) {
+// cache : Map (facultatif) où garder la préparation de chaque lecture, qui ne dépend pas des tolérances (judgePhoto : deux passes)
+export function comparePhoto(t, P, tune = TUNE, decl = null, cache = null) {
 	let best = null;
 	for (const name of tune.models) {
 		if (name !== 'base' && !t.sun[+name.slice(3)]) continue;   // éclairage pas calculé par le témoin
-		const M = name === 'base' ? prepBase(t, P) : prepLux(t, P, +name.slice(3), tune, decl);
+		let M = cache && cache.get(name);
+		if (!M) { M = name === 'base' ? prepBase(t, P) : prepLux(t, P, +name.slice(3), tune, decl); if (cache) cache.set(name, M); }
 		const r = compareModel(t, P, { ...tune, ...tune[name] }, M);
 		const score = r.why.length * 10 + r.share + r.frac + r.blob * 5;
 		if (!best || score < best.score) best = { ...r, score };
@@ -745,7 +975,9 @@ function compareModel(t, P, tune, M) {
 		// (réglages connus : la lumière attendue est aussi une référence ; le modèle se trompe surtout entre faces au soleil et à
 		// l'ombre, que la médiane des textures peut ne pas représenter)
 		const dc = Math.min(Math.hypot(e.c1 - C1, e.c2 - C2), M.knownLight && tune.tileRef0 ? Math.hypot(e.c1, e.c2) : Infinity), dl = Math.max(0, ...e.l.map((v, s) => Number.isFinite(v) ? Math.abs(v - Lc[s]) : 0));
-		if (e.n >= tune.tileFake && ((!M.noHue && dc > tune.tileChroma) || dl > tune.tileLum)) { fakes.push({ tile: e.tile, n: e.n, dc: +dc.toFixed(2), dl: +dl.toFixed(2) }); fakePix += e.n; }
+		// (Montre : la teinte des feuillages, qui ondulent et laissent passer le soleil, est un peu moins sûre)
+		const tc = tune.tileChroma * (M.name !== 'base' && t.leafTiles && t.leafTiles.has(e.tile) ? tune.leafChroma || 1 : 1);
+		if (e.n >= tune.tileFake && ((!M.noHue && dc > tc) || dl > tune.tileLum)) { fakes.push({ tile: e.tile, n: e.n, dc: +dc.toFixed(2), dl: +dl.toFixed(2) }); fakePix += e.n; }
 	}
 	// gain de la lumière restante (par orientation de face sans Montre ; avec, la lumière est déjà calculée : un seul), et couleur
 	// attendue d'un kube (avant brouillard), en couleurs d'écran
@@ -828,6 +1060,8 @@ function compareModel(t, P, tune, M) {
 		return Array.from({ length: H }, (_, y) => { const t = y / H; return Math.exp(cf[0] + cf[1] * t + cf[2] * t * t) - 10; });
 	};
 	const skyL = M.skyBad ? null : smoothL(0), watL = smoothL(3);
+	// réglage « Couleurs » de la Montre au-dessus de 100 % : les écarts de teinte entre le témoin et le jeu sont amplifiés d'autant
+	const satK = M.fit && M.fit.s > 1 ? Math.pow(M.fit.s, tune.satPow ?? 0.5) : 1;
 	const bad = new Uint8Array(n), lumHi = Math.exp(tune.lum), lumLo = Math.exp(-tune.lum);
 	let counted = 0, nbad = 0;
 	for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -845,7 +1079,7 @@ function compareModel(t, P, tune, M) {
 				// énormes : les ombres du soleil (Montre), que le témoin ne calcule pas, assombrissent des zones entières sans changer la teinte
 				// feuillages : la photo y mêle ce qu'on voit à travers leurs trous, le témoin non
 				const near = kind[yy * W + xx] === 1 ? fog[yy * W + xx] : 0, k2 = (1 + (1 - near) * 0.5) * Math.max(1, tune.dark / (Math.min(fp[0], fe[0]) + 10)) * (alpha.has(tiles[k]) ? tune.alphaPix : 1);
-				const d1 = fp[1] - fe[1], d2 = fp[2] - fe[2], ck = tune.chroma * k2, rl = (fp[0] + 10) / (fe[0] + 10);
+				const d1 = fp[1] - fe[1], d2 = fp[2] - fe[2], ck = tune.chroma * k2 * satK, rl = (fp[0] + 10) / (fe[0] + 10);
 				ok = d1 * d1 + d2 * d2 <= ck * ck && rl <= lumHi && rl >= lumLo;
 			}
 			if (!ok) { bad[k] = 1; nbad++; }
@@ -901,12 +1135,22 @@ function compareModel(t, P, tune, M) {
 	const frac = counted ? nbad / counted : 0, blobF = blob / n, share = nNear ? fakePix / nNear : 0, enough = nNear >= tune.minCount * n;
 	const why = [];
 	if (enough && !lightOk) why.push('lumière');
+	// Montre, réglages « Lumière » connus : la photo ne peut pas être nettement plus sombre que ce qu'ils donnent. Un kube qui
+	// couvre une grande part de l'image, retexturé plus sombre, entraîne la luminosité mesurée avec lui : comparé aux autres, il
+	// paraît normal (c'est lui qui fixe la référence), mais pas comparé aux réglages. (Vraies photos : jamais sous 0,83 fois ;
+	// couleurs presque coupées : mesure trop instable, pas jugée)
+	// (et nettement plus claire, quand au moins 2 textures mesurent la lumière : sinon le ciel, le halo la tirent vers le haut ;
+	// vraies photos : 1,67 fois au plus)
+	if (enough && tune.aMin && M.aRatio && !M.noHue && (M.aRatio < tune.aMin || (tune.aMax && T.length >= 2 && M.aRatio > tune.aMax))) why.push('luminosité');
+	// sans Montre, le rendu d'origine est connu : la lumière mesurée sur une orientation de face (assez de pixels) n'est jamais
+	// nettement plus sombre que celle du témoin (vraies photos : -0,03 au pire ; plus claire, si : ombrages des surplombs)
+	else if (enough && M.name === 'base' && tune.lcMin != null && Lc.some((v, c) => all.l[c].length >= 100 && v < tune.lcMin)) why.push('luminosité');
 	if (enough && share > tune.fakeShare) why.push('textures');
 	if (blobF > tune.blob || (counted >= tune.pixMin * n && frac > tune.frac)) why.push('pixels');
 	const verdict = why.length ? 'suspect' : enough ? 'ok' : 'incomplet';
 	const r3 = v => +v.toFixed(3);
 	return {
-		model: M.name, fit: M.fit, verdict, why, blobOn, counted: r3(counted / n), near: r3(nNear / n), frac: r3(frac), blob: r3(blobF), share: r3(share),
+		model: M.name, fit: M.fit, lc: Lc.map(v => +v.toFixed(3)), lcN: [0, 1, 2, 3].map(c => all.l[c].length), verdict, why, blobOn, counted: r3(counted / n), near: r3(nNear / n), frac: r3(frac), blob: r3(blobF), share: r3(share),
 		light: [r3(C1), r3(C2)], tiles: T.length, fakes, bad, exp, gains: gains[0].map(v => +v.toFixed(2)), sky: skyMed.map(Math.round), fog: fogC.map(Math.round),
 	};
 }

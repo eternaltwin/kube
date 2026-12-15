@@ -156,7 +156,7 @@ async function pump() {
 	let code = null;
 	try {
 		const r = await verify(db, p);
-		code = r.verdict === 'ok' ? 0 : r.verdict === 'suspect' ? 1 : 2;
+		code = r.verdict === 'ok' ? 0 : r.verdict === 'suspect' || r.verdict === 'doute' ? 1 : 2;   // (doute : retenue, comme suspecte)
 		delete r.id;
 		// rien à redire : publiée (si elle attend encore : un modérateur a pu passer avant)
 		await db.q(`UPDATE photos SET verif = ?, verif_info = ?${code === 0 ? ', hidden = CASE WHEN hidden = 2 THEN 0 ELSE hidden END' : ''} WHERE id = ?`,

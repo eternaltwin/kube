@@ -636,7 +636,8 @@ async function photos() {
 const mq = { type: 'forum', hidden: 0, page: 0, suspect: 0 };
 // anti-triche des photos (server/game/photoverif.mjs) : verdict de la vérification, et pourquoi
 const VERIF_WHY = {
-	'lumière': 'lumière qui ne colle pas au jeu', textures: 'textures différentes de celles du jeu', position: 'caméra loin du joueur',
+	doute: 'à la limite des tolérances (dans le doute)', dessin: 'dessin de texture qui ne colle pas (texture remplacée ?)',
+	'lumière': 'lumière qui ne colle pas au jeu', 'luminosité': 'luminosité qui ne colle pas au jeu ni aux réglages Lumière du joueur (kube retexturé ?)', textures: 'textures différentes de celles du jeu', position: 'caméra loin du joueur',
 	montre: 'éclairage de la Montre sans l\'avoir', format: 'image qui ne vient pas du jeu', fondu: 'prise pendant un fondu',
 	'musée': 'prise au musée', 'caméra absente': 'envoyée sans sa caméra (ancien jeu ?)', 'distance de vue': 'distance de vue admin',
 	'trop long': 'vérification trop longue', 'fil de travail arrêté': 'vérification interrompue',
@@ -648,6 +649,8 @@ function verifBadge(it) {
 	const i = it.verifInfo || {}, why = (i.why || []).map(w => w === 'pixels' ? `zone qui ne colle pas (${PIX_ON[i.on] || 'image'})` : VERIF_WHY[w] || w);
 	if (it.verif === null) return '<br><small class="muted">pas vérifiée (file d\'attente pleine ou serveur relancé)</small>';
 	if (it.verif === 0) return `<br><small class="muted">${i.part ? 'vérifiée en partie (peu de kubes visibles) : rien à redire' : 'vérifiée : rien à redire'}</small>`;
+	// dans le doute : passée, mais plus avec les tolérances resserrées (pas une accusation)
+	if (it.verif === 1 && (i.why || [])[0] === 'doute') return `<br><small class="verif-bad" title="${esc(JSON.stringify(i))}">⚠ dans le doute, à regarder : ${esc(why.slice(1).join(', '))}</small>`;
 	if (it.verif === 1) return `<br><small class="verif-bad" title="${esc(JSON.stringify(i))}">⚠ suspecte : ${esc(why.join(', '))}</small>`;
 	return `<br><small class="muted" title="${esc(JSON.stringify(i))}">pas vérifiable : ${esc(why.join(', ') || 'trop peu de monde visible')}</small>`;
 }
