@@ -343,6 +343,12 @@ export class Game {
 		while (h < ZSIZE - 2 && this.has(ix, iy, h)) h++;
 		while (h > 1 && !this.has(ix, iy, h - 1)) h--;
 		this.pz = h;
+		// nouveau départ sur l'eau (centre d'une zone louée en pleine mer, choisie dans le menu) : la terre la plus proche dans la
+		// zone. Sinon, noyé, il se réveillait dans l'eau au même endroit, sans fin, s'il n'y avait pas de terre à portée de nage
+		if (!s.dayStart && !this.museum && this.get(ix, iy, h - 1) === B.BWater) {
+			const land = this.zoneLand(this.px, this.py);
+			if (land) { this.px = land.x; this.py = land.y; this.pz = land.z; }
+		}
 		this.safe = { x: this.px, y: this.py, z: this.pz };
 		while (this.renderer.update(this.px, this.py, 40) > 0) await new Promise(r => setTimeout(r, 0));
 		this.ui.miniTimer = 0;
@@ -870,6 +876,22 @@ export class Game {
 		const g = (r.rights || []).find(x => (x.name || '').toLowerCase() === (w.pseudo || '').toLowerCase())
 			|| (r.rights || []).find(x => x.name === '*');   // « Tout le monde » : après les joueurs nommés
 		return !!(g && g[put ? 'put' : 'take']);
+	}
+
+	// kube plein (ni eau ni lave) le plus proche de (x, y), dans sa zone de 32 x 32 : là où poser les pieds, ou null
+	zoneLand(x, y) {
+		const x0 = Math.floor(x / ZONE) * ZONE, y0 = Math.floor(y / ZONE) * ZONE;
+		let best = null;
+		for (let cy = y0; cy < y0 + ZONE; cy++)
+			for (let cx = x0; cx < x0 + ZONE; cx++) {
+				const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - y);
+				if (best && d >= best.d) continue;
+				let h = ZSIZE - 2;
+				while (h > 0 && !this.get(cx, cy, h - 1)) h--;
+				const b = h > 0 ? this.get(cx, cy, h - 1) : 0;
+				if (b && b !== B.BWater && b !== B.BLava) best = { x: cx + 0.5, y: cy + 0.5, z: h, d };
+			}
+		return best;
 	}
 
 	// cherche, autour de la zone de départ, une île du bon type

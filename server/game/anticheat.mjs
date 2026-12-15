@@ -410,6 +410,9 @@ export async function newStart(ctx, me) {
 	await counters(ctx, me);
 }
 export async function startAllowed(ctx, me, x, y, startNear = null) {
+	// zone louée : à 24 kubes de son centre, et pour un départ (pas la vision, plus stricte), la marche avant la première position
+	// (le jeu pose le joueur sur la terre la plus proche dans la zone quand son centre est dans l'eau)
+	const rentNear = 24 + (startNear === null ? startSlack(me) : 0);
 	startNear ??= visRadius(Math.max(16, int((await gameCfg(ctx)).viewdist) || 96)) - GLASS_BONUS + 24 + startSlack(me);
 	const near = (ax, ay, d) => Math.hypot(x - ax, y - ay) <= d;
 	const g = jdec(me.tp_grant, null);   // téléportation accordée par l'administration : toujours permise
@@ -431,7 +434,7 @@ export async function startAllowed(ctx, me, x, y, startNear = null) {
 	}
 	for (const r of await rentalsAll(ctx)) {
 		const ok = r.ownerId === me.id || r.rights.some(g => g && bool(g.sleep) && sameName(g.name ?? '', me.pseudo));
-		if (!ok || !near(r.zx * 32 + 16, r.zy * 32 + 16, 24)) continue;
+		if (!ok || !near(r.zx * 32 + 16, r.zy * 32 + 16, rentNear)) continue;
 		if (!fresh && !dtc) { ctx.flags.start_needs_dtc = true; continue; }   // journée commencée, sans Dématérialisateur
 		if (dtc || from !== null) ctx.flags.dtc_spent = true;
 		return true;
@@ -722,7 +725,11 @@ async function checkMove(ctx, me, x, y, z, tp) {
 		// Dématérialisateur pas encore suivi d'un nouveau départ : on arrive sur une île de départ
 		if (dtcLeftZone(me) !== null) { await newStart(ctx, me); const [zx, zy] = START_ZONES[0], p = [zx * 32 + 16.5, zy * 32 + 16.5, 31]; await setWake(ctx, me, ...p); return done(p); }
 		// zone de départ le même jour sans DTC : on reprend simplement à la dernière position
-		if (ctx.flags.start_needs_dtc) return done([float(me.px), float(me.py), float(me.pz)]);
+		if (ctx.flags.start_needs_dtc) {
+			const back = [float(me.px), float(me.py), float(me.pz)];
+			if (!dayStartOf(me)) await setWake(ctx, me, ...back);   // zone louée choisie dans le menu, quittée trop vite : réveil quand même
+			return done(back);
+		}
 		// nouveau jour, mais le jeu a repris la position de la veille (page rechargée juste après le choix de la zone) : pas une
 		// triche, il va à la zone qu'il vient de choisir (réveil du jour)
 		const ds = dayStartOf(me);
