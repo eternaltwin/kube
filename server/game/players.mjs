@@ -309,16 +309,17 @@ export function lookClean(items, input) {
 	}
 	const hat = int(i.hat ?? 0); l.hat = LOOK_HATS[hat] && bool(items[LOOK_HATS[hat]]) ? hat : 0;
 	const pat = int(i.pat ?? 0); l.pat = LOOK_PATS[pat] && bool(items[LOOK_PATS[pat]]) ? pat : 0;
+	l.fem = int(i.fem ?? 0) === 1 ? 1 : 0;   // silhouette « Fille » : gratuite pour tous, comme la peau
 	const h = i.hide ?? [];
 	const hide = new Set((isObj(h) ? vals(h) : [h]).map(v => typeof v === 'string' ? v : String(v ?? '')));
 	l.hide = LOOK_EQUIP.filter(k => hide.has(k));
 	return l;
 }
-// ce que les autres voient : [t-shirt, pantalon, cheveux, peau, chapeau, motif, sac, baskets, gants, drapeaux, palmes]
+// ce que les autres voient : [t-shirt, pantalon, cheveux, peau, chapeau, motif, sac, baskets, gants, drapeaux, palmes, fille]
 // (drapeaux : 1 Montre Kwatch, 2 appareil photo, 4 maillot, 8 Protection Kraft) ; équipements cachés par le joueur : 0
 export function lookOut(items) {
 	const l = lookClean(items, items.look ?? []);
 	const eq = k => l.hide.includes(k) ? 0 : int(items[k] ?? 0);
 	const flags = (eq('kwatch') ? 1 : 0) | (eq('camera') ? 2 : 0) | (eq('swimsuit') ? 4 : 0) | (eq('lava') ? 8 : 0);
-	return [l.s, l.p, l.h, l.k, l.hat, l.pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins')];
+	return [l.s, l.p, l.h, l.k, l.hat, l.pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem];
 }

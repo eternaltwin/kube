@@ -1,9 +1,9 @@
-// Page « Garde-robe » (garderobe.html) : apparence du personnage (couleurs, chapeau, motif de t-shirt, équipements visibles),
+// Page « Garde-robe » (garderobe.html) : apparence du personnage (silhouette, couleurs, chapeau, motif de t-shirt, équipements visibles),
 // avec un aperçu 3D qu'on fait tourner. Les objets de la Garde-robe s'achètent ici (action buy, comme à la Boutique).
 // La tenue est enregistrée sur le serveur (action look_set), qui ne garde que ce que le joueur possède.
 import { siteChrome, requireRegistered, loadWallet, saveWallet, sitePopup, net, api, siteReady, refreshAccount, prefetch } from '../site.js';
 import { loadState, saveState, pushState, SHOP } from '../save.js';
-import { PALETTES, HATS, PATS, EQUIP, defaultColor, lookArray } from '../look.js';
+import { PALETTES, HATS, PATS, EQUIP, BODIES, defaultColor, lookArray } from '../look.js';
 import { AvatarView, snapshot } from '../avatar3d.js';
 import { esc } from '../text.js';
 prefetch('shop_prices');
@@ -55,6 +55,9 @@ if (requireRegistered()) {
 	const render = () => {
 		const it = items(), box = document.getElementById('opts');
 		let html = '';
+		// silhouette : gratuite pour tous, comme la couleur de peau
+		html += '<h3>Silhouette</h3><div class="wchoices">' + BODIES.map(b =>
+			`<button data-f="fem" data-n="${b.n}" class="${(cur.fem === 1 ? 1 : 0) === b.n ? 'on' : ''}"><img data-thumb="fem:${b.n}" alt="">${esc(b.name)}</button>`).join('') + '</div>';
 		for (const [k, label] of COLORS) {
 			const free = k === 'k' || it.dye, v = cur[k] ?? -1;
 			html += `<h3>${label}</h3><div class="wswatches${free ? '' : ' off'}">`
@@ -93,7 +96,7 @@ if (requireRegistered()) {
 		for (const img of box.querySelectorAll('img[data-thumb]')) {
 			const [f, n] = img.dataset.thumb.split(':');
 			const a = base.slice();
-			a[f === 'hat' ? 4 : 5] = +n;
+			a[f === 'hat' ? 4 : f === 'pat' ? 5 : 11] = +n;
 			try { img.src = snapshot(id, a, { yaw: 0.45 }); } catch (e) { }
 		}
 		box.querySelectorAll('.wswatches:not(.off) button').forEach(b => b.onclick = () => { cur[b.dataset.k] = +b.dataset.v; render(); });

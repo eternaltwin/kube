@@ -27,6 +27,9 @@ export const PATS = [
 	{ n: 3, key: 'pat_check', name: 'Chemise à carreaux' }, { n: 4, key: 'pat_tux', name: 'Smoking' },
 	{ n: 5, key: 'pat_kube', name: 'T-shirt Kube' },
 ];
+// silhouette du personnage : gratuite pour tous, comme la couleur de peau (look.fem : 0 garçon, 1 fille : plus fine, cheveux longs
+// avec la raie sur le côté, cils, lèvres)
+export const BODIES = [{ n: 0, name: 'Garçon' }, { n: 1, name: 'Fille' }];
 // équipements de la Boutique visibles sur le personnage (le joueur peut les cacher dans la Garde-robe)
 export const EQUIP = [
 	{ key: 'bag', name: 'Sac à dos Bekatlon' }, { key: 'baskets', name: 'Baskets' }, { key: 'gloves', name: 'Gants de terrassier' },
@@ -43,15 +46,15 @@ export function lookArray(items) {
 	const pat = PATS.find(p => p.n === l.pat && items[p.key]) ? l.pat : 0;
 	const eq = k => hide.has(k) ? 0 : +(items[k] || 0) || (items[k] === true ? 1 : 0);
 	const flags = (eq('kwatch') ? 1 : 0) | (eq('camera') ? 2 : 0) | (eq('swimsuit') ? 4 : 0) | (eq('lava') ? 8 : 0);
-	return [col('s'), col('p'), col('h'), col('k'), hat, pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins')];
+	return [col('s'), col('p'), col('h'), col('k'), hat, pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem === 1 ? 1 : 0];
 }
 
 // tableau de look_out -> champs du personnage pour renderer._drawAvatars (couleurs 0..1, chapeau, motif, équipements)
 export function avatarLook(id, a) {
-	a = a || [-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0];
+	a = a || [-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0];
 	const c = (k, i) => hex(PALETTES[k][a[i] >= 0 && a[i] < PALETTES[k].length ? a[i] : defaultColor(id, k)]);
 	return { shirt: c('s', 0), pants: c('p', 1), hair: c('h', 2), skin: c('k', 3), hat: a[4] | 0, pat: a[5] | 0,
-		eq: [a[6] | 0, a[7] | 0, a[8] | 0, a[9] | 0], fins: a[10] | 0 };
+		eq: [a[6] | 0, a[7] | 0, a[8] | 0, a[9] | 0], fins: a[10] | 0, fem: a[11] === 1 ? 1 : 0 };
 }
 
 // ------------------------------------------------------------------ morceaux en plus (mêmes mesures que renderer._drawAvatars)
@@ -70,15 +73,22 @@ const HAT_BOXES = {
 	8: [[9, 7.4, 7.4, 6.5, 0, 6.8], [12, 11.5, 11.5, 0.6, 0, 6.8]],
 	9: [[12, 13, 13, 0.6, 0, 6.4], [9, 8.4, 8.4, 3, 0, 6.6], [9, 6.2, 6.2, 3, -0.4, 9.6], [9, 4, 4, 3, -1, 12.6], [9, 2, 2, 2.4, -1.8, 15.6]],
 };
+// cheveux en relief de la fille : [morceau 15, taille x, y, z, centre x, y, bas] en pixels du personnage, le bas compté depuis le
+// cou ; ils suivent la tête. Du volume derrière la tête, et deux mèches de chaque côté du visage qui tombent devant les épaules
+const FEM_HAIR = [[15, 1.2, 8.6, 8, -4.4, 0, -0.2], [15, 1.6, 0.7, 9.5, 3.3, 4.3, -2.5], [15, 1.6, 0.7, 9.5, 3.3, -4.3, -2.5]];
 // morceaux à ajouter au personnage p (avatarLook + p.swim), au format de renderer._drawAvatars
 export function lookParts(p) {
 	const out = [];
 	const eq = p.eq || [0, 0, 0, 0];
+	const bk = p.fem ? 1.9 : 2, ly = p.fem ? 1.85 * PX : LY;   // demi-épaisseur du corps et écart des jambes (fille : plus fine, renderer.js)
+	// silhouette « Fille » : cheveux en relief (FEM_HAIR) ; le reste est dessiné sur la tête et le dos (renderer.js, uFem)
+	if (p.fem) for (const [part, sx, sy, sz, ox, oy, z] of FEM_HAIR)
+		out.push({ part, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
 	for (const [part, sx, sy, sz, ox, z, oy = 0] of HAT_BOXES[p.hat] || [])
 		out.push({ part, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
 	if (eq[0]) {   // sac : plus gros à chaque niveau
 		const L = eq[0], d = 2 + L * 0.4, w = Math.min(8, 6 + L * 0.3), h = 7 + L * 0.5;
-		out.push({ part: 8, size: [d * PX, w * PX, h * PX], off: [-(2 + d / 2) * PX, 0, HIP + (11.5 - h) * PX], lean: 1 });
+		out.push({ part: 8, size: [d * PX, w * PX, h * PX], off: [-(bk + d / 2) * PX, 0, HIP + (11.5 - h) * PX], lean: 1 });
 	}
 	// appareil photo : en bandoulière ; pendant une photo (game.animOther, p.cam), sur son œil droit, l'objectif vers ce qu'il
 	// vise (l'œil gauche fermé : renderer.js, uWink)
@@ -87,10 +97,10 @@ export function lookParts(p) {
 	if (cb >= 0.97) out.push({ part: 10, size: [2.5 * PX, 3.5 * PX, 2.6 * PX], off: [5.25 * PX, -2 * PX, NECK + 3.2 * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
 	else if (cb > 0) {
 		const l = (a, b) => a + (b - a) * cb;
-		out.push({ part: 10, size: [l(1.6, 2.5) * PX, l(3, 3.5) * PX, l(2.2, 2.6) * PX], off: [l(2.8, 5.25) * PX, l(-1.2, -2) * PX, l(HIP + 6 * PX, NECK + 3.2 * PX)], lean: 1 });
-	} else if (eq[3] & 2 || p.cam) out.push({ part: 10, size: [1.6 * PX, 3 * PX, 2.2 * PX], off: [2.8 * PX, -1.2 * PX, HIP + 6 * PX], lean: 1 });
+		out.push({ part: 10, size: [l(1.6, 2.5) * PX, l(3, 3.5) * PX, l(2.2, 2.6) * PX], off: [l(bk + 0.8, 5.25) * PX, l(-1.2, -2) * PX, l(HIP + 6 * PX, NECK + 3.2 * PX)], lean: 1 });
+	} else if (eq[3] & 2 || p.cam) out.push({ part: 10, size: [1.6 * PX, 3 * PX, 2.2 * PX], off: [(bk + 0.8) * PX, -1.2 * PX, HIP + 6 * PX], lean: 1 });
 	if (p.fins && (p.swim || 0) > 0.3) for (const s of ['L', 'R']) {
-		const y = s === 'L' ? LY : -LY;
+		const y = s === 'L' ? ly : -ly;
 		out.push({ part: 11, size: [1 * PX, 5.5 * PX, 7 * PX], off: [0, y, -6.5 * PX], pivot: [0, y, HIP], ang: 'leg' + s, joint: [0, y, 6 * PX], jang: 'knee' + s });
 	}
 	return out;

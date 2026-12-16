@@ -750,7 +750,7 @@ void main() {
 }`;
 const AV_FS = `#version 300 es
 precision highp float;
-uniform int uPart;                  // 0 mollet (chaussure), 1 corps, 2 avant-bras (main), 3 tête, 4 cuisse, 5 haut du bras, 6 kube en main, 7 goutte de sueur, 14 flash d'appareil photo
+uniform int uPart;                  // 0 mollet (chaussure), 1 corps, 2 avant-bras (main), 3 tête, 4 cuisse, 5 haut du bras, 6 kube en main, 7 goutte de sueur, 14 flash d'appareil photo, 15 cheveux en relief
 uniform highp sampler2D uTex; uniform ivec3 uTiles;   // kube en main : atlas, tuiles côté / dessus / dessous
 uniform vec4 uFlat;                 // kube en main « spécial » (verre teinté) : couleur déjà multipliée, opacité (a > 0)
 uniform int uMirage;                // kube en main « mirage » : la couleur du ciel, comme dans le monde
@@ -758,6 +758,7 @@ uniform int uLux;                   // Montre Kwatch : alpha 0 = « ciel », la 
 ${SKY_GLSL}
 uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uHair; uniform vec3 uSkin; uniform float uFogD2;
 uniform int uHat; uniform int uPat; uniform ivec4 uEq; uniform int uFins; uniform int uSide;   // Garde-robe, équipements (js/look.js)
+uniform int uFem;                   // silhouette « Fille » (js/look.js, BODIES) : cheveux longs, raie sur le côté, cils, lèvres
 uniform int uWink;                  // photo en cours : l'œil gauche fermé (l'appareil est sur le droit)
 const uint STAR[13] = uint[13](0x0180u, 0x03C0u, 0x03C0u, 0x07E0u, 0xFFFFu, 0x7FFEu, 0x3FFCu, 0x1FF8u, 0x0FF0u, 0x0FF0u, 0x1FF8u, 0x1E78u, 0x381Cu);   // étoile Motion Twin, 16 x 13 demi-pixels
 const uint KLOGO[12] = uint[12](0x000u, 0x000u, 0x30Cu, 0x318u, 0x330u, 0x3E0u, 0x3E0u, 0x330u, 0x318u, 0x30Cu, 0x000u, 0x000u);   // le K du logo de Kube, 12 x 12 demi-pixels
@@ -835,6 +836,23 @@ void main() {
 	float grain = 0.08;
 	if (uPart == 3) {                                       // tête
 		if (f == 4) c = uHair;
+		else if (uFem == 1) {                               // fille : cheveux longs, raie sur le côté, cils, lèvres
+			if (f == 1) c = uHair * (x == 0 || x == 7 ? 0.9 : 1.0);
+			else if (f == 2 || f == 3) c = uHair * (x >= 6 && y <= 4 ? 0.9 : 1.0);   // côtés : cheveux (sous les mèches devant, plus sombres)
+			else if (f == 0) {
+				if (y == 7 || (y == 6 && x != 6) || (y == 5 && x == 7)) c = uHair * (y == 6 && x == 5 ? 0.9 : 1.0);   // raie sur le côté, sans frange
+				else if (x == 0 || x == 7) c = uHair * 0.95;                               // mèches qui encadrent le visage, jusqu'au menton
+				else if (uWink == 1 && y == 4 && (x == 1 || x == 2)) c = sk * 0.55;        // œil gauche fermé (photo)
+				// grands yeux (2 pixels de haut), regard au centre, cils en haut ; petite bouche rose, joues roses
+				else if (y == 5 && (x == 1 || x == 2 || x == 5 || x == 6)) c = vec3(0.1, 0.07, 0.07);   // cils
+				else if (y == 4 && (x == 1 || x == 6)) c = vec3(0.97);                   // blanc des yeux
+				else if (y == 4 && (x == 2 || x == 5)) c = vec3(0.3, 0.62, 0.5);         // iris (haut, clair)
+				else if (y == 3 && (x == 2 || x == 5)) c = vec3(0.12, 0.3, 0.24);        // iris (bas, foncé)
+				else if (y == 3 && (x == 1 || x == 6)) c = vec3(0.97);                   // blanc des yeux (bas)
+				else if (y == 2 && (x == 1 || x == 6)) c = mix(sk, vec3(1.0, 0.5, 0.52), 0.26);   // joues
+				else if (y == 1 && x >= 3 && x <= 4) c = mix(sk, vec3(0.85, 0.38, 0.44), 0.62);   // lèvres
+			}
+		}
 		else if (f == 1) c = y >= 2 ? uHair : sk;
 		else if (f == 2 || f == 3) c = (y >= 6 || (y >= 3 && x <= 2)) ? uHair : sk;
 		else if (f == 0) {
@@ -848,6 +866,7 @@ void main() {
 		if (f == 5) c = sk * 0.85;
 	} else if (uPart == 1) {                                // corps : t-shirt (motif), col, ceinture, bretelles, bandoulière
 		if (y == 0) c = uPants * 0.7;
+		else if (uFem == 1 && f == 1 && (y >= 4 || (y == 3 && x >= 1 && x <= 6 && (x & 1) == 1))) c = uHair * (x == 0 || x == 7 ? 0.88 : (x & 1) == 0 ? 0.94 : 1.0);   // fille : cheveux longs dans le dos
 		else if ((uEq.w & 2) != 0 && ((f == 0 && x == y) || (f == 1 && x == 7 - y))) c = vec3(0.15, 0.12, 0.1);
 		else if (uPat == 4) {
 			if (f == 0 && y == 6 && x >= 2 && x <= 5) c = vec3(0.7, 0.1, 0.12);
@@ -903,6 +922,8 @@ void main() {
 		else c = y == 6 ? b * 0.85 : b;
 	} else if (uPart == 10) {                               // appareil photo
 		c = f == 0 && x >= 3 && x <= 4 && y >= 3 && y <= 4 ? vec3(0.3, 0.45, 0.6) : f == 0 && x >= 2 && x <= 5 && y >= 2 && y <= 5 ? vec3(0.08) : vec3(0.82, 0.72, 0.55);
+	} else if (uPart == 15) {                               // cheveux en relief (fille) : volume derrière la tête, mèches devant
+		c = uHair * ((x & 1) == 0 ? 0.94 : 1.0) * (f == 5 ? 0.85 : 1.0);
 	} else if (uPart == 11) {                               // palmes
 		c = y >= 6 ? vec3(0.1) : uFins == 2 ? vec3(0.8, 0.15, 0.15) : uFins >= 3 ? vec3(0.86, 0.68, 0.15) : vec3(0.15, 0.42, 0.78);
 	} else {                                                // chapeaux : 9 calotte, 12 bord, 13 pompon
@@ -963,6 +984,20 @@ const AVATAR_PARTS = [
 	{ part: 3, size: [8 * PX, 8 * PX, 8 * PX], off: [0, 0, NECK], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 },
 	{ part: 6, size: [0.22, 0.22, 0.22], off: [0.12, -AY, HIP - 0.17], pivot: [0, -AY, SHOULDER], ang: 'armR', joint: [0, -AY, ELBOW], jang: 'elbowR', lean: 1, roll: 'rollR', held: 1 },
 ];
+// silhouette « Fille » (js/look.js, BODIES) : plus fine partout, toujours d'un seul tenant. Corps 7,4 pixels de large au lieu de 8
+// (3,8 d'épaisseur), jambes 3,7 au lieu de 4, bras 3,25 au lieu de 4, collés au corps ; la tête ne change pas
+const AY_F = 5.325 * PX, LY_F = 1.85 * PX;
+const AVATAR_PARTS_F = AVATAR_PARTS.map(pt => {
+	const arm = pt.part === 2 || pt.part === 5 || pt.part === 6, leg = pt.part === 0 || pt.part === 4;
+	if (!arm && !leg && pt.part !== 1) return pt;
+	const y = v => {
+		if (!v) return v;
+		const a = Math.abs(v[1]);
+		return Math.abs(a - AY) < 1e-9 ? [v[0], Math.sign(v[1]) * AY_F, v[2]] : Math.abs(a - LY) < 1e-9 ? [v[0], Math.sign(v[1]) * LY_F, v[2]] : v;
+	};
+	const size = pt.part === 6 ? pt.size : pt.part === 1 ? [3.8 * PX, 7.4 * PX, pt.size[2]] : arm ? [3.7 * PX, 3.25 * PX, pt.size[2]] : [3.7 * PX, 3.7 * PX, pt.size[2]];
+	return { ...pt, size, off: y(pt.off), pivot: y(pt.pivot), joint: y(pt.joint) };
+});
 // cube unité, 6 sommets par face : position, puis ombrage, u, v, face avant (+x = devant)
 export function avatarCube(gl) {
 	const faces = [
@@ -1031,6 +1066,7 @@ export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
 	i1('uHat', p.hat || 0); i1('uPat', p.pat || 0); i4('uEq', eq[0], eq[1], eq[2], eq[3]);
 	i1('uFins', p.fins || 0);
 	i1('uWink', (p.camB || 0) > 0.9 ? 1 : 0);
+	i1('uFem', p.fem || 0);
 	// sneak : posture de discrétion, corps droit à peine voûté (pivot au cou, les jambes restent dessous),
 	// genoux à peine fléchis (game.animOther) ; aucun mouvement du bassin
 	const body = p.bodyA ?? p.a, twist = p.twist || 0, sneakA = 0;
@@ -1039,7 +1075,8 @@ export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
 	// nage : le personnage s'enfonce, la surface de l'eau cache le bas du corps ; noyade / lave : il coule
 	f3('uOrigin', origin[0], origin[1], origin[2]);
 	const extra = lookParts(p);
-	for (const pt of extra.length ? AVATAR_PARTS.concat(extra) : AVATAR_PARTS) {
+	const base = p.fem ? AVATAR_PARTS_F : AVATAR_PARTS;
+	for (const pt of extra.length ? base.concat(extra) : base) {
 		if (pt.held && !held) continue;
 		// verre teinté : dessiné transparent (couleur prémultipliée, sans écrire la profondeur)
 		const gl2 = pt.held && glass;
