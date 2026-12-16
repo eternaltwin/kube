@@ -6,7 +6,7 @@
 import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, siteReady } from '../site.js';
 import { esc } from '../text.js';
 import { buildBlockTable, blockMapColors, B } from '../blocks.js';
-import { ZoneStore, mapTop } from '../zones.js';
+import { ZoneStore, mapTop, museeVersion } from '../zones.js';
 await siteReady;
 const ZONE = 32, BIG = 256;
 const NEAR = 0.5;                 // pixels par kube à partir desquels les grandes zones sont lues dans l'archive
@@ -20,10 +20,11 @@ if (requireRegistered()) {
 	if (!fileProtocolWarning(document.getElementById('swf_map'))) {
 		const ctx = canvas.getContext('2d');
 		const info = document.getElementById('mapinfo');
-		const [{ meta }, index, zones] = await Promise.all([
+		const [{ meta }, index, zones, mv] = await Promise.all([
 			loadAtlas(),
 			fetch('archive/carte/index.json').then(r => r.json()).catch(() => null),
 			fetch('archive/zones.json').then(r => r.json()).catch(() => []),
+			museeVersion(),   // ajoutée aux adresses des images : une nouvelle fabrication n'attend pas la fin de leur cache
 		]);
 		const colors = blockMapColors(buildBlockTable(meta));
 		// images de la vue de loin qui existent, par niveau ("tx,ty")
@@ -70,7 +71,7 @@ if (requireRegistered()) {
 				if (!levels[L] || !levels[L].has(tx + ',' + ty)) return null;
 				e = { img: new Image(), ok: false, used: frame };
 				e.img.onload = () => { e.ok = true; schedule(); };
-				e.img.src = `archive/carte/${L}/${tx}_${ty}.png`;
+				e.img.src = `archive/carte/${L}/${tx}_${ty}.png?m=${mv}`;
 				imgs.set(k, e);
 			}
 			e.used = frame;

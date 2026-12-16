@@ -3,6 +3,7 @@
 import { net } from '../net.js';
 import { loadWallet } from '../save.js';
 import { esc } from '../text.js';
+import { museeVersion } from '../zones.js';
 export async function setupMuseum(game) {
 	document.title = "Kube - Monde d'origine";
 	const box = document.createElement('div');
@@ -59,8 +60,9 @@ export async function setupMuseum(game) {
 	const go = async (zx, zy) => {
 		if (Math.abs(zx) > ZMAX || Math.abs(zy) > ZMAX) { game.ui.warning(`La zone [${zx}][${zy}] est hors du monde archivé.`); return; }
 		const bx = Math.floor(zx / 8), by = Math.floor(zy / 8);
-		const r = await fetch(`archive/w/${Math.floor(bx / 16)}/${bx}_${by}.bin`, { method: 'HEAD' }).catch(() => null);
-		if (!r || !r.ok) { game.ui.warning(`Rien n'a été conservé en zone [${zx}][${zy}] : choisissez un lieu célèbre ou une zone plus proche.`); return; }
+		const r = await fetch(`archive/w/${Math.floor(bx / 16)}/${bx}_${by}.bin?m=${await museeVersion()}`, { method: 'HEAD' }).catch(() => null);
+		// 204 : grande zone absente de l'archive (r.ok serait vrai)
+		if (!r || r.status !== 200) { game.ui.warning(`Rien n'a été conservé en zone [${zx}][${zy}] : choisissez un lieu célèbre ou une zone plus proche.`); return; }
 		game.teleportTo(zx * 32 + 16, zy * 32 + 16, null, `la zone [${zx}][${zy}]`);
 	};
 	try {

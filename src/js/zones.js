@@ -640,10 +640,18 @@ class ZoneMap extends Map {
 // Une grande zone absente de l'archive (jamais visitée par l'archiviste) devient de la mer (le serveur répond 204, sans contenu).
 const ARCHIVE_URL = new URL('archive/w/', document.baseURI).href;
 const CHUNK = XYSIZE * XYSIZE * ZSIZE;
+// Version du musée, ajoutée aux adresses de ses fichiers (?m=) : date de fabrication (archive/fabrique.json, revalidé à chaque fois),
+// sinon 1. Les navigateurs gardent les fichiers du musée un an ; avant la fabrication, l'ancien serveur gardait aussi un an les
+// réponses « grande zone absente » : sans ce numéro, on verrait de la mer là où le musée a été fabriqué depuis.
+let museeV = null;
+export function museeVersion() {
+	return museeV ??= fetch(new URL('archive/fabrique.json', document.baseURI).href, { cache: 'no-cache' })
+		.then(r => r.ok ? r.json() : null).then(j => (j && j.at) || 1).catch(() => 1);
+}
 async function loadArchive(zx, zy) {
 	const blocks = new Uint8Array(CHUNK);
 	try {
-		const r = await fetch(`${ARCHIVE_URL}${Math.floor(zx / 16)}/${zx}_${zy}.bin`);
+		const r = await fetch(`${ARCHIVE_URL}${Math.floor(zx / 16)}/${zx}_${zy}.bin?m=${await museeVersion()}`);
 		if (r.ok) {
 			const raw = new Uint8Array(await r.arrayBuffer());
 			if (raw[0] === 0x11) {
