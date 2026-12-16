@@ -402,8 +402,12 @@ void main() {
 const SKY_FS = `#version 300 es
 precision highp float;
 ${SKY_GLSL}
+// uSkyA : 0 avec la Montre Kwatch (« c'est du ciel », FX_FS le repeint). Le verre teinté peint ensuite par-dessus y laisse
+// alors son opacité, et FX_FS le remet sur le nouveau ciel ; avec 1, rien ne l'en distinguait et le verre devant le ciel
+// disparaissait (dôme du musée)
+uniform float uSkyA;
 out vec4 outColor;
-void main() { outColor = vec4(sky(), 1.0); }`;
+void main() { outColor = vec4(sky(), uSkyA); }`;
 // recopie du tampon basse résolution avec le flou de Kube.hx (BlurFilter)
 const BLIT_FS = `#version 300 es
 precision highp float;
@@ -674,7 +678,13 @@ void main() {
 			// quand il est presque effacé
 			// rayons X : le terrain en transparence devant le ciel s'est mélangé au ciel d'origine (SKYO) ; on garde cet écart
 			// par-dessus le nouveau ciel, sinon il disparaissait (en regardant en l'air, on ne voyait plus les arbres)
-			if (isSky) c = pow(aces(sc * uExp), vec3(1.0 / 2.2)) + (uXray == 1 ? c - SKYO(p) : vec3(0.0));
+			// verre teinté devant le ciel (pas de profondeur écrite) : l'alpha de l'image est son opacité A (0 pour le ciel seul),
+			// la couleur sa teinte posée sur le ciel d'origine ; on la pose sur le nouveau ciel (sans verre : même calcul qu'avant)
+			if (isSky) {
+				vec3 sn = pow(aces(sc * uExp), vec3(1.0 / 2.2));
+				float A = texelFetch(uSrc, ivec2(p), 0).a;
+				c = A > 0.0 ? sn * (1.0 - A) + c - SKYO(p) * (1.0 - A) : sn + (uXray == 1 ? c - SKYO(p) : vec3(0.0));
+			}
 			else c += (pow(aces(mix(sb, sc, deep) * uExp), vec3(1.0 / 2.2)) - pow(aces(sb * uExp), vec3(1.0 / 2.2))) * deep;
 		}
 		if (uSunScreen.z > 0.0) {
@@ -2126,6 +2136,7 @@ export class Renderer {
 		gl.disable(gl.BLEND);
 		gl.useProgram(this.skyProg.p);
 		setSky(this.skyProg.u);
+		gl.uniform1f(this.skyProg.u.uSkyA, lux ? 0 : 1);
 		gl.bindVertexArray(this.quadVao);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		if (!this.tiled) gl.clear(gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
