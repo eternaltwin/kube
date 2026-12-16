@@ -371,6 +371,18 @@ p.photopriv img { width: 12px; height: 12px; vertical-align: -2px; margin-right:
 .forum .fnew { margin-left: 4px; color: #226fa3; font-size: 8pt; font-weight: bold; }
 .forum ul.menuforum li.freadall { float: right; margin-right: 12px; line-height: 30px; font-size: 9pt; color: #686868; }
 .forum ul.menuforum li.freadall a { color: #2d89c5; }
+/* sujets non lus : fond bleu pâle sur la ligne (sur le tr, pour garder le trait du bas forumtrline.gif) ; plus de fond au survol,
+   le fond dit déjà si le sujet est lu */
+.forum table.nicetable tbody tr:hover { background-color: transparent; }
+.forum table.nicetable tbody tr.unread, .forum table.nicetable tbody tr.unread:hover { background-color: #e8f2fa; }
+/* en-têtes du tableau : les images .png sont plus larges que les .gif de muxxu (th_m 58 px, th_l 88, th_e 205, posées à 4 px),
+   elles étaient coupées à droite ; la colonne Sujet prend la place qui reste et son bout arrondi est reposé à droite */
+.forum table.nicetable td.title, .forum table.nicetable tr.sticky td.title { width: auto; }
+.forum th.forummainth { width: auto; position: relative; }
+.forum th.forummainth::after { content: ""; position: absolute; top: 0; right: 0; width: 14px; height: 27px; background: url("/img/muxxu/basic/tables/th_k.png") no-repeat right top; }
+.forum th.forummesth { width: 52px; }
+.forum th.forumauthorth { width: 82px; }
+.forum th.forumdateth { width: 199px; }
 /* dans un sujet : trait « Nouveaux messages » et liseré doré sur les messages pas encore lus */
 .forum ul.msg li.fnewsep { list-style: none; margin: 12px 0 16px; padding: 0; text-align: center; border-top: 2px solid #e8342a; height: 0; background: none; }
 .forum ul.msg li.fnewsep span { position: relative; top: -9px; padding: 0 10px; background: #fff; color: #e8342a; font-size: 8pt; font-weight: bold; font-variant: small-caps; letter-spacing: 1px; }
