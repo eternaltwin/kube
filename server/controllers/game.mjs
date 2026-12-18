@@ -14,7 +14,7 @@ import {
 	canRestart, startedToday, marksOf,
 } from '../game/anticheat.mjs';
 import { needMe, needMeLocked, needAdmin, lockWorld, accountOut, itemsOut, fixState, rewardsPay, addTokensDaily, gpsOk, gpsList } from '../game/players.mjs';
-import { rtToken, publish } from '../realtime.mjs';
+import { rtToken, publish, markFixed, fixedRecently } from '../realtime.mjs';
 import { notifCount } from '../game/notifs.mjs';
 
 // ouverture du jeu : nouveau jeton de partie (l'autre fenêtre éventuelle est arrêtée à son prochain envoi)
@@ -166,7 +166,7 @@ export async function poll(ctx) {
 		const tpd = tp && old ? Math.hypot(tp[0] - old[0], tp[1] - old[1]) : 0;
 		const tpn = tpd >= 2 && tpd <= TP_CHAIN && await blockNear(ctx, B_TELEPORT, tp[0], tp[1], tp[2], 1, 2, 1) ? Math.max(1, Math.min(3, ctx.int('tpn', 1))) : 0;
 		correct = await checkPosition(ctx, me, x, y, z, tp);   // vitesse, vol, nage, murs (anticheat.mjs)
-		if (correct) [x, y, z] = correct;
+		if (correct) { [x, y, z] = correct; markFixed(me.id); }
 		const gfx = Number.isInteger(input.g) && input.g >= 8 && input.g < 16 ? input.g : null;   // rendu, s'il a changé
 		const hide = !empty(input.hide) ? 1 : 0;   // case « Joueurs » décochée : il ne voit personne et personne ne le voit
 		// distance comptée par le serveur : un pas normal accepté (pas un téléport, pas une correction)
@@ -249,10 +249,19 @@ export async function set(ctx) {
 	let rate = Array.isArray(sess.get('rate')) ? sess.get('rate') : [now, 0];
 	if (now - rate[0] > 10) rate = [now, 0];
 	const note = k => { viol[k] = (viol[k] ?? 0) + 1; };
+	// Prises refusées ces 15 dernières secondes : [kube, instant]. Le jeu a déjà mis le kube dans son sac, et peut le reposer avant
+	// d'apprendre le refus (même envoi, ou le suivant) : cette pose est refusée (« inventaire ») mais pas notée, une fois par prise
+	// refusée (« Inventaire : 1 kube(s) posés sans les avoir dans l'inventaire » à tort, 2026-12-18)
+	const takes0 = sess.get('rtk');
+	const refTk = Array.isArray(takes0) ? takes0.filter(t => Array.isArray(t) && now - t[1] < 15) : [];
+	let lastE = null, lastN = 0;
+	const tookRefused = () => { if (lastE && refused.length > lastN && int(lastE[3]) === 0 && !bool(lastE[5]) && int(lastE[4]) > 0) refTk.push([int(lastE[4]), now]); };
 	for (const e0 of vals(input.edits).slice(0, 200)) {
 		if (!isObj(e0)) continue;
 		const e = vals(e0);
 		if (e.length < 4) continue;
+		tookRefused();   // le kube d'avant : une prise refusée ?
+		lastE = e; lastN = refused.length;
 		let undo = false;
 		const rec0 = undoRec;   // dernière action annulable avant ce kube (récompense « Bâtisseur »)
 		const [x, y, z] = e.slice(0, 3).map(int);
@@ -291,7 +300,9 @@ export async function set(ctx) {
 				// refusé dans tous les cas ; noté seulement si c'est bien plus loin qu'un décalage du réseau : position annoncée à plus de
 				// 20 kubes de ce qui est accessible, ou case à plus de 3 kubes au-delà de la portée
 				refused.push([x, y, z, 'portee']);
-				if (gap > 20 || far > reach + 3) note('portee');
+				// (pas de note dans les 10 s qui suivent une correction de sa position : le jeu, qui ne l'a pas encore reçue, envoie ses
+				// kubes depuis l'endroit d'avant ; « Portée » répété à tort, 2026-12-18)
+				if ((gap > 20 || far > reach + 3) && !fixedRecently(me.id)) note('portee');
 				continue;
 			}
 			if (++rate[1] > RATE_MAX) { refused.push([x, y, z, 'cadence']); note('cadence'); continue; }
@@ -325,7 +336,10 @@ export async function set(ctx) {
 				// serait un moyen de voir les filons à travers les kubes)
 				const real = why === 'prise' || why === 'occupe' ? await blockAt(ctx, x, y, z) : null;
 				refused.push(real === null ? [x, y, z, why] : [x, y, z, why, real]);
-				note(why); continue;
+				// kube pris juste avant, prise refusée : pas noté (voir refTk)
+				const tk = why === 'inventaire' ? refTk.findIndex(t => t[0] === b) : -1;
+				if (tk >= 0) refTk.splice(tk, 1); else note(why);
+				continue;
 			}
 			if (chest) {
 				if (me.chests_day >= chestCap) { refused.push([x, y, z, 'kofre']); note('kofre'); continue; }
@@ -377,6 +391,8 @@ export async function set(ctx) {
 		else if (undo) { if (undo === 'placed') placed--; else taken--; }
 		else if (b === 0) taken++; else placed++;
 	}
+	tookRefused();
+	if (refTk.length) sess.set('rtk', refTk.slice(-50)); else sess.del('rtk');
 	sess.set('rate', rate);
 	await claimSave(ctx, me, dry);   // le joueur est là où il a dit être pour ces kubes
 	if (undoRec) sess.set('undo', undoRec); else sess.del('undo');

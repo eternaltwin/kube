@@ -230,6 +230,12 @@ function airCheck(st, x, y, z, s) {
 		return null;
 	}
 	if (swim) a.wet = true;
+	// le jeu ne quitte la nage (bit 2) qu'en touchant un kube qui n'est pas de l'eau (rocher, Ressort, bord), et lui rend alors tout
+	// son souffle : la nage repart de zéro, même si aucune position n'a été envoyée pile à ce moment-là (contact d'une image, rebond
+	// sur un Ressort). Sans ça, des explorateurs étaient signalés « loin de la terre » (2026-12-18). Ce qui suit est compté en l'air
+	// depuis la terre (ad), comme un saut. (Un jeu modifié qui mentirait sur ce bit n'y gagne rien : à terre, z entier et sans le
+	// bit, il est déjà remis à zéro ; le serveur, lui, regarde le terrain toutes les 2 s, anticheat.mjs checkOffland)
+	else if (a.wet) { a.wet = false; a.sd = 0; a.ad = 0; }
 	if (a.wet) a.sd += step; else a.ad += step;
 	let fall = 0, need = 0;
 	if (ground) { a.n = 0; a.gz = z; a.down = false; a.zmax = z; a.nmax = 0; }   // à la surface de l'eau
@@ -260,6 +266,7 @@ function caught(ws, st, n, k, x, y, z, info) {
 	if (st.leash > n && st.lp) {
 		const [lx, ly, lz] = st.lp;
 		send(ws, { t: 'fix', x: lx, y: ly, z: lz });
+		markFixed(st.id);
 		leash(st, n, lx, ly, lz);
 		return;
 	}
@@ -430,6 +437,16 @@ function broadcastPositions() {
 	for (const [, c] of snap) c.dirty = false;
 }
 
+// Joueurs remis en arrière il y a peu (renvoi « fix » du relais ou correction de l'API) : pid -> instant (ms). Le jeu ne l'apprend
+// qu'à la réception : les kubes qu'il envoie entre-temps, depuis l'endroit d'avant, sont refusés sans note (controllers/game.mjs, set)
+const fixedAt = new Map();
+export function markFixed(pid) {
+	const t = Date.now();
+	fixedAt.set(pid, t);
+	if (fixedAt.size > 5000) for (const [k, v] of fixedAt) if (t - v > 60000) fixedAt.delete(k);
+}
+export const fixedRecently = (pid, ms = 10000) => Date.now() - (fixedAt.get(pid) ?? -Infinity) < ms;
+
 // ---------------------------------------------------------------- messages de l'API (kubes, chat, positions acceptées, renvois)
 export function publish(m) {
 	const t = m.t;
@@ -463,6 +480,7 @@ export function publish(m) {
 			for (const [k, v] of anchors) if (n - v[2] > 600) anchors.delete(k);
 		}
 	} else if (t === 'fix') {   // trop rapide (confirmé par l'anti-triche) : le jeu revient à sa dernière position acceptée
+		markFixed(m.pid);
 		const msg = JSON.stringify({ t: 'fix', x: m.x, y: m.y, z: m.z });
 		for (const [ws, c] of clients) {
 			if (c.id !== m.pid || c.w !== 'main') continue;

@@ -81,9 +81,36 @@ export async function claimGap(ctx, me, x, y, z) {
 	if (me.pos_at === null || me.px === null) return (await startAllowed(ctx, me, x, y)) ? 0 : Infinity;
 	const g = await claimFlat(ctx, me, x, y, z);
 	// hauteur : plus haut que ses derniers pieds connus, il doit avoir de quoi se tenir dessous (sinon un jeu modifié annonçait
-	// qu'il flottait juste à côté d'une case haut perchée, et la prenait sans bouger). Refus sans note : un saut de Ressort peut en être.
-	if (g <= 0 && me.pz !== null && z > float(me.pz) + CLAIM_UP && !(await footing(ctx, x, y, z))) return 1;
+	// qu'il flottait juste à côté d'une case haut perchée, et la prenait sans bouger), ou être en plein saut de Ressort : un kube
+	// posé ou pris en l'air au-dessus d'un Ressort était refusé, le jeu le retirait aussitôt et le joueur retombait (« actions
+	// refusées sur les ressorts », 2026-12-18). Refus sans note.
+	if (g <= 0 && me.pz !== null && z > float(me.pz) + CLAIM_UP && !(await footing(ctx, x, y, z)) && !(await springUnder(ctx, me, x, y, z))) return 1;
 	return g;
+}
+// un saut de Ressort monte d'environ 8,2 kubes au-dessus du Ressort (jeu : élan -0,7, gravité 0,03 par image), pieds compris
+const SPRING_UP = 10;
+// Ressort sous (x, y, z), à portée d'un saut : au plus `down` niveaux plus bas
+async function springBelow(ctx, me, x, y, z, down) {
+	return await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), down, 0);
+}
+// en plein saut de Ressort en (x, y, z) : un Ressort à portée d'un saut, au plus SPRING_UP niveaux plus bas, dans le monde
+// ou posé par le joueur ces 20 dernières secondes (déjà repris)
+async function springUnder(ctx, me, x, y, z) {
+	if (await springBelow(ctx, me, x, y, z, SPRING_UP)) return true;
+	return (await springsPlaced(ctx, me, x, y, 0)).some(s => s.z < z && s.z >= z - s.up - 1);
+}
+// Ressorts posés par le joueur ces 20 dernières secondes, qu'ils y soient encore ou non : { z, up } pour ceux à
+// portée d'un saut de (x, y), plus `more` kubes
+async function springsPlaced(ctx, me, x, y, more) {
+	const rows = await ctx.db.rows(`SELECT gx, gy, addr FROM edit_log WHERE player_id = ? AND block = ? AND created_at > CURRENT_TIMESTAMP - INTERVAL '20' SECOND
+		ORDER BY id DESC LIMIT 50`, [me.id, B_JUMP]);
+	const out = [];
+	for (const [gx, gy, a] of rows) {
+		const r = springReach(me) + more;
+		const bx = gx * 256 + (a & 255), by = gy * 256 + ((a >> 8) & 255);
+		if (Math.abs(bx + 0.5 - x) <= r + 0.5 && Math.abs(by + 0.5 - y) <= r + 0.5) out.push({ z: a >> 16, up: SPRING_UP });
+	}
+	return out;
 }
 // marge au-dessus des derniers pieds connus : un saut (environ 1,25 kube)
 const CLAIM_UP = 1.6;
@@ -495,7 +522,9 @@ export async function rtTooFast(r) {
 			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let k = Math.max(0, Math.floor(z) - 3); k <= Math.min(31, Math.floor(z) + 1); k++)
 				cells.push([Math.floor(x) + dx, Math.floor(y) + dy, k]);
 			for (const b of (await worldBlocks(ctx, cells)).values()) if (b !== 0 && b !== B_WATER) return;
-			await cheat(ctx, me, 'nage', `Temps réel : ${fmt(r.sd, 0)} kubes loin de la terre, maximum ${fmt(max, 0)} (${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`, (r.sd / max - 1) * 4);
+			// un Ressort à portée : un rebond (le jeu rend alors le souffle)
+			if (await springBelow(ctx, me, x, y, z, 14)) return;
+			await cheat(ctx, me, 'nage', `Temps réel : ${fmt(r.sd, 1)} kubes loin de la terre, maximum ${fmt(max, 1)} (${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`, (r.sd / max - 1) * 4);
 			const [fx, fy, fz] = safePos(me);   // dernier sol touché
 			publish({ t: 'fix', pid: me.id, x: fx, y: fy, z: fz });
 			return;
@@ -504,7 +533,7 @@ export async function rtTooFast(r) {
 			const { x, y, z } = r;
 			// pas un vol : Ressort en dessous (rebonds, escalier de Ressorts), sol juste sous les pieds. (L'eau n'excuse rien : un
 			// nageur est à la surface, pieds sur une hauteur entière, et ses sauts hors de l'eau sont courts.)
-			if (await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 14, 0)) return;
+			if (await springBelow(ctx, me, x, y, z, 14)) return;
 			const cells = [];
 			for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let k = Math.floor(z - 1.1); k <= Math.floor(z - 0.01); k++)
 				if (k >= 0 && k <= 31) cells.push([Math.floor(x) + dx, Math.floor(y) + dy, k]);
@@ -561,8 +590,10 @@ async function checkOffland(ctx, me, x, y, z, arrived, polled = true) {
 		return null;
 	}
 	// Ressort en dessous (rebonds sans fin, même sans jouer ; escalier de Ressorts) : un appui, comme pour le relais. Un rebond
-	// monte bien plus haut que les 3 niveaux regardés sous les pieds
-	if (await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 14, 0)) { acSet(me, 'air', 0); return null; }
+	// monte bien plus haut que les 3 niveaux regardés sous les pieds. Et comme tout kube qui n'est pas de l'eau, il rend le souffle
+	// dans le jeu : la nage repart de zéro (sinon, un rebond depuis l'eau, en vol à la vitesse de course au-dessus de la mer, était
+	// compté comme de la nage : « Trop vite dans l'eau », 2026-12-18)
+	if (await springBelow(ctx, me, x, y, z, 14)) { acSet(me, 'air', 0); acSet(me, 'swim', 0); return null; }
 	if (arrived || me.px === null) return null;
 	// terre touchée en chemin, entre les deux positions (case du trajet ou ses 4 voisines) : le compte repart de zéro
 	const px = me.px, py = me.py, pz = me.pz;
@@ -764,10 +795,19 @@ async function checkMove(ctx, me, x, y, z, tp) {
 	}
 	if (dz > 0 && !fast && await blockNear(ctx, B_JUMP, px, py, pz, 2, 2, 1)) return done(null);   // kube Ressort
 	// Ressort pris entre deux positions : il est alors sous le joueur, quelques niveaux plus bas
-	if (dz > 0 && !fast && await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), 12, 0)) return done(null);
-	// Ressort posé par le joueur juste avant et déjà repris (ou annulé) : il a bien sauté dessus
-	if (dz > 0 && dz <= dh + 12 && !fast
-		&& await ctx.db.val("SELECT 1 FROM edit_log WHERE player_id = ? AND block = ? AND created_at > CURRENT_TIMESTAMP - INTERVAL '20' SECOND LIMIT 1", [me.id, B_JUMP])) return done(null);
+	if (dz > 0 && !fast && await springBelow(ctx, me, x, y, z, 12)) return done(null);
+	// Ressorts posés par le joueur juste avant (encore là ou déjà repris) : il a bien sauté dessus. Plusieurs à la suite (posés en
+	// l'air au-dessus du précédent) : chacun doit être à portée du saut d'avant (ses pieds sur le Ressort), et relance d'au plus
+	// SPRING_UP kubes. Seulement ceux posés sur son chemin (près de l'arrivée, à la distance
+	// parcourue près) ; le même Ressort posé plusieurs fois ne compte qu'une fois
+	if (dz > 0 && !fast) {
+		let top = pz + CLAIM_UP;   // un saut ordinaire
+		const seen = new Map();
+		for (const s of await springsPlaced(ctx, me, x, y, dh)) seen.set(s.z + ',' + s.up, s);
+		for (const s of [...seen.values()].sort((a, b) => a.z - b.z))
+			if (s.z + 1 <= top + 0.01) top = Math.max(top, s.z + 1 + s.up);
+		if (z <= top) return done(null);
+	}
 	// « ascenseur » : debout sur une colonne pleine qui monte depuis son ancienne hauteur
 	if (dz > 0 && !fast && await onColumn(ctx, x, y, pz, z)) return done(null);
 	// le serveur croyait le joueur sous le terrain (sous une île, dans une grotte) et le jeu l'a remis en haut de la colonne : monter
