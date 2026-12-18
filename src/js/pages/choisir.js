@@ -7,9 +7,13 @@ if (loadWallet().id && new URLSearchParams(location.search).has('dtc')) prefetch
 await siteReady;
 const auto = new URLSearchParams(location.search).has('auto');   // envoyé d'office par jouer.html, d'après la sauvegarde du navigateur
 if (auto) history.replaceState(null, '', 'choisir');
-// … mais la sauvegarde du serveur (à jour depuis siteReady) dit que la journée a déjà commencé, sur un autre appareil : on joue
+// Journée déjà commencée (zone de départ choisie aujourd'hui), sans Dématérialisateur en cours : la page n'a rien à proposer, on
+// joue. Avant, seul « ?auto » y renvoyait ; ouverte directement (adresse /choisir, « Revenir à ma partie » du musée...), elle
+// proposait toutes les zones comme après un Dématérialisateur, et le serveur refusait ensuite le départ (2026-12-18). Sauvegarde
+// du serveur, à jour depuis siteReady (journée commencée sur un autre appareil comprise). Les admins peuvent repartir quand ils veulent.
 const started = s => !(s.px === null && !s.spawn || s.day !== today() || (s.dtcFrom && !s.spawn));
-if (auto && requireRegistered() && net.logged && started(loadState())) location.replace('play');
+const fromDtc = new URLSearchParams(location.search).has('dtc');   // Dématérialisateur tout juste payé (boutique) : la liste, toujours
+if (requireRegistered() && !fromDtc && !(net.me && net.me.admin) && started(loadState())) location.replace('play');
 else if (requireRegistered()) {
 	siteChrome({ active: 'play' });
 	const s = loadState();
