@@ -148,7 +148,7 @@ async function storageCard(after) {
 
 // rendu des joueurs : mode shader de la montre Kwatch (et son moment de la journée), Mode HD. Noté avec la position du jeu
 // (colonne players.gfx), donc sans aucune requête de plus pour les joueurs ; ici, une seule lecture quand l'admin regarde.
-const GFX = ['Rendu d\'origine', 'Shader plein jour', 'Shader crépuscule', 'Shader nuit'];
+const GFX = ['Rendu d\'origine', 'Shader plein jour', 'Shader crépuscule', 'Shader nuit', 'Shader temps réel'];   // 4 : bit 16 de gfx
 async function gfxCard(after) {
 	let r;
 	try { r = await api('admin_gfx'); } catch (e) { return; }
@@ -157,7 +157,7 @@ async function gfxCard(after) {
 	card.className = 'card';
 	const row = (lbl, k) => `<tr><td>${lbl}</td><td class="num">${nf(r.online[k] || 0)}</td><td class="num">${nf(r.week[k] || 0)}</td></tr>`;
 	const list = r.list.map(p => `<tr class="click" data-id="${p.id}"><td>${p.online ? '<b style="color:#2e9d4f">●</b> ' : ''}${esc(p.pseudo)}</td>
-		<td>${GFX[p.gfx & 3]}</td><td>${p.gfx & 4 ? 'oui' : ''}</td><td class="muted">${p.online ? 'en jeu' : esc(new Date(p.seen).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</td></tr>`).join('');
+		<td>${GFX[p.gfx & 16 ? 4 : p.gfx & 3]}</td><td>${p.gfx & 4 ? 'oui' : ''}</td><td class="muted">${p.online ? 'en jeu' : esc(new Date(p.seen).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</td></tr>`).join('');
 	card.innerHTML = `<h2>Rendu des joueurs</h2>
 		<p class="muted">Réglage de la montre Kwatch (shader et moment de la journée) et Mode HD, envoyé par le jeu avec la position.
 		Joueurs vus sur 7 jours depuis la mise en place.</p>
@@ -603,7 +603,7 @@ async function map() {
 // Une photo n'est publiée d'elle-même que si sa vérification (server/game/photoverif.mjs) n'a rien à redire ; les autres attendent
 // ici : Publier (visible de tous) ou Refuser (masquée, comme avec Modération > Masquer)
 const hq = { page: 0 };
-const FX_NAMES = ['rendu d\'origine', 'Montre : Jour', 'Montre : Crépuscule', 'Montre : Nuit'];
+const FX_NAMES = ['rendu d\'origine', 'Montre : Jour', 'Montre : Crépuscule', 'Montre : Nuit', 'Montre : Temps réel'];
 async function photos() {
 	const r = await api('admin_photos_held', hq);
 	setPhotoCount(r.total);

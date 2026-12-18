@@ -3,6 +3,7 @@ import { siteChrome, loadAtlas, fileProtocolWarning, requireRegistered, net, api
 import { loadState, today, loadWallet, saveWallet } from '../save.js';
 import { Game, TUTO } from '../game.js';
 import { GLASSES, TUNE0, TUNE_BASE, TUNE_BASE_V } from '../renderer.js';
+import { parisTime } from '../soleil.js';
 import { isTouch, touchLayout } from '../touch.js';
 import { setupMuseum } from './musee.js';
 
@@ -224,7 +225,7 @@ if (requireRegistered()) {
 				fov.value = String(game.renderer.vfov = +pref('kube.fov', String(D.fov)));
 				if (fov.selectedIndex < 0) fov.value = String(game.renderer.vfov = 0);
 				fov.onchange = () => { game.renderer.vfov = +fov.value; localStorage.setItem('kube.fov', fov.value); fov.blur(); };
-				// Lumière : réglages des modes de la Montre Kwatch (Jour, Crépuscule, Nuit), un jeu de curseurs par mode, gardés par le
+				// Lumière : réglages des modes de la Montre Kwatch (Jour, Crépuscule, Nuit, Temps réel), un jeu de curseurs par mode, gardés par le
 				// navigateur ; le rendu d'origine n'en a pas. Le panneau suit le mode choisi avec la touche L.
 				{
 					const btn = document.getElementById('lightbtn'), panel = document.getElementById('lightpanel');
@@ -235,7 +236,7 @@ if (requireRegistered()) {
 					const inputsAll = [...panel.querySelectorAll('input[data-k]')];
 					// seulement les réglages du panneau, dans les limites de ses curseurs (un ancien réglage ou une valeur écrite à la main
 					// dans le navigateur ne passe pas)
-					for (const k of [1, 2, 3]) tunes[k] = Object.fromEntries(Object.keys(TUNE0).map(key => {
+					for (const k of [1, 2, 3, 4]) tunes[k] = Object.fromEntries(Object.keys(TUNE0).map(key => {
 						const i = inputsAll.find(x => x.dataset.k === key), v = +(tunes[k] || {})[key];
 						return [key, Number.isFinite(v) && i ? Math.min(+i.max, Math.max(+i.min, v)) : TUNE0[key]];
 					}));
@@ -295,6 +296,17 @@ if (requireRegistered()) {
 				sp.value = game.state.walkSpeed || 1; showSpeed();
 				sp.oninput = () => { game.state.walkSpeed = +sp.value; showSpeed(); };
 				sp.onchange = () => { game.save(); sp.blur(); };
+				// heure accélérée (admin, essai de la Montre en mode Temps réel) : l'heure de Paris montrée défile plus vite
+				{
+					const rs = document.getElementById('opt-rtspeed'), rsv = document.getElementById('opt-rtspeed-val');
+					rs.onchange = () => { game.renderer.setRtSpeed(+rs.value); rs.blur(); };
+					const show = () => {
+						const tm = parisTime(game.renderer.rtNow()), on = game.renderer.fx === 4;
+						rsv.textContent = tm ? `Paris : ${tm}${on ? '' : ' (choisissez le mode Temps réel avec L)'}` : '';
+					};
+					show();
+					setInterval(() => { if (isAdmin && !document.hidden) show(); }, 250);
+				}
 				// jetons Muxxu offerts
 				// téléportation vers une zone (admin)
 				const tx = document.getElementById('tp-x'), ty = document.getElementById('tp-y');

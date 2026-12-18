@@ -12,7 +12,7 @@ parentPort.on('message', job => {
 		// proches) ; la comparaison se fait sur une image de TW de large
 		try { img = decodeJpeg(job.img, { minW: DETAIL_W }); } catch { return parentPort.postMessage({ id: job.id, verdict: 'suspect', why: ['format'] }); }
 		const W = TW, H = Math.max(1, Math.round(TW * img.h / img.w));
-		const t = renderTemoin(job.vol, job.cam, W, H, { fogD2: job.fogD2, lux: job.fx ? [job.fx] : [] });
+		const t = renderTemoin(job.vol, job.cam, W, H, { fogD2: job.fogD2, lux: job.fx ? [job.fx] : [], rt: job.rt ?? null });
 		const masked = maskBoxes(t, job.cam, job.boxes);
 		// une seule lecture : celle de l'éclairage de la photo (sans Montre : la lumière d'origine), puis le dessin des textures
 		const r = judgePhoto(t, img, job.fx, job.fx ? job.tune || { exp: 1, sun: 1, amb: 1, sat: 1 } : null);

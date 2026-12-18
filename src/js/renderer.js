@@ -4,6 +4,7 @@ import { ZSIZE } from './worldgen.js';
 import { CH, CHBITS, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL, FACES, Buf, region, buildChunk } from './chunkbuild.js';
 import { lookParts } from './look.js';
 import { GLASS_BONUS, VIS_PAD } from './vision.js';
+import { luxAt } from './soleil.js';
 
 // (CH, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL : taille d'un tronçon et lumière des kubes, voir chunkbuild.js)
 // force de cette lumière sur les personnages (2,4 et 2 comme les kubes : délavés, presque blancs, entourés de lave)
@@ -703,7 +704,7 @@ void main() {
 	}
 	outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
-export const GLASSES = [null, 'Jour', 'Crépuscule', 'Nuit'];
+export const GLASSES = [null, 'Jour', 'Crépuscule', 'Nuit', 'Temps réel'];   // 4 : l'heure réelle de Paris (soleil.js)
 // réglages de la lumière (panneau sous le jeu) : multiplicateurs, 1 = rendu prévu. exp : luminosité, sun : soleil, amb : ombres,
 // sat : couleurs (pas de réglage du brouillard : il cache le monde au loin, le réduire serait de la triche)
 export const TUNE0 = Object.freeze({ exp: 1, sun: 1, amb: 1, sat: 1 });   // Montre Kwatch : heure du monde (0 = rendu d'origine)
@@ -1330,6 +1331,7 @@ export class Renderer {
 
 	// Montre Kwatch (1 Jour, 2 Crépuscule, 3 Nuit) : astre (soleil ou lune), couleurs de sa lumière, du ciel et de l'ambiance
 	_luxParams() {
+		if (this.fx === 4) return this._luxReal();
 		const P = [null,
 			{ az: 2.25, el: 0.72, sunCol: [2.3, 2.05, 1.75], amb: [0.28, 0.38, 0.62], top: [0.08, 0.24, 0.72], hor: [0.32, 0.5, 0.86], exp: 0.75 },
 			// crépuscule adouci (il fatiguait les yeux) : soleil moins orange et moins fort, horizon moins éblouissant, ombres plus bleues
@@ -1342,6 +1344,25 @@ export class Renderer {
 		const t = this.tune();   // réglages du joueur (panneau « Lumière ») : luminosité, soleil, ombres
 		const b = TUNE_BASE[this.fx] || TUNE0;
 		return { ...P, exp: P.exp * b.exp * t.exp, sunCol: P.sunCol.map(v => v * b.sun * t.sun), amb: P.amb.map(v => v * t.amb), sun, night: P.night || 0 };
+	}
+	// mode Temps réel (4) : la lumière de l'heure réelle de Paris (soleil.js). rtAt : instant figé (photo en cours, ou essai : une
+	// heure forcée) ; sinon maintenant. La lumière de base (TUNE_BASE) est déjà comprise dans luxAt
+	_luxReal() {
+		const P = luxAt(this.rtNow());
+		const sun = [Math.cos(P.az) * Math.cos(P.el), Math.sin(P.az) * Math.cos(P.el), Math.sin(P.el)];
+		const t = this.tune();
+		return { ...P, exp: P.exp * t.exp, sunCol: P.sunCol.map(v => v * t.sun), amb: P.amb.map(v => v * t.amb), sun };
+	}
+	// instant dont le mode Temps réel montre la lumière : rtAt s'il est figé, sinon l'heure qui défile (accélérée en mode essai)
+	rtNow() {
+		if (this.rtAt != null) return this.rtAt;
+		const c = this.rtClock;
+		return c ? c.sim + (Date.now() - c.real) * c.speed : Date.now();
+	}
+	// essai (admin) : l'heure défile speed fois plus vite à partir de l'heure montrée maintenant ; 1 : retour à l'heure réelle
+	setRtSpeed(speed) {
+		const now = this.rtNow();
+		this.rtClock = speed > 1 ? { speed, real: Date.now(), sim: now } : null;
 	}
 	// réglages de la lumière du mode en cours (Montre Kwatch), choisis par le joueur sous le jeu ; 1 partout = rendu prévu
 	tune() { return (this.fx && this.tunes && this.tunes[this.fx]) || TUNE0; }

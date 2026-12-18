@@ -229,7 +229,7 @@ export function diag(game) {
 			+ `processeur ${cpuMs.toFixed(1)} ms par image${R.hd ? `, carte graphique ${gpuTxt}` : ''}\n`
 			+ `écran ${c.width}×${c.height}, calcul ${R.bufW}×${R.bufH}\n`
 			+ (R.hd ? `résolution ${R.res === 'auto' ? 'auto' : Math.round(R.res * 100) + ' %'} : ${Math.round(R._hdScale() * 100)} %\n` : '')
-			+ `HD ${R.hd ? 'oui' : 'non'}, montre ${['aucune', 'Jour', 'Crépuscule', 'Nuit'][R.fx] || R.fx}, dpr ${window.devicePixelRatio}\n`
+			+ `HD ${R.hd ? 'oui' : 'non'}, montre ${['aucune', 'Jour', 'Crépuscule', 'Nuit', 'Temps réel'][R.fx] || R.fx}, dpr ${window.devicePixelRatio}\n`
 			+ `${Math.round((R.triCount || 0) / 1000)}k triangles, ${perDraw} dessins, ${perCall} appels WebGL par image\n${gpu}`;
 		info.style.whiteSpace = 'pre-wrap';
 	}, 500);

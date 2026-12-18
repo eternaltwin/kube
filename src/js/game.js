@@ -6,6 +6,7 @@ import { ZoneStore } from './zones.js';
 import { VIS_PAD, GLASS_BONUS } from './vision.js';
 import { addPhoto, migrateOldPhotos } from './photos.js';
 import { Renderer, GLASSES } from './renderer.js';
+import { parisTime } from './soleil.js';
 import { UI } from './ui.js';
 import { net, api } from './net.js';
 import { Realtime } from './realtime.js';
@@ -177,8 +178,8 @@ export class Game {
 			// balise GPS (Boussole niveau 4) : positions des amis réciproques, toutes les 5 envois (~10 s), pour la mini-carte
 			if (gpsOk(this.state.items) && (this._gpsPoll = ((this._gpsPoll || 0) + 1) % 5) === 1) extra.gps = 1;
 			// rendu (statistiques de l'admin) : 8 | lunettes de la montre Kwatch (0 rendu d'origine, 1 plein jour, 2 crépuscule,
-			// 3 nuit) | 4 si Mode HD ; envoyé seulement s'il change, et une fois par minute
-			const g = 8 | ((this.renderer.fx || 0) & 3) | (this.renderer.hd ? 4 : 0);
+			// 3 nuit ; 16 pour le temps réel) | 4 si Mode HD ; envoyé seulement s'il change, et une fois par minute
+			const fxg = this.renderer.fx || 0, g = 8 | (fxg === 4 ? 16 : fxg & 3) | (this.renderer.hd ? 4 : 0);
 			if (g !== this._gfxSent || (this._gfxN = (this._gfxN || 0) + 1) >= 30) { extra.g = g; this._gfxSent = g; this._gfxN = 0; }
 			if (this.idle()) extra.idle = 1;   // AFK : le serveur ne compte plus le temps de jeu
 			if (this.tpDest) { extra.tp = this.tpDest; extra.tpn = this.tpCount || 1; this.tpDest = null; this.tpCount = 0; }   // téléport(s) pris depuis le dernier envoi
@@ -1205,6 +1206,9 @@ export class Game {
 		out.width = w; out.height = h;
 		const ctx = out.getContext('2d');
 		ctx.imageSmoothingEnabled = true;
+		// Montre en mode Temps réel : la lumière de cet instant-là, envoyée avec la photo (le serveur refait la même, soleil.js)
+		const rr0 = this.renderer, rtKeep = rr0.rtAt, rt = rr0.fx === 4 ? Math.round(rr0.rtNow()) : null;   // (heure accélérée d'essai comprise)
+		if (rt !== null) rr0.rtAt = rt;
 		if (snap) {
 			// chaque appareil a sa vraie définition : l'image est rendue exprès à sa taille (400 x 300, 800 x 600 ou 1024 x 768),
 			// nette, au lieu d'agrandir l'écran (300 lignes, flou du moteur de 2010)
@@ -1215,6 +1219,7 @@ export class Game {
 			r.hd = hd; r.forceSize = null;   // l'image suivante reprend la taille de l'écran
 			if (this.frozen && this._drawn) r.render(...this._drawn);   // jeu figé : l'écran garde sa dernière image
 		} else ctx.drawImage(this.canvas, 0, 0, w, h);
+		rr0.rtAt = rtKeep;
 		const z = this.zoneOf(this.px, this.py);
 		const priv = lvl === 3 && !!this.state.privatePhoto;   // mode privé (touche P) : aucune coordonnée, nulle part
 		// plus de « Zone [x][y] » écrit dans l'image (2026-12-12, demande de l'utilisateur) : la zone reste notée avec la photo
@@ -1231,7 +1236,7 @@ export class Game {
 		// ronds dans l'eau, 2 flash de son appareil)
 		const r2 = v => Math.round(v * 100) / 100;
 		const shot = sc ? { x: sc.x, y: sc.y, z: sc.z, a: sc.angle, p: sc.angleZ, fov: rr.vfov || 0, fx: rr.fx || 0,
-			fade: snap.opts.fade ? 1 : 0, vd: rr.viewDist, tune: rr.fx ? { ...rr.tune() } : null, tex: this.texHash,
+			fade: snap.opts.fade ? 1 : 0, vd: rr.viewDist, tune: rr.fx ? { ...rr.tune() } : null, tex: this.texHash, ...(rt !== null ? { rt } : {}),
 			av: (snap.opts.avatars || []).slice(0, 16).map(o => [r2(o.x), r2(o.y), r2(o.z), ((o.swim || 0) > 0.05 ? 1 : 0) | (o.flash || o.cam ? 2 : 0)]) } : null;
 		return addPhoto({
 			img: out.toDataURL('image/jpeg', 0.92), thumb: th.toDataURL('image/jpeg', 0.8), w, h, shot,
@@ -1984,14 +1989,16 @@ export class Game {
 			if (this.isToggled('Escape', 'Tab')) this.selectBlock(0);
 			if (this.isToggled('KeyU')) this.cancelLastBlock();
 			if (this.isToggled('KeyF')) this.showFPS = !this.showFPS;
-			// Montre Kwatch (boutique) : L fait défiler l'heure du monde : rendu d'origine, jour, crépuscule, nuit ; choix gardé
+			// Montre Kwatch (boutique) : L fait défiler l'heure du monde : rendu d'origine, jour, crépuscule, nuit, temps réel (l'heure
+			// de Paris) ; choix gardé
 			if (this.isToggled('KeyL', 'KeyH')) {   // H : même effet (« heure »)
 				if (this.hasWatch()) {
 					st.glasses = ((+st.glasses || 0) + 1) % GLASSES.length;
 					this.renderer.fx = st.glasses;
 					try { localStorage.setItem('kube.glasses', String(st.glasses)); } catch (e) { }
 					this.paintLoading();   // le prochain écran de chargement prend ce ciel-là
-					this.ui.notice(["Montre Kwatch : rendu d'origine.", 'Montre Kwatch : plein jour.', 'Montre Kwatch : crépuscule.', 'Montre Kwatch : nuit.'][st.glasses]);
+					this.ui.notice(["Montre Kwatch : rendu d'origine.", 'Montre Kwatch : plein jour.', 'Montre Kwatch : crépuscule.', 'Montre Kwatch : nuit.',
+						`Montre Kwatch : temps réel (heure de Paris : ${parisTime(Date.now())}).`][st.glasses]);
 				} else if (!this.museum) this.ui.notice('Il vous faut une Montre Kwatch (Boutique) !');
 			}
 			if (this.isToggled('KeyP')) {

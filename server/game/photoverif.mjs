@@ -56,7 +56,11 @@ export function parseShot(v) {
 	if (!isObj(v)) return null;
 	const { x, y, z, a, p } = v, fov = v.fov ?? 0, fx = v.fx ?? 0;
 	if (!fin(x, -1e7, 1e7) || !fin(y, -1e7, 1e7) || !fin(z, -5, 40) || !fin(a, -100, 100) || !fin(p, -3, 3)) return null;
-	if (!FOVS.includes(fov) || ![0, 1, 2, 3].includes(fx)) return null;
+	if (!FOVS.includes(fov) || ![0, 1, 2, 3, 4].includes(fx)) return null;
+	// Montre en temps réel (4) : l'instant de la photo (ms), dont le témoin refait la lumière (soleil.js). Pas vérifié contre
+	// l'heure du serveur : les autres éclairages se choisissent librement, une autre heure n'aide pas à tricher
+	const rt = fx === 4 ? (fin(v.rt, 1577836800000, 4102444800000) ? Math.round(v.rt) : null) : null;   // de 2020 à 2100
+	if (fx === 4 && rt === null) return null;
 	const vd = Number.isInteger(v.vd) && v.vd >= 16 && v.vd <= 1024 ? v.vd : 96;
 	const tex = typeof v.tex === 'string' && /^[0-9a-f]{64}$/.test(v.tex) ? v.tex : null;
 	// joueurs dessinés sur la photo : [x, y, z, drapeaux] (absent : jeu d'avant, l'ancienne façon)
@@ -65,7 +69,7 @@ export function parseShot(v) {
 	// réglages « Lumière » de la Montre (curseurs de jouer.html) ; absents ou hors des curseurs : ceux par défaut
 	const t = isObj(v.tune) ? v.tune : {}, TR = { exp: [0.5, 1.8], sun: [0, 2], amb: [0.3, 2.5], sat: [0, 2] };
 	const tune = fx ? Object.fromEntries(Object.entries(TR).map(([k, [lo, hi]]) => [k, fin(t[k], lo, hi) ? t[k] : 1])) : null;
-	return { x, y, z, a, p, fov, fx, fade: v.fade ? 1 : 0, vd, tune, tex, av };
+	return { x, y, z, a, p, fov, fx, fade: v.fade ? 1 : 0, vd, tune, tex, av, ...(rt !== null ? { rt } : {}) };
 }
 
 // projection du jeu pour une image w x h (renderer.js, camera ; l'image d'une photo n'est jamais plus large que 4/3)
@@ -199,7 +203,7 @@ async function verify(db, p) {
 	const M = 1.2, boxes = s.av ? s.av.filter(([x, y, z]) => p.others.some(o => Math.abs(o.x - x) <= AV_NEAR && Math.abs(o.y - y) <= AV_NEAR && Math.abs(o.z - z) <= AV_NEAR))
 		.map(([x, y, z, f]) => { const r = f & 1 ? AV_SWIM : f & 2 ? AV_FLASH : AV_BOX.r; return { x0: x - r, y0: y - r, z0: z + (f & 1 ? -0.6 : AV_BOX.z0), x1: x + r, y1: y + r, z1: z + AV_BOX.z1 }; })
 		: p.others.map(o => ({ x0: o.x - M, y0: o.y - M, z0: o.z - 0.3, x1: o.x + M, y1: o.y + M, z1: o.z + 2.3 }));
-	const r = await runInWorker({ img: new Uint8Array(p.img), vol, cam, fx: s.fx, tune: s.tune, boxes, fogD2 });
+	const r = await runInWorker({ img: new Uint8Array(p.img), vol, cam, fx: s.fx, rt: s.rt ?? null, tune: s.tune, boxes, fogD2 });
 	// trop peu de kubes pour juger les textures et la lumière (mer et ciel, un joueur en gros plan) mais rien qui ne colle
 	// (taches cherchées partout, ciel et eau compris) : publiée, marquée « vérifiée en partie » pour la modération
 	if (r.verdict === 'incomplet') { r.verdict = 'ok'; r.part = 1; }

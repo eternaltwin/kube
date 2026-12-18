@@ -130,7 +130,8 @@ export async function gfx(ctx) {
 		WHERE gfx >= 8 AND last_seen >= CURRENT_TIMESTAMP - INTERVAL '7' DAY ORDER BY online DESC, last_seen DESC LIMIT 500`);
 	const online = {}, week = {};
 	for (const r of rows) for (const c of r.online ? [online, week] : [week]) {
-		c[r.gfx & 3] = (c[r.gfx & 3] || 0) + 1;
+		const k = r.gfx & 16 ? 4 : r.gfx & 3;   // 16 : Montre en temps réel
+		c[k] = (c[k] || 0) + 1;
 		if (r.gfx & 4) c.hd = (c.hd || 0) + 1;
 		c.all = (c.all || 0) + 1;
 	}

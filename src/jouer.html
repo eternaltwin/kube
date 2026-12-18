@@ -106,6 +106,13 @@
 		<label class="adminonly" title="Vous voyez les autres joueurs, eux ne vous voient pas (ni vous, ni votre pseudo, ni vos gestes)"><input type="checkbox" id="opt-vanish"> Invisible</label>
 		<label class="adminonly" title="Le sol des îles devient transparent : on voit ce qu'il y a dedans (filons, grottes, kubes posés). En test anti-triche, les filons cachés aux joueurs restent cachés"><input type="checkbox" id="opt-xray"> Rayons X</label>
 		<label class="adminonly" title="Les contrôles de l'anti-triche s'appliquent à vous comme à un joueur : vitesse, vol, nage, murs, portée, cadence, temps réel. Pour les essayer avec le vol et la vitesse de marche ; les infractions sont notées dans l'admin. Vos téléportations d'admin sont alors refusées. La partie se recharge."><input type="checkbox" id="opt-actest"> Anti-triche sur moi</label>
+		<label class="adminonly" title="Montre en mode Temps réel : fait défiler l'heure de Paris plus vite, pour voir passer le jour, le coucher et la nuit. Pour vous seul, oublié au rechargement de la page">Heure accélérée <select id="opt-rtspeed">
+				<option value="1">Non (heure réelle)</option>
+				<option value="60">×60 (1 min par seconde)</option>
+				<option value="600">×600 (10 min par seconde)</option>
+				<option value="1800">×1800 (30 min par seconde)</option>
+				<option value="3600">×3600 (1 h par seconde)</option>
+			</select> <b id="opt-rtspeed-val"></b></label>
 		<label class="adminonly">Vitesse de marche <input type="range" id="opt-speed" min="1" max="10" step="0.5" value="1"> <b id="opt-speed-val">×1</b></label>
 		<span class="give adminonly">Jetons : <input type="number" id="opt-tokens" min="1" max="100000" value="100"> <a href="#" id="opt-give">Se donner</a></span>
 		<span class="give adminonly" title="Ajoute des kubes à votre inventaire (au-delà de la taille du sac si besoin), ou les en retire">Kubes : <select id="opt-kube"></select> <input type="number" id="opt-kube-n" min="1" max="999" value="20"> <a href="#" id="opt-kube-give">Se donner</a> · <a href="#" id="opt-kube-take" title="Retire ce nombre de kubes de votre inventaire (tous s'il y en a moins)">Se retirer</a></span>

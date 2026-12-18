@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { buildBlockTable, K_SOLID, K_ALPHA, K_SPECIAL, K_INVISIBLE, B } from '../../src/js/blocks.js';
 import { FACES, LAVA_LEVEL, LIGHT_LEVEL } from '../../src/js/chunkbuild.js';
+import { luxAt } from '../../src/js/soleil.js';
 
 const ZS = 32;                    // hauteur du monde
 export const FOG_D2 = 8160;       // brouillard opaque à ~90 kubes (renderer.js, fogD2)
@@ -100,6 +101,12 @@ export const LUX = [null,
 	{ az: 2.6, el: 0.2, sunCol: [1.75, 1.15, 0.72], amb: [0.3, 0.3, 0.48], top: [0.12, 0.12, 0.32], hor: [0.68, 0.46, 0.4], sun: 0.5, exp: 0.85 * 0.8, night: 0 },
 	{ az: 0.9, el: 0.62, sunCol: [0.42, 0.55, 0.95], amb: [0.07, 0.1, 0.22], top: [0.004, 0.007, 0.03], hor: [0.03, 0.05, 0.13], sun: 0.5, exp: 1.9, night: 1 },
 ].map(P => P && { ...P, dir: [Math.cos(P.az) * Math.cos(P.el), Math.sin(P.az) * Math.cos(P.el), Math.sin(P.el)] });
+// 4e éclairage, « Temps réel » : celui de l'heure de Paris à l'instant rt de la photo (ms, envoyé par le jeu), calculé comme dans
+// le jeu (soleil.js : position du soleil, passage du jour à la nuit ; la lumière de base y est déjà comprise, d'où sun : 1)
+export function luxReal(rt) {
+	const P = luxAt(rt);
+	return { ...P, sun: 1, dir: [Math.cos(P.az) * Math.cos(P.el), Math.sin(P.az) * Math.cos(P.el), Math.sin(P.el)] };
+}
 const SHADOW_R = 72;   // la carte d'ombre du jeu couvre 72 kubes autour de la caméra (renderer.js, SHR)
 
 // ------------------------------------------------------------------ rendu témoin
@@ -144,18 +151,20 @@ function glowLevels(vol, blocks) {
 }
 
 // lux : éclairages de la Montre à calculer (le serveur connaît celui de la photo : un seul ; sans Montre : aucun)
-export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = reference(), lux = [1, 2, 3] } = {}) {
+// rt : instant de la photo, pour l'éclairage 4 (Temps réel)
+export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = reference(), lux = [1, 2, 3], rt = null } = {}) {
+	const LX = rt != null ? [...LUX.slice(0, 4), luxReal(rt)] : LUX;
 	const { levels, blocks } = ref, maxLod = levels.length - 1, water = B.BWater, lava = B.BLava;
 	const { x0, y0, S, data } = vol, SS = S * S, maxD = Math.sqrt(fogD2);
 	const fx = Math.cos(cam.angle), fy = Math.sin(cam.angle);
 	const p = Math.atan(cam.angleZ || 0), cp = Math.cos(p), sp = Math.sin(p);
 	const Fx = cp * fx, Fy = cp * fy, Fz = sp, Ux = -sp * fx, Uy = -sp * fy, Uz = cp, Rx = -fy, Ry = fx;
 	const n = W * H, col = new Float32Array(n * 3), fog = new Float32Array(n), cls = new Int8Array(n).fill(-1), kind = new Uint8Array(n);
-	const tiles = new Int16Array(n).fill(-1), amb = new Float32Array(n * 3), sun = [0, 1, 2, 3].map(q => lux.includes(q) ? new Float32Array(n * 3) : null);
+	const tiles = new Int16Array(n).fill(-1), amb = new Float32Array(n * 3), sun = [0, 1, 2, 3, 4].map(q => lux.includes(q) && LX[q] ? new Float32Array(n * 3) : null);
 	// lumière de la lave et des kubes Lumière (Montre seulement) : glow[q], la part reçue (couleur du kube comprise), avant exposition
-	const GL = lux.length ? glowLevels(vol, blocks) : null, glow = [0, 1, 2, 3].map(q => GL && lux.includes(q) ? new Float32Array(n * 3) : null);
-	// la nuit, un kube Lumière brille de lui-même (renderer.js : alb * 1,6) : pas comparé
-	const lightNight = lux.includes(3) ? B.BLight : -1;
+	const GL = lux.length ? glowLevels(vol, blocks) : null, glow = [0, 1, 2, 3, 4].map(q => GL && lux.includes(q) && LX[q] ? new Float32Array(n * 3) : null);
+	// la nuit, un kube Lumière brille de lui-même (renderer.js : alb * 1,6) : pas comparé (temps réel : dès que la nuit commence)
+	const lightNight = lux.some(q => LX[q] && LX[q].night > 0) ? B.BLight : -1;
 	const pixAng = 2 / (cam.sx * W);   // largeur d'un pixel témoin à 1 kube de distance
 	const leafy = new Uint8Array(blocks.length);
 	for (const bk of blocks) if (bk && /^(Feuilles|Lianes|Herbes)/.test(bk.label)) leafy[bk.id] = 1;
@@ -267,7 +276,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// lumière de la Montre sur le point touché (renderer.js, lux) : ambiance selon la face et l'ombrage du kube (occlusion),
 	// soleil selon l'angle et l'ombre portée (rayon vers l'astre, dans la zone de la carte d'ombre du jeu)
 	// (ombre : une fois par face de kube dans un pixel, les autres points du pixel sur la même face la reprennent)
-	const visMemo = [null, { cell: -1, vis: 1 }, { cell: -1, vis: 1 }, { cell: -1, vis: 1 }];
+	const visMemo = [null, { cell: -1, vis: 1 }, { cell: -1, vis: 1 }, { cell: -1, vis: 1 }, { cell: -1, vis: 1 }];
 	// lueur reçue au point touché, par canal (0 lave, 1 Lumière) : chaque coin de la face prend la moyenne des 4 cases devant lui
 	// (sans les kubes pleins non éclairés), arrondie à 1/255 comme le sommet envoyé à la carte graphique ; entre les coins, interpolée
 	const glowCell = (L, x, y, z) => {
@@ -310,7 +319,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	};
 	let direct = 0;   // soleil direct reçu par le dernier point (sans la part à travers les feuilles) : sunOf
 	const sunOf = (q, N, dx, dy, dz) => {
-		const P = LUX[q], ndl = N[0] * P.dir[0] + N[1] * P.dir[1] + N[2] * P.dir[2];
+		const P = LX[q], ndl = N[0] * P.dir[0] + N[1] * P.dir[1] + N[2] * P.dir[2];
 		direct = 0;
 		if (ndl <= 0 && !hit.leaf) return 0;
 		let vis = 1;
@@ -327,7 +336,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
 		const k = py * W + px, m = ss * ss;
 		let nb = 0, nsky = 0, nw = 0, r = 0, g = 0, b = 0, fg = 0, c = -1, tl = -1;
-		visMemo[1].cell = visMemo[2].cell = visMemo[3].cell = -1;
+		visMemo[1].cell = visMemo[2].cell = visMemo[3].cell = visMemo[4].cell = -1;
 		for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) {
 			const nx = ((px + (i + 0.5) / ss) / W) * 2 - 1, ny = 1 - ((py + (j + 0.5) / ss) / H) * 2;
 			let dx = Fx + Rx * nx / cam.sx + Ux * ny / cam.sy, dy = Fy + Ry * nx / cam.sx + Uy * ny / cam.sy, dz = Fz + Uz * ny / cam.sy;
@@ -350,7 +359,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 					const sv = sunOf(q, N, dx, dy, dz);
 					sun[q][k * 3] += lr * sv; sun[q][k * 3 + 1] += lg * sv; sun[q][k * 3 + 2] += lb * sv;
 					if (g0 || g1) {
-						const sl = 1 - 0.75 * Math.min(1, direct * 2.5) * (1 - LUX[q].night), G = glow[q];
+						const sl = 1 - 0.75 * Math.min(1, direct * 2.5) * (1 - LX[q].night), G = glow[q];
 						G[k * 3] += lr * (g0 + g1) * sl; G[k * 3 + 1] += lg * (0.55 * g0 + 0.86 * g1) * sl; G[k * 3 + 2] += lb * (0.2 * g0 + 0.62 * g1) * sl;
 					}
 				}
@@ -378,7 +387,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// soleil (ou lune) de l'éclairage q reçu en un point d'une face f : -1 si la face ne lui fait pas face, sinon la part qui passe
 	// (ombre portée, comme sunOf)
 	const sunVis = (q, x, y, z, f) => {
-		const P = LUX[q], N = FACES[f].n;
+		const P = LX[q], N = FACES[f].n;
 		if (N[0] * P.dir[0] + N[1] * P.dir[1] + N[2] * P.dir[2] <= 0) return -1;
 		if ((x - cam.x) * (x - cam.x) + (y - cam.y) * (y - cam.y) >= SHADOW_R * SHADOW_R) return 1;
 		return 1 - cast(x + N[0] * 0.04 + P.dir[0] * 0.02, y + N[1] * 0.04 + P.dir[1] * 0.02, z + N[2] * 0.04 + P.dir[2] * 0.02, P.dir[0], P.dir[1], P.dir[2], SHADOW_R * 1.5, 2);
@@ -386,7 +395,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// tuiles des feuillages pleins (Feuilles..., ni trous ni transparence) : avec la Montre, ils ondulent et le soleil les traverse
 	const leafTiles = new Set();
 	for (const bk of blocks) if (bk && leafy[bk.id]) { leafTiles.add(bk.up); leafTiles.add(bk.down); leafTiles.add(bk.side); }
-	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam, probe, sunVis, atlas: levels[0], leafy, leafTiles };
+	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam, probe, sunVis, atlas: levels[0], leafy, leafTiles, LX };
 }
 
 // Ce que le témoin ne dessine pas (autres joueurs, avec une marge pour leur mouvement) : boîtes { x0, y0, z0, x1, y1, z1 } en
@@ -546,7 +555,7 @@ function prepBase(t, P) {
 // (vignette, saturation, courbe défaites), doit valoir a x (ambiance + r x soleil) pour chaque pixel.
 // decl : réglages « Lumière » envoyés par le jeu avec la photo { exp, sun, amb, sat } (sinon : estimés)
 function prepLux(t, P, q, tune, decl) {
-	const { W, H, kind, fog, cls, tiles, alpha, amb, sun } = t, n = W * H, L = LUX[q];
+	const { W, H, kind, fog, cls, tiles, alpha, amb, sun } = t, n = W * H, L = (t.LX || LUX)[q];
 	const ambC = L.amb, sunC = L.sunCol.map(v => v * L.sun);
 	// lueur des kubes : ajoutée à la lumière (a la multiplie, et a contient le réglage « Ombres », que la lueur ne suit pas)
 	const Gq = t.glow && t.glow[q], gw = decl ? 1 / decl.amb : 1;
@@ -688,13 +697,14 @@ export const TUNE = {
 	frac: 0.15, pixMin: 0.15,         // part de pixels de kubes qui ne collent pas (jugée s'il y en a assez)
 	lcMin: -0.15,                     // sans Montre : lumière d'une orientation de face, au plus 14 % sous celle du témoin
 	blob: 0.02,                       // plus grande tache qui ne colle pas, en part de toute l'image (collage, retouche)
-	// lectures essayées : la Montre (lux1 à lux3) seulement si le joueur l'a (le serveur le sait)
-	models: ['base', 'lux1', 'lux2', 'lux3'],
+	// lectures essayées : la Montre (lux1 à lux4) seulement si le joueur l'a (le serveur le sait) ; lux4 (temps réel) : seulement
+	// avec l'instant de la photo (renderTemoin, rt)
+	models: ['base', 'lux1', 'lux2', 'lux3', 'lux4'],
 	// avec la Montre, les feuillages laissent passer le soleil : le témoin les rend moins bien
 	// (et la lumière restante, les textures : la lumière calculée n'est pas parfaite, occlusion des coins non comprise)
-	lux1: null, lux2: null, lux3: null,
+	lux1: null, lux2: null, lux3: null, lux4: null,
 };
-TUNE.lux1 = TUNE.lux2 = TUNE.lux3 = { alphaPix: 2, light: [[-0.45, 0.3], [-0.55, 0.3]], tileChroma: 0.5, tileRef0: 1, tileLum: 1.3, skyGrey: 0.6, skyModelChroma: 0.25, skyModelLum: 0.35,
+TUNE.lux1 = TUNE.lux2 = TUNE.lux3 = TUNE.lux4 = { alphaPix: 2, light: [[-0.45, 0.3], [-0.55, 0.3]], tileChroma: 0.5, tileRef0: 1, tileLum: 1.3, skyGrey: 0.6, skyModelChroma: 0.25, skyModelLum: 0.35,
 	aMin: 0.45, aMax: 2.5, leafChroma: 1.3 };   // luminosité mesurée : de 0,45 à 2,5 fois celle des réglages du joueur
 // dessin des textures (detailCheck) : écart toléré entre les rapports de clarté (log) ; contraste minimal d'une paire jugée
 TUNE.detailErr = 0.35; TUNE.detailContrast = 0.12;
@@ -718,7 +728,7 @@ export function strictTune(tune, k) {
 		return o;
 	};
 	const out = tight(tune);
-	for (const q of ['lux1', 'lux2', 'lux3']) if (tune[q]) out[q] = tight(tune[q]);
+	for (const q of ['lux1', 'lux2', 'lux3', 'lux4']) if (tune[q]) out[q] = tight(tune[q]);
 	return out;
 }
 
@@ -732,7 +742,7 @@ export function strictTune(tune, k) {
 // Renvoie { pairs, bad, frac, tiles: [{ tile, pairs, bad }] } : paires de texels jugées (assez contrastées), celles qui ne collent pas
 export function detailCheck(t, img, P, fx, decl, tune = TUNE) {
 	const { W, H, kind, tiles, alpha, fog, cam, probe, atlas } = t, sw = img.w, sh = img.h, D = img.data;
-	const L = fx ? LUX[fx] : null, sat = fx ? Math.max(1.06 * (decl ? decl.sat : 1), 0.05) : 1;
+	const L = fx ? (t.LX || LUX)[fx] : null, sat = fx ? Math.max(1.06 * (decl ? decl.sat : 1), 0.05) : 1;
 	if (fx && sat < 0.35) return null;   // couleurs presque coupées : clarté de la photo trop instable
 	// halo de la Montre (bloomOf) : là où il y en a, pas de mesure
 	let vig = null, bl = null;

@@ -167,7 +167,7 @@ export async function poll(ctx) {
 		const tpn = tpd >= 2 && tpd <= TP_CHAIN && await blockNear(ctx, B_TELEPORT, tp[0], tp[1], tp[2], 1, 2, 1) ? Math.max(1, Math.min(3, ctx.int('tpn', 1))) : 0;
 		correct = await checkPosition(ctx, me, x, y, z, tp);   // vitesse, vol, nage, murs (anticheat.mjs)
 		if (correct) { [x, y, z] = correct; markFixed(me.id); }
-		const gfx = Number.isInteger(input.g) && input.g >= 8 && input.g < 16 ? input.g : null;   // rendu, s'il a changé
+		const gfx = Number.isInteger(input.g) && input.g >= 8 && input.g < 32 && (input.g & 16 ? !(input.g & 3) : true) ? input.g : null;   // rendu, s'il a changé
 		const hide = !empty(input.hide) ? 1 : 0;   // case « Joueurs » décochée : il ne voit personne et personne ne le voit
 		// distance comptée par le serveur : un pas normal accepté (pas un téléport, pas une correction)
 		const d = old ? Math.hypot(x - old[0], y - old[1]) : 0;
