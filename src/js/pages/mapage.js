@@ -1,17 +1,22 @@
-// Page « Ma page » (mapage.html, aussi joueur?u=pseudo) : statistiques, récompenses, équipement, collection, photos.
+// Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
 import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, RENT_SOON } from '../save.js';
 import { buildBlockTable } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
 import { esc, kubeColor, fmtPts, dateTime } from '../text.js';
-// page d'un autre joueur (joueur?u=pseudo, même fichier) : comme la fiche d'origine, lisible par tous ; jamais sa position
-const otherName = new URLSearchParams(location.search).get('u');
-const other = otherName && otherName.toLowerCase() !== (loadWallet().pseudo || '').toLowerCase() ? otherName : null;
+// page d'un autre joueur (même fichier) : comme la fiche d'origine, lisible par tous ; jamais sa position. Le joueur est donné par
+// son numéro (joueur?id=N), par son compte Eternaltwin (joueur?etwin=..., lien du profil Eternaltwin) ou par son pseudo (joueur?u=...,
+// anciens liens) ; une fois la fiche lue, l'adresse devient joueur?id=N
+const qs = new URLSearchParams(location.search), me0 = loadWallet();
+const otherId = Math.trunc(Number(qs.get('id'))) || 0, otherEtwin = qs.get('etwin') || '', otherName = qs.get('u') || '';
+const other = otherId > 0 ? (otherId !== me0.id ? { id: otherId } : null)
+	: /^[0-9a-f-]{36}$/i.test(otherEtwin) ? { etwin: otherEtwin }
+	: otherName && otherName.toLowerCase() !== (me0.pseudo || '').toLowerCase() ? { u: otherName } : null;
 const onJoueur = /\/joueur$/.test(location.pathname);
-if (other && !onJoueur) location.replace('joueur?u=' + encodeURIComponent(other));   // ancienne adresse mapage?u=
+if (other && !onJoueur) location.replace('joueur?' + new URLSearchParams(other));   // ancienne adresse mapage?u=
 else if (!other && onJoueur) location.replace('mapage');                            // sa propre fiche : Ma page
-else if (other) { prefetch('player_page', { u: other }); prefetch('rewards'); }
+else if (other) { prefetch('player_page', other); prefetch('rewards'); }
 else if (loadWallet().id) { prefetch('rewards'); prefetch('photo_list'); }
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
@@ -19,8 +24,11 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	siteChrome({ active: other ? '' : 'mapage' });
 	let P = null;
 	if (other) {
-		try { P = await api('player_page', { u: other }); }
+		try { P = await api('player_page', other); }
 		catch (e) { document.getElementById('page').innerHTML = `<p style="margin:20px">${e.message}</p>`; throw e; }
+		// sa propre fiche, retrouvée par son compte Eternaltwin : Ma page ; sinon l'adresse prend le numéro du joueur (lien à partager)
+		if (P.player.id && P.player.id === loadWallet().id) { location.replace('mapage'); throw new Error('Ma page'); }
+		if (P.player.id && !other.id) history.replaceState(null, '', 'joueur?id=' + P.player.id);
 		document.title = 'Kube - Fiche de ' + P.player.pseudo;
 		for (const id of ['avatarset', 'reset']) document.getElementById(id).closest('p').style.display = 'none';
 		// fiche d'un autre joueur : pas sa Garde-robe, mais un bouton pour lui écrire (joueur inscrit et connecté)

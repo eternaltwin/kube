@@ -54,6 +54,11 @@ export function siteRouter() {
 	});
 	r.get(/^\/admin\/(?:index\.html)?$/, (req, res) => res.redirect(301, BASE + 'admin'));
 
+	// fiche d'un joueur par son compte Eternaltwin : adresse donnée à Eternaltwin (« user_uri » de l'application, modèle
+	// https://kube.eternaltwin.org/joueur/{user_id}) pour aller de son profil Eternaltwin à sa fiche Kube
+	r.get(/^\/joueur\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/, (req, res) =>
+		res.redirect(302, BASE + 'joueur?etwin=' + req.params[0]));
+
 	// fichiers construits (assets/), images, textures, favicon, manifest : tout public/ sauf les pages (servies ci-dessous)
 	r.use(files(DIST));
 

@@ -128,7 +128,7 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 			if (g) { g.ids.push(r.id); if (!g.actors.includes(r.actor)) g.actors.push(r.actor); continue; }
 		}
 		const it = { ids: [r.id], kind: r.kind, unread: !r.seen, date: ts(r.created_at) };
-		if (r.actor_id !== null) it.actors = [r.actor];
+		if (r.actor_id !== null) Object.assign(it, { actors: [r.actor], actorId: r.actor_id });   // actorId : le premier, pour le lien vers sa fiche
 		if (r.photo_id !== null) Object.assign(it, { photo: r.photo_id, title: r.title, thumb: `uploads/photos/${r.photo_id}_t.jpg` });
 		if (r.text !== null && r.text !== undefined) it.text = excerpt(r.text, 80);
 		if (r.kind === 'rent') Object.assign(it, { zx: r.zx, zy: r.zy, until: r.ref * 1000 });

@@ -92,6 +92,6 @@ else if (requireRegistered()) {
 				s.spawn = null; s.px = zx * 32 + 16.5; s.py = zy * 32 + 16.5; s.pz = 31; s.dayStart = null; go(null);
 			}, false, manager ? `louer?zx=${zx}&zy=${zy}` : null,
 			// pour tous : « Louée par <pseudo> » et le temps restant, sur une ligne
-			left, `<a href="${userPage(r.owner || w.pseudo)}">${esc(r.owner || w.pseudo)}</a>`);
+			left, `<a href="${userPage(r.owner || w.pseudo, r.ownerId || w.id)}">${esc(r.owner || w.pseudo)}</a>`);
 	}
 }

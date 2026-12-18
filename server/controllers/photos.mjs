@@ -99,13 +99,13 @@ export async function photoGallery(ctx) {
 	const per = 40, page = Math.max(0, Math.min(1000, ctx.int('page')));
 	const where = 'ph.hidden = 0 AND p.banned = 0';
 	const total = await ctx.db.val(`SELECT COUNT(*) FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ${where}`);
-	const rows = await ctx.db.all(`SELECT ph.id, ph.title, ph.zx, ph.zy, ph.private, ph.created_at, p.pseudo, ${COUNTS}
+	const rows = await ctx.db.all(`SELECT ph.id, ph.title, ph.zx, ph.zy, ph.private, ph.created_at, p.pseudo, p.id AS pid, ${COUNTS}
 		FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ${where} ORDER BY ${sort} LIMIT ? OFFSET ?`, [per, page * per]);
 	// photos privées : sans leurs coordonnées, comme partout ailleurs
 	return {
 		total, per,
 		photos: rows.map(r => ({
-			id: r.id, title: r.title, author: r.pseudo, zx: r.private ? null : r.zx, zy: r.private ? null : r.zy, date: ts(r.created_at),
+			id: r.id, title: r.title, author: r.pseudo, authorId: r.pid, zx: r.private ? null : r.zx, zy: r.private ? null : r.zy, date: ts(r.created_at),
 			thumb: thumbOf(r.id), likes: r.likes, comments: r.comments,
 		})),
 	};
@@ -146,7 +146,7 @@ async function photoOut(ctx, me, id) {
 		photo: {
 			id: ph.id, title: ph.title, private: !!ph.private, zx: hidePos ? null : ph.zx, zy: hidePos ? null : ph.zy, w: ph.w, h: ph.h,
 			img: `uploads/photos/${ph.id}.jpg`, author: ph.pseudo, authorId: ph.player_id, date: ts(ph.created_at), likes: likes.map(l => l.pseudo),
-			comments: comments.map(c => ({ id: c.id, author: c.pseudo, avatar: avatarUrl({ id: c.pid, avatar: c.avatar }), date: ts(c.created_at), text: c.text })),
+			comments: comments.map(c => ({ id: c.id, author: c.pseudo, pid: c.pid, avatar: avatarUrl({ id: c.pid, avatar: c.avatar }), date: ts(c.created_at), text: c.text })),
 		},
 	};
 }

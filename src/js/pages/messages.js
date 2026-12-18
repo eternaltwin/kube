@@ -24,7 +24,7 @@ const date = d => {
 	if (t.toDateString() === new Date(now - 864e5).toDateString()) return `Hier, ${time}`;
 	return t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(t.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }) + `, ${time}`;
 };
-const who = name => name === 'Administration' ? '<b class="admin">Administration</b>' : `<a href="${userPage(name)}">${esc(name)}</a>`;
+const who = (name, id) => name === 'Administration' ? '<b class="admin">Administration</b>' : `<a href="${userPage(name, id)}">${esc(name)}</a>`;
 const oops = e => sitePopup(`<p>${esc(e.message)}</p>`);
 const smileys = id => `<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
 function bindEditor(root) {
@@ -97,7 +97,7 @@ async function readThread() {
 		${t.posts.map((p, i) => `<tr class="${i % 2 ? 'even' : ''}"><td class="tdwithshad"><div class="bgmailermessage" id="m${p.id}">
 			<div class="usernameavatar">
 				<div class="avatar40"><div class="corneravatar40"></div><img src="${p.avatar || 'img/muxxu/basic/avatar.gif'}" alt=""></div>
-				<p class="username${p.admin ? ' admin' : ''}">${p.admin ? 'Administration' : who(p.author)}</p>
+				<p class="username${p.admin ? ' admin' : ''}">${p.admin ? 'Administration' : who(p.author, p.pid)}</p>
 				<p class="date">${date(p.date)}</p>
 			</div>
 			<div class="messagemail${p.text === null ? ' hidden' : ''}">${p.text === null ? 'Message masqué par la modération.' : formatPost(p.text, true, true)}</div>

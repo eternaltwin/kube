@@ -1,4 +1,4 @@
-// Page publique d'un joueur (joueur?u=pseudo), comme la fiche d'origine (kube.muxxu.com/user/N) : statistiques, récompenses,
+// Page publique d'un joueur (joueur?id=N), comme la fiche d'origine (kube.muxxu.com/user/N) : statistiques, récompenses,
 // équipement, collection, zones louées et photos ; JAMAIS sa position ni son inventaire.
 import { fail } from '../core/context.mjs';
 import { jdec, int, float, obj, vals, ts } from '../core/values.mjs';
@@ -6,8 +6,20 @@ import { foundGet, discoveredGet } from '../game/anticheat.mjs';
 import { rentalsAll } from '../game/zones.mjs';
 import { avatarUrl, me as meOf, rewardPoints, chatColorOf } from '../game/players.mjs';
 
+// Le joueur est donné par son numéro (id), le seul repère qui ne change jamais ; ou par son compte Eternaltwin (etwin : lien depuis
+// le profil Eternaltwin, où les noms ne sont pas uniques) ; ou par son pseudo (u : anciens liens, @pseudo du forum). Les pseudos de
+// Kube restent uniques (un nom déjà pris reçoit un nombre au bout à l'inscription), mais une fiche ne se repère plus par eux.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+async function playerOf(ctx) {
+	const id = ctx.int('id'), etwin = ctx.str('etwin', 36).toLowerCase(), u = ctx.str('u', 30);
+	if (id > 0 && id < 2 ** 31) return ctx.db.one('SELECT * FROM players WHERE id = ? AND banned = 0', [id]);
+	if (UUID_RE.test(etwin)) return ctx.db.one('SELECT * FROM players WHERE etwin_id = ? AND banned = 0', [etwin]);
+	if (u !== '') return ctx.db.one('SELECT * FROM players WHERE LOWER(pseudo) = LOWER(?) AND banned = 0', [u]);
+	return null;
+}
+
 export async function playerPage(ctx) {
-	const p = await ctx.db.one('SELECT * FROM players WHERE LOWER(pseudo) = LOWER(?) AND banned = 0', [ctx.str('u', 30)]);
+	const p = await playerOf(ctx);
 	if (!p) fail('Ce joueur n\'existe pas.', 404);
 	const s = obj(jdec(p.state, {})), st = obj(s.stats);
 	const admin = !!p.is_admin;
@@ -28,7 +40,7 @@ export async function playerPage(ctx) {
 		photos: nPhotos, exiles: int(p.exiles_total ?? 0),
 	};
 	return {
-		player: { pseudo: p.pseudo, avatar: avatarUrl(p), admin, guest: !!p.is_guest, points: rewardPoints(p),
+		player: { id: p.id, pseudo: p.pseudo, avatar: avatarUrl(p), admin, guest: !!p.is_guest, points: rewardPoints(p),
 			...(c => c ? { color: c[2], colorName: c[3] } : {})(chatColorOf(p)) },   // points de récompenses, couleur du pseudo (un kube)
 		state: {
 			created: ts(p.created_at), stats,
@@ -92,7 +104,7 @@ export async function ranking(ctx) {
 	if (!Object.hasOwn(RANKS, cat)) fail('Classement inconnu.');
 	const [c, me] = await Promise.all([rankList(ctx, cat), meOf(ctx)]);
 	const idx = me ? c.list.findIndex(r => r.id === me.id) : -1;
-	const out = r => ({ pseudo: r.pseudo, avatar: r.avatar, n: r.n, rank: r.rank, me: !!me && r.id === me.id });
+	const out = r => ({ id: r.id, pseudo: r.pseudo, avatar: r.avatar, n: r.n, rank: r.rank, me: !!me && r.id === me.id });
 	// pages de RANK_PAGE joueurs ; sans page demandée : celle du joueur connecté (la première s'il n'est pas classé)
 	const pages = Math.max(1, Math.ceil(c.list.length / RANK_PAGE)), mePage = idx >= 0 ? Math.floor(idx / RANK_PAGE) + 1 : 0;
 	const page = Math.min(Math.max(1, ctx.int('page') || mePage || 1), pages);

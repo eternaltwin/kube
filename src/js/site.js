@@ -291,10 +291,13 @@ export function sitePopup(html, buttons = [['Continuer', null]]) {
 	return ov;
 }
 
-// lien vers la page d'un joueur (forum, photos...) : la sienne, ou la fiche publique d'un autre (joueur?u=pseudo)
-export function userPage(name) {
+// lien vers la page d'un joueur (forum, photos...) : la sienne (Ma page), ou la fiche publique d'un autre, par son numéro de
+// joueur (joueur?id=N) quand le serveur le donne, sinon par son pseudo (joueur?u=pseudo, que la fiche remplace par son numéro)
+export function userPage(name, id) {
 	if (!name || name === 'Modération') return '#';
-	return name.toLowerCase() === (loadWallet().pseudo || '').toLowerCase() ? 'mapage' : 'joueur?u=' + encodeURIComponent(name);
+	const w = loadWallet();
+	const mine = id && w.id ? id === w.id : name.toLowerCase() === (w.pseudo || '').toLowerCase();
+	return mine ? 'mapage' : id ? 'joueur?id=' + id : 'joueur?u=' + encodeURIComponent(name);
 }
 
 export function requireRegistered() {

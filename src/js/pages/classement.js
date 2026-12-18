@@ -20,7 +20,7 @@ const nf = n => Number(n).toLocaleString('fr-FR');
 const box = document.getElementById('rank');
 const medal = r => r <= 3 ? `<span class="podium p${r}">${r}</span>` : r;
 const row = p => `<tr class="${p.me ? 'me' : ''}${p.rank <= 3 ? ' top top' + p.rank : ''}"><td class="rk">${medal(p.rank)}</td>
-	<td class="who"><a href="${userPage(p.pseudo)}"><img src="${p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt="" class="avatar">${esc(p.pseudo)}</a>${p.me ? ' <small>(vous)</small>' : ''}</td>
+	<td class="who"><a href="${userPage(p.pseudo, p.id)}"><img src="${p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt="" class="avatar">${esc(p.pseudo)}</a>${p.me ? ' <small>(vous)</small>' : ''}</td>
 	<td class="num">${cat === 'points' ? fmtPts(p.n) : nf(p.n)}</td></tr>`;   // points : « 1.494 pts », comme au forum
 // adresse d'une page : la catégorie (sauf la première) et la page demandée (pas celle choisie d'office)
 const href = (c, p) => { const s = new URLSearchParams(); if (c !== 'points') s.set('c', c); if (p) s.set('p', p); return 'classement' + (String(s) ? '?' + s : ''); };

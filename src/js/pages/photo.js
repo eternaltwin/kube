@@ -39,7 +39,7 @@ if (visitor || requireRegistered()) {
 		box.innerHTML = `
 		<h1><p class="name">${esc(p.title)} ${p.zx == null ? '' : `<span class="pos">[${p.zx}] [${p.zy}]</span>`}</p><img src="img/h1.gif" alt=""></h1>
 		${privNote(p)}
-		<p>Photo prise le ${taken(p.date)} par <a href="${userPage(p.author)}">${esc(p.author)}</a> :</p>
+		<p>Photo prise le ${taken(p.date)} par <a href="${userPage(p.author, p.authorId)}">${esc(p.author)}</a> :</p>
 		<div class="thephoto"><a href="${p.img}" target="_blank"><img src="${p.img}" alt=""></a></div>
 		<div class="clear"></div>
 		<div class="photoactions">
@@ -54,7 +54,7 @@ if (visitor || requireRegistered()) {
 			<ul class="msg">${p.comments.map((c, i) => `<li class="${i % 2 ? 'even' : ''}"><div class="msgcont"><div class="separator">
 				<div class="header">
 					<div class="avatar40"><div class="corneravatar40"></div><img src="${c.avatar ? esc(c.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></div>
-					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author)}">${esc(c.author)}</a></p></div><p class="second"></p></div>
+					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author, c.pid)}">${esc(c.author)}</a></p></div><p class="second"></p></div>
 					<p class="date">${taken(c.date)}${c.author === me || isAdmin ? ` · <a href="#" data-del="${c.id}">effacer</a>` : ''}</p>
 				</div>
 				<div class="contentforum">${formatPost(c.text, false, true)}</div>

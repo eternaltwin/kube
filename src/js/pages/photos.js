@@ -29,7 +29,7 @@ if ((net.online && !net.logged && !isRegistered()) || requireRegistered()) {
 			<a href="photo?id=${p.id}"><img src="${p.thumb}" width="100" height="75" alt=""></a>
 			${p.likes || p.comments ? `<span class="photometa">${p.likes ? `<img src="img/icons/heart.svg" alt="">${p.likes}` : ''}${p.comments ? `<img src="img/icons/comment.svg" alt="">${p.comments}` : ''}</span>` : ''}
 			<p><a href="photo?id=${p.id}">${esc(p.title)}</a></p>
-			<p class="by"><a href="${userPage(p.author)}" onclick="event.stopPropagation()">${esc(p.author)}</a> · ${short(p.date)}</p></li>`).join('')
+			<p class="by"><a href="${userPage(p.author, p.authorId)}" onclick="event.stopPropagation()">${esc(p.author)}</a> · ${short(p.date)}</p></li>`).join('')
 			: '<li style="background:none;cursor:default"><img src="img/loc/fr/nophoto.gif" alt=""></li>';
 		const n = Math.ceil(r.total / r.per);
 		document.getElementById('pages').innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => i === page ? `<b>${i + 1}</b>` : `<a href="#" data-p="${i}">${i + 1}</a>`).join(' ') : '';

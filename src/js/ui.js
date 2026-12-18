@@ -298,7 +298,7 @@ export class UI {
 			const sees = mine || (rent.rights || []).some(r => r.sleep && (r.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
 			const time = rentTime(left);
 			// pseudo du locataire : sa page (la sienne : Ma page), dans un autre onglet
-			const page = owner.toLowerCase() === (w.pseudo || '').toLowerCase() ? 'mapage' : 'joueur?u=' + encodeURIComponent(owner);
+			const page = !rent.ownerId || rent.ownerId === w.id ? 'mapage' : 'joueur?id=' + rent.ownerId;
 			const who = `<a class="who" href="${page}" target="_blank" rel="noopener" title="Voir la page de ${esc(owner)}">${esc(owner)}</a>`;
 			html += `<div class="pos">${pos}${mine ? ` <a class="button" href="louer?zx=${z.zx}&zy=${z.zy}" target="_blank" rel="noopener">Gérer</a>` : ''}</div>
 				<div class="name">${esc(rent.name || 'Sans nom')}</div>

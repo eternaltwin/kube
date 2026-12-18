@@ -48,7 +48,7 @@ export async function msgThread(ctx) {
 			canReply: others.length > 0 && !(await blockedBy(ctx, me, others.map(o => o.player_id))),
 			posts: posts.map(x => ({
 				id: x.id, date: ts(x.created_at), mine: x.pid === me.id,
-				author: x.as_admin ? 'Administration' : x.pseudo, admin: !!x.as_admin,
+				author: x.as_admin ? 'Administration' : x.pseudo, admin: !!x.as_admin, ...(x.as_admin ? {} : { pid: x.pid }),
 				avatar: x.as_admin ? null : avatarUrl({ id: x.pid, avatar: x.avatar }),
 				text: x.hidden ? null : x.text,   // masqué par la modération
 			})),
