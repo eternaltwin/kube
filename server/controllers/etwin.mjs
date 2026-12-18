@@ -17,6 +17,7 @@ import { gameCfg } from '../game/settings.mjs';
 import { logIn, addTokens, verifyPassword, NO_PASSWORD, guestCookiePlayer, guestCookieClear, loginLimit } from '../game/players.mjs';
 import { isConfigAdmin } from '../game/admins.mjs';
 import { autoSeedBeton } from '../game/beton.mjs';
+import { friendsAtLogin } from '../game/friends.mjs';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -25,6 +26,9 @@ const REFUSALS = {
 	Q1014: 'Confirmez d\'abord votre adresse e-mail sur Eternaltwin.', Q1011: 'La demande de connexion a expiré : recommencez.',
 };
 
+// page où revenir après la connexion : une page du site, la gestion d'une zone (louer?zx=..&zy=..) ou un sujet du forum
+// (forums?t=..), liens « Reconnectez-vous »
+const BACK_RE = /^[a-z]{2,20}(\?zx=-?\d{1,6}&zy=-?\d{1,6}|\?t=\d{1,9})?$/;
 const redirect = url => new Binary('', { ...NO_STORE, Location: url }, 302);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]);
 // page d'erreur (ouverte par le navigateur, pas par le jeu : pas de JSON)
@@ -86,12 +90,15 @@ async function flow(ctx) {
 	// ------------------------------------------------------------ 1. départ vers Eternaltwin
 	if (q.code === undefined && q.error === undefined) {
 		const state = crypto.randomBytes(16).toString('hex');
-		// page où revenir : seulement une page du site (pas une adresse donnée par un lien d'ailleurs)
-		const back = /^[a-z]{2,20}$/.test(str(q.back)) ? str(q.back) : '';
+		// page où revenir : seulement une page du site (pas une adresse donnée par un lien d'ailleurs), ou la gestion d'une zone
+		const back = BACK_RE.test(str(q.back)) ? str(q.back) : '';
 		// link : bouton « Relier ma partie » (partie de visiteur de ce navigateur à relier à ce compte Eternaltwin)
 		s.set('etwin', { state, at: time(), back, link: bool(q.link) });
 		return redirect(E.uri + 'oauth/authorize?' + new URLSearchParams({
-			response_type: 'code', client_id: E.client, redirect_uri: etwinCallback(E, ctx.req), scope: 'base', state,
+			// friends:read : amis Eternaltwin qui jouent à Kube (droits « Mes amis » des zones louées, game/friends.mjs) ; forum:write :
+			// écrire sur le forum relié à celui d'Eternaltwin (game/etforum.mjs)
+			response_type: 'code', client_id: E.client, redirect_uri: etwinCallback(E, ctx.req), state,
+			scope: ['base', E.friends && 'friends:read', E.forum && 'forum:write'].filter(Boolean).join(' '),
 		}));
 	}
 
@@ -105,13 +112,14 @@ async function flow(ctx) {
 		return page('La demande de connexion a expiré : recommencez.', true);
 	if (q.error !== undefined) return page('Connexion avec Eternaltwin annulée.', true);
 
-	let self;
+	let self, token;
 	try {
 		const tok = await etwinHttp('POST', E.api + 'oauth/token',
 			{ Authorization: 'Basic ' + Buffer.from(`${E.client}:${E.secret}`).toString('base64') },
 			{ code: str(q.code), grant_type: 'authorization_code' });
 		if (!tok.access_token) return page(REFUSALS[str(tok.code)] ?? 'Eternaltwin a refusé la connexion.', true);
-		self = await etwinHttp('GET', E.api + 'api/v1/auth/self', { Authorization: 'Bearer ' + tok.access_token });
+		token = String(tok.access_token);
+		self = await etwinHttp('GET', E.api + 'api/v1/auth/self', { Authorization: 'Bearer ' + token });
 	} catch (e) {
 		console.error('Kube etwin :', e.message);
 		return page('Eternaltwin ne répond pas : réessayez dans un moment.', true);
@@ -119,6 +127,8 @@ async function flow(ctx) {
 	const uid = str(self.user?.id);
 	if (self.type !== 'AccessToken' || !UUID_RE.test(uid)) return page('Réponse inattendue d\'Eternaltwin.', true);
 	const name = str(self.user?.display_name?.current?.value);
+	// permissions accordées par le joueur : friends:read, forum:write
+	const friends = { token, friends: self.scopes?.friends_read === true, forum: self.scopes?.forum_write === true };
 
 	// partie à relier : la partie de visiteur de ce navigateur (clé de reprise, cookie KUBEGUEST), seulement avec le bouton
 	// « Relier ma partie » (link). Le visiteur n'est jamais connecté au site avant d'avoir relié sa partie. « Connexion » seul ne
@@ -143,7 +153,8 @@ async function flow(ctx) {
 		p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [cur.id]);
 	} else if (await oldAccounts(ctx)) {
 		// pas encore de joueur Kube, et il reste d'anciens comptes à relier : le site demande lequel (page d'accueil, etwinChoice)
-		s.set('etwinNew', { uid, name, at: time(), back: req.back });
+		// friends : jeton gardé le temps du choix (30 minutes au plus), pour lire ses amis une fois son joueur Kube choisi
+		s.set('etwinNew', { uid, name, at: time(), back: req.back, friends });
 		return redirect(BASE + '#bienvenue');
 	} else {
 		p = await createPlayer(ctx, uid, name);
@@ -151,7 +162,7 @@ async function flow(ctx) {
 		isNew = true;
 	}
 	if (p.banned) return page('Ce compte a été banni.', true);
-	await enter(ctx, p, uid);
+	await enter(ctx, p, uid, friends);
 	return redirect(BASE + (isNew ? 'choisir' : (req.back || 'play')));
 }
 
@@ -168,8 +179,9 @@ async function createPlayer(ctx, uid, name) {
 	return ctx.db.one('SELECT * FROM players WHERE id = ?', [id]);
 }
 
-// connexion au site du joueur relié à ce compte Eternaltwin
-async function enter(ctx, p, uid) {
+// connexion au site du joueur relié à ce compte Eternaltwin ; friends : { token, friends, forum } (jeton d'accès et permissions
+// accordées : amis Eternaltwin, game/friends.mjs ; forum, game/etforum.mjs)
+async function enter(ctx, p, uid, friends) {
 	// administrateur de départ (KUBE_ADMINS) : nommé à sa connexion, puis le béton des zones de départ est posé s'il manque
 	if (!p.is_admin && isConfigAdmin(uid)) {
 		await ctx.db.q('UPDATE players SET is_admin = 1 WHERE id = ?', [p.id]);
@@ -178,6 +190,9 @@ async function enter(ctx, p, uid) {
 	}
 	await logIn(ctx, p);
 	await ctx.db.q('UPDATE players SET last_seen = CURRENT_TIMESTAMP, last_ip = ? WHERE id = ?', [ctx.ip || null, p.id]);
+	// amis Eternaltwin : une panne de ce côté n'empêche jamais d'entrer
+	if (isObj(friends) && typeof friends.token === 'string')
+		await friendsAtLogin(p.id, friends.token, { friends: !!friends.friends, forum: !!friends.forum }).catch(e => console.error('Kube amis :', e.message));
 }
 
 // ------------------------------------------------------------ « nouveau joueur, ou ancien compte ? »
@@ -215,7 +230,7 @@ export async function etwinNew(ctx) {
 	const p = await createPlayer(ctx, v.uid, str(v.name));
 	if (!p) fail('La demande de connexion a expiré : reconnectez-vous avec Eternaltwin.', 409);
 	(await ctx.session()).del('etwinNew');
-	await enter(ctx, p, v.uid);
+	await enter(ctx, p, v.uid, v.friends);
 	return { ok: true, go: 'choisir' };
 }
 
@@ -238,6 +253,6 @@ export async function etwinClaim(ctx) {
 		[v.uid, NO_PASSWORD, p.id]).catch(e => { if (e.code === '23505') return { rowCount: 0 }; throw e; });
 	if (!r.rowCount) fail('Ce compte Kube vient d\'être relié à un autre compte Eternaltwin.', 409);
 	(await ctx.session()).del('etwinNew');
-	await enter(ctx, await ctx.db.one('SELECT * FROM players WHERE id = ?', [p.id]), v.uid);
-	return { ok: true, go: /^[a-z]{2,20}$/.test(str(v.back)) ? str(v.back) : 'play' };
+	await enter(ctx, await ctx.db.one('SELECT * FROM players WHERE id = ?', [p.id]), v.uid, v.friends);
+	return { ok: true, go: BACK_RE.test(str(v.back)) ? str(v.back) : 'play' };
 }

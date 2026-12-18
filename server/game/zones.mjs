@@ -1,18 +1,36 @@
 // Zones 32 x 32 : zones publiques (îles de départ) et zones louées par les joueurs, avec les droits donnés par le locataire.
 import { jdec, ts, bool, sameName } from '../core/values.mjs';
 import { START_ZONES, EXILE_REACH, RENT_REACH, SECRET_SEE } from './constants.mjs';
+import { friendIds, friendsMaybeStale, friendsOn } from './friends.mjs';
 
 export const isPublicZone = (zx, zy) => START_ZONES.some(([x, y]) => x === zx && y === zy);
 
-// locations avec le pseudo du locataire et la photo de la zone (seulement si elle n'a pas été masquée ou supprimée)
-export const RENTAL_SELECT = `SELECT r.*, p.pseudo, ph.id AS photo_ok FROM rentals r JOIN players p ON p.id = r.player_id
+// locations avec le pseudo du locataire, ses amis Eternaltwin (game/friends.mjs) et la photo de la zone (seulement si elle n'a
+// pas été masquée ou supprimée)
+export const RENTAL_SELECT = `SELECT r.*, p.pseudo, ph.id AS photo_ok, p.etwin_friends AS owner_friends, p.etwin_friends_at AS owner_friends_at,
+	CASE WHEN p.etwin_token IS NULL THEN 0 ELSE 1 END AS owner_token FROM rentals r JOIN players p ON p.id = r.player_id
 	LEFT JOIN photos ph ON ph.id = r.photo_id AND ph.hidden = 0`;
+
+// Ligne « Mes amis » des droits (nom FRIENDS) : poser, prendre, dormir, pour les amis Eternaltwin du locataire qui jouent à Kube.
+// La liste d'amis du locataire est rangée sous une clé Symbol : jamais envoyée (JSON l'ignore), ni recopiée dans les droits.
+export const FRIENDS = '@amis';
+const OWNER = Symbol('locataire');
+const ownerOf = r => r[OWNER] ??= { pid: r.player_id, ids: friendIds(r.owner_friends), token: !!Number(r.owner_token), at: r.owner_friends_at ?? null };
+// ce joueur est-il un ami Eternaltwin du locataire de la zone (r : ligne de rentals ou rentalOut) ?
+function ownerFriend(r, me) {
+	if (!me || me.etwin_id === null || me.etwin_id === undefined || !friendsOn()) return false;
+	const o = ownerOf(r);
+	if (o.pid === me.id) return false;
+	friendsMaybeStale(o.pid, o.token, o.at);   // liste du locataire relue en arrière-plan si elle est vieille
+	return o.ids.has(String(me.etwin_id).trim());
+}
 
 export function rentalOut(r) {
 	return {
 		zx: r.zx, zy: r.zy, until: ts(r.until), name: r.name, desc: r.descr, rights: listOf(jdec(r.rights)), exile: !!r.exile, secret: !!r.secret,
 		owner: r.pseudo, ownerId: r.player_id,
 		photo: r.photo_ok ? { id: r.photo_ok, img: `uploads/photos/${r.photo_ok}.jpg` } : null,
+		[OWNER]: ownerOf(r),
 	};
 }
 const listOf = v => Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : [];
@@ -28,13 +46,21 @@ export async function activeRental(ctx, zx, zy) {
 	if (!c.has(k)) c.set(k, await ctx.db.one(RENTAL_SELECT + ' WHERE r.zx = ? AND r.zy = ? AND r.until > CURRENT_TIMESTAMP', [zx, zy]));
 	return c.get(k);
 }
-// droit k (put, take, sleep, manage) donné à ce joueur par le locataire de la zone (r : ligne de rentals)
-// la ligne « * » (Tout le monde) ne donne que Poser et Prendre ; la ligne d'un joueur nommé passe avant elle
+// droit k (put, take, sleep, manage) donné à ce joueur par le locataire de la zone (r : ligne de rentals ou rentalOut)
+// La ligne d'un joueur nommé passe avant tout le reste ; sinon « Mes amis » (amis Eternaltwin du locataire : poser, prendre,
+// dormir) et « * » (Tout le monde : poser et prendre seulement) s'ajoutent. « Gérer » se donne joueur par joueur.
 export function rentalRight(r, me, k) {
-	const list = listOf(jdec(r.rights));
+	const list = Array.isArray(r.rights) ? r.rights : listOf(jdec(r.rights));
 	for (const g of list) if (g && sameName(g.name ?? '', me.pseudo)) return bool(g[k]);
+	if (k !== 'manage') for (const g of list) if (g && g.name === FRIENDS && bool(g[k]) && ownerFriend(r, me)) return true;
 	if (k === 'put' || k === 'take') for (const g of list) if (g && g.name === '*') return bool(g[k]);
 	return false;
+}
+// droits de ce joueur venus de la ligne « Mes amis » (null s'il n'est pas un ami du locataire, ou si la ligne n'existe pas)
+export function friendRights(r, me) {
+	const g = (Array.isArray(r.rights) ? r.rights : listOf(jdec(r.rights))).find(x => x && x.name === FRIENDS);
+	if (!g || !(g.put || g.take || g.sleep) || !ownerFriend(r, me)) return null;
+	return { put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep) };
 }
 // le joueur a-t-il le droit de poser (put) / prendre dans cette zone ?
 export async function zoneAllows(ctx, me, zx, zy, put) {
@@ -65,11 +91,16 @@ export async function rentalsFor(ctx, me, fresh = false) {
 	const all = await rentalsAll(ctx, fresh);
 	if (me && me.is_admin) return all;
 	const zx = me && me.px !== null ? Math.floor(me.px / 32) : null, zy = zx === null ? null : Math.floor(me.py / 32);
-	return all.filter(r => {
-		if (!r.secret || (me && r.ownerId === me.id)) return true;
-		if (me && r.rights.some(g => g && sameName(g.name ?? '', me.pseudo))) return true;
-		return zx !== null && Math.max(Math.abs(r.zx - zx), Math.abs(r.zy - zy)) <= SECRET_SEE;
-	});
+	const out = [];
+	for (const r of all) {
+		// friend : ses droits d'ami Eternaltwin du locataire (ligne « Mes amis »), pour le jeu et le site
+		const fr = me && r.ownerId !== me.id ? friendRights(r, me) : null;
+		const one = fr ? { ...r, friend: fr } : r;
+		if (!r.secret || (me && r.ownerId === me.id) || fr) out.push(one);
+		else if (me && r.rights.some(g => g && sameName(g.name ?? '', me.pseudo))) out.push(one);
+		else if (zx !== null && Math.max(Math.abs(r.zx - zx), Math.abs(r.zy - zy)) <= SECRET_SEE) out.push(one);
+	}
+	return out;
 }
 // Exil : la zone visée doit être à EXILE_REACH zones au plus, sur chaque coordonnée, d'une zone louée ou publique
 export async function exileReachOk(ctx, zx, zy) {
@@ -77,5 +108,7 @@ export async function exileReachOk(ctx, zx, zy) {
 	if (START_ZONES.some(([x, y]) => near(x, y))) return true;
 	return (await rentalsAll(ctx)).some(r => near(r.zx, r.zy));
 }
-// ce joueur est-il invité (droits donnés) dans cette zone louée (r : rentalOut) ? avec le droit k s'il est donné
-export const invited = (r, me, k = null) => r.rights.some(g => g && sameName(g.name ?? '', me.pseudo) && (k === null || bool(g[k])));
+// ce joueur est-il invité (droits donnés, à lui ou à « Mes amis » s'il est un ami du locataire) dans cette zone louée
+// (r : rentalOut) ? avec le droit k s'il est donné
+export const invited = (r, me, k = null) => r.rights.some(g => g && sameName(g.name ?? '', me.pseudo) && (k === null || bool(g[k])))
+	|| (k === null ? !!friendRights(r, me) : k !== 'manage' && !!friendRights(r, me)?.[k]);

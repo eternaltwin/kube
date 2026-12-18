@@ -41,13 +41,20 @@ export const ARCHIVE = cfg('archive') ? dir('archive', 'archive')
 // ETERNALTWIN_CLIENT_SECRET ; à défaut, les anciennes KUBE_ETWIN_URI, KUBE_ETWIN_CLIENT et KUBE_ETWIN_SECRET.
 //   uri : Eternaltwin vu par le navigateur ; api (KUBE_ETWIN_API) : vu par ce serveur (par défaut uri) ; client, secret :
 //   application OAuth ; callback (KUBE_ETWIN_CALLBACK, facultative) : adresse de <base>auth/etwin, exactement celle déclarée chez
-//   Eternaltwin ; absente, elle est déduite de la requête (etwinCallback)
+//   Eternaltwin ; absente, elle est déduite de la requête (etwinCallback) ; friends (KUBE_ETWIN_FRIENDS=1, facultative) : demander
+//   aussi la permission « friends:read » (amis Eternaltwin qui jouent à Kube, pour les droits des zones louées). À n'activer
+//   qu'après l'avoir autorisée pour ce canal de l'application chez Eternaltwin : sinon Eternaltwin refuse toute connexion ;
+//   forum (KUBE_ETWIN_FORUM, facultative) : clé (ou identifiant) de la section Kube du forum d'Eternaltwin. Donnée, le forum du site
+//   montre cette section, avec la même apparence, et les joueurs y écrivent par Kube (game/etforum.mjs) ; la permission
+//   « forum:write » est alors demandée à la connexion : même précaution, l'autoriser d'abord chez Eternaltwin.
 const env = k => { const v = process.env[k]; return v === undefined || v === '' ? null : String(v); };
 export function etwinCfg() {
 	const pick = (katal, k) => env(katal) ?? (cfg('etwin_' + k) === null ? null : String(cfg('etwin_' + k)));
 	const e = {
 		uri: pick('ETERNALTWIN_URL', 'uri'), client: pick('ETERNALTWIN_CLIENT_ID', 'client'), secret: pick('ETERNALTWIN_CLIENT_SECRET', 'secret'),
 		api: pick(null, 'api'), callback: pick(null, 'callback'),
+		friends: ['1', 'true'].includes(String(pick(null, 'friends')).toLowerCase()),
+		forum: (f => /^([_a-z][_a-z0-9]{0,31}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(f) ? f : null)(String(pick(null, 'forum') ?? '')),
 	};
 	if (!e.uri || !e.client || !e.secret) return null;
 	e.uri = e.uri.replace(/\/+$/, '') + '/';

@@ -2,11 +2,12 @@
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, trim, str, mbSubstr, tsSec, time, ymdhis } from '../core/values.mjs';
 import { EXILE_REACH, B_TELEPORT } from '../game/constants.mjs';
-import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows } from '../game/zones.mjs';
+import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows, FRIENDS } from '../game/zones.mjs';
 import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mjs';
 import { playCheck, actPos } from '../game/anticheat.mjs';
-import { needMeLocked, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
+import { needMeLocked, needMember, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
 import { gameCfg, rentOffers } from '../game/settings.mjs';
+import { friendsOn, friendIds, refreshFriends, FRESH_PAGE } from '../game/friends.mjs';
 
 // nouvelle location (ou exil) d'une zone : la ligne d'une ancienne location d'un AUTRE joueur, finie, est remise à neuf (nom,
 // description, droits, photo, secret) ; prolonger sa propre zone garde tout
@@ -92,6 +93,7 @@ export async function rentUpdate(ctx) {
 		const key = name.toLowerCase();
 		if (managers.has(key)) { rights.push(managers.get(key)); managers.delete(key); continue; }
 		if (name === '*') { if (!rights.some(x => x.name === '*')) rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: false, manage: false }); continue; }   // Tout le monde : poser et prendre seulement
+		if (name === FRIENDS) { if (!rights.some(x => x.name === FRIENDS)) rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: false }); continue; }   // Mes amis (Eternaltwin) : sans « Gérer »
 		rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: owner && bool(g.manage) });
 	}
 	const list = [...rights, ...managers.values()].slice(0, 60);
@@ -141,4 +143,23 @@ export async function exile(ctx) {
 	forgetUndo(await ctx.session(), cells);   // les Téléports retirés : U ne défait plus la pose du dernier
 	// pas de jours de location comptés pour les récompenses : l'exil ne donne pas « Jour de location » (Twinpedia)
 	return { ok: true, zone: [zx, zy], until: until * 1000, rentals: await rentalsFor(ctx, me, true) };
+}
+
+// page de gestion d'une zone (louer.js) : ses amis Eternaltwin qui jouent à Kube (pseudos Kube), relus s'il le faut.
+// on : la permission est demandée par ce serveur ; linked : la liste est lisible (jeton gardé) ; sinon il faut se reconnecter.
+export async function etwinFriends(ctx) {
+	const me = await needMember(ctx, 'voir vos amis.');
+	if (!friendsOn() || me.etwin_id === null) return { on: false, linked: false, friends: [] };
+	// linked : jeton avec la permission friends:read (un jeton qui n'a que celle du forum ne lit pas les amis : liste NULL)
+	let ids = friendIds(me.etwin_friends), linked = !!me.etwin_token && me.etwin_friends !== null;
+	if (me.etwin_token && (me.etwin_friends_at === null || time() - tsSec(me.etwin_friends_at) > FRESH_PAGE)) {
+		const fresh = await refreshFriends(me.id);
+		if (fresh) { ids = new Set(fresh); linked = true; } else {
+			const r = await ctx.db.one('SELECT etwin_token, etwin_friends FROM players WHERE id = ?', [me.id]);
+			linked = !!r?.etwin_token && r.etwin_friends !== null;
+		}
+	}
+	if (!linked) return { on: true, linked: false, friends: [] };
+	const list = ids.size ? await ctx.db.all(`SELECT pseudo FROM players WHERE banned = 0 AND etwin_id IN (${[...ids].map(() => '?').join(', ')}) ORDER BY LOWER(pseudo)`, [...ids]) : [];
+	return { on: true, linked: true, friends: list.map(r => r.pseudo) };
 }

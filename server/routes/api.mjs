@@ -41,6 +41,7 @@ const ADMIN = {
 	gifts: gifts.gifts, gifts_land: gifts.giftsLand, gifts_gen: gifts.giftsGen, gifts_drop: gifts.giftsDrop, gifts_clear: gifts.giftsClear,
 	rollback: tools.rollback, rentals: tools.rentals, rental_set: tools.rentalSet, status: tools.status,
 	musee: tools.musee, musee_build: tools.museeBuild,
+	forum_import: tools.forumImport, forum_import_start: tools.forumImportStart,
 	tokens_all: tools.tokensAll, activity: dashboard.activity, storage: dashboard.storage,
 	log: journal.log, zone_who: journal.zoneWho, announce: journal.announce, announce_set: journal.announceSet,
 	maintenance: journal.maintenance, maintenance_set: journal.maintenanceSet,
@@ -63,7 +64,7 @@ const ACTIONS = {
 	chunk: world.chunk, zone: world.zone, tiles: world.tiles, maptop: world.maptop, map_zones: world.mapZonesAction, pins: world.pinsAction, gps: world.gpsAction, zone_info: world.zoneInfo,
 	// chat, locations, forums, photos, page publique d'un joueur
 	chat_send: chat.chatSend, chat_history: chat.chatHistory, chat_death: chat.chatDeath,
-	rent: rent.rent, rent_update: rent.rentUpdate, exile: rent.exile,
+	rent: rent.rent, rent_update: rent.rentUpdate, exile: rent.exile, etwin_friends: rent.etwinFriends,
 	forum_list: forum.forumList, forum_thread: forum.forumThread, forum_new: forum.forumNew, forum_reply: forum.forumReply, forum_read_all: forum.forumReadAll,
 	forum_delete: forum.forumDelete, forum_edit: forum.forumEdit, player_search: forum.playerSearch, zforum: forum.zforum, zforum_post: forum.zforumPost, zforum_delete: forum.zforumDelete,
 	photo_add: photos.photoAdd, photo_gallery: photos.photoGallery, photo_list: photos.photoList, photo_get: photos.photoGet,

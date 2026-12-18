@@ -1,6 +1,6 @@
 // Page « Jouez ! » (choisir.html) : machine de télétransportation, choix de la zone de départ.
 import { siteChrome, requireRegistered, loadWallet, sitePopup, net, api, userPage, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, newDay, today, formatPost, START_ZONES, dtcLocal, pushError } from '../save.js';
+import { loadState, saveState, pushState, newDay, today, formatPost, START_ZONES, dtcLocal, pushError, zoneRight } from '../save.js';
 import { esc } from '../text.js';
 if (loadWallet().id && new URLSearchParams(location.search).has('dtc')) prefetch('dtc', { info: 1 });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
@@ -79,7 +79,7 @@ else if (requireRegistered()) {
 		if (r.until <= Date.now()) continue;
 		// en ligne : les zones des autres joueurs seulement si l'on a le droit d'y dormir
 		const w = loadWallet();
-		if (r.ownerId && r.ownerId !== w.id && !(r.rights || []).some(g => g.sleep && (g.name || '').toLowerCase() === (w.pseudo || '').toLowerCase())) continue;
+		if (r.ownerId && r.ownerId !== w.id && !zoneRight(r, w, 'sleep')) continue;
 		const [zx, zy] = k.split(',').map(Number);
 		const mine = !r.ownerId || r.ownerId === w.id;
 		const manager = mine || (r.rights || []).some(g => g.manage && (g.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());

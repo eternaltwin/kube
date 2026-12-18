@@ -21,6 +21,7 @@ export function applyAccount(r) {
 	net.etwin = !!r.etwin;   // connexion avec Eternaltwin (les comptes se créent seulement par elle)
 	net.etwinChoice = r.logged ? null : r.etwinChoice || null;   // retour d'Eternaltwin sans joueur Kube : nouveau, ou ancien compte ?
 	net.announce = r.announce || null;   // annonce générale de l'admin
+	net.forumEt = r.forumEt || null;   // forum relié à celui d'Eternaltwin : adresse de la section Kube là-bas
 	if (r.maintenanceOn !== undefined) net.maintenanceOn = !!r.maintenanceOn;
 	if (r.nf) net.nf = r.nf;   // notifications (enveloppe)
 	// admins : photos retenues à modérer (pastille jaune du lien Admin, mise à jour si la barre est déjà là)

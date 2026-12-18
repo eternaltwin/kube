@@ -2,7 +2,7 @@
 import { B, K_SPECIAL, blockMapColors } from './blocks.js';
 import { KIND_LABELS } from './worldgen.js';
 import { mapTop } from './zones.js';
-import { ZONE, START_ZONES, withSmileys, loadWallet, pinColor, pinsAllowed, gpsOk } from './save.js';
+import { ZONE, START_ZONES, withSmileys, loadWallet, pinColor, pinsAllowed, gpsOk, zoneRight } from './save.js';
 import { esc } from './text.js';
 import { onTap } from './touch.js';
 
@@ -295,7 +295,7 @@ export class UI {
 			const mine = !rent.ownerId || rent.ownerId === w.id
 				|| (rent.rights || []).some(r => r.manage && (r.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
 			// temps restant : pour le locataire et les joueurs qui ont le droit de gérer ou de dormir dans la zone, pas pour les visiteurs
-			const sees = mine || (rent.rights || []).some(r => r.sleep && (r.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
+			const sees = mine || zoneRight(rent, w, 'sleep');
 			const time = rentTime(left);
 			// pseudo du locataire : sa page (la sienne : Ma page), dans un autre onglet
 			const page = !rent.ownerId || rent.ownerId === w.id ? 'mapage' : 'joueur?id=' + rent.ownerId;

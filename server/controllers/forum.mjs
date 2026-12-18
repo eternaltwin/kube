@@ -1,10 +1,13 @@
 // Forum de Kube (lisible sans compte) et forums de zone (sur place, par un kube Forum posé dans la zone).
+// Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM, game/etforum.mjs) : les sujets sont ceux de la section Kube de son forum,
+// recopiés ici, et on y écrit par Eternaltwin ; les anciens sujets du site (sans etwin_id) restent à lire, en archive.
 import { fail } from '../core/context.mjs';
 import { ts } from '../core/values.mjs';
 import { B_MESSAGE } from '../game/constants.mjs';
 import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints } from '../game/players.mjs';
 import { rollGames, hasGames, rewardCodes } from '../game/jeux.mjs';
 import { mentionNames, notifyMentions } from '../game/notifs.mjs';
+import { etForum, etSectionUrl, etThreadUrl, etUserUrl, freshList, freshThread, etNewThread, etReply, etEdit, etWriteError, EtError } from '../game/etforum.mjs';
 
 // message écrit par un admin au nom de la modération (case « Écrire en tant que Modération ») : les joueurs voient « Modération »,
 // sans le pseudo, l'avatar ni les points de l'admin ; forum_posts.player_id garde l'admin qui l'a écrit
@@ -25,31 +28,38 @@ async function reader(ctx) {
 
 // liste des sujets par pages (page : 1 par défaut) : les épinglés, puis les plus récemment actifs ; unreadThreads : sujets
 // avec du nouveau sur toutes les pages (« Tout marquer comme lu »). Même découpe dans la page (src/js/pages/forums.js LIST_PAGE).
+// Forum relié : archive = ancien sujet du site, closed = on ne peut pas y répondre (archive, ou sujet fermé chez Eternaltwin).
 export const FORUM_PAGE = 30;
 export async function forumList(ctx) {
+	const E = etForum();
+	if (E) { await ctx.db.release(); await freshList(); }   // copie de la section relue (au plus quelques secondes d'attente)
 	const r = await reader(ctx);
 	const total = Number(await ctx.db.val('SELECT COUNT(*) FROM forum_threads WHERE hidden = 0'));
 	const pages = Math.max(1, Math.ceil(total / FORUM_PAGE)), page = Math.min(Math.max(1, ctx.int('page', 1)), pages);
-	const rows = await ctx.db.all(`SELECT t.id, t.title, t.sticky, t.last_post_at, p.pseudo,
+	// auteur : le joueur Kube, sinon le nom Eternaltwin (compte qui n'a jamais joué : sans fiche)
+	const rows = await ctx.db.all(`SELECT t.id, t.title, t.sticky, t.locked, t.etwin_id, t.last_post_at, COALESCE(p.pseudo, t.etwin_author, '?') AS pseudo, p.id AS pid,
 		(SELECT COUNT(*) FROM forum_posts f WHERE f.thread_id = t.id AND f.hidden = 0) AS n,
 		(SELECT f0.as_mod FROM forum_posts f0 WHERE f0.thread_id = t.id ORDER BY f0.id LIMIT 1) AS first_mod,
-		(SELECT CASE WHEN f2.as_mod = 1 THEN '${MOD_NAME}' ELSE p2.pseudo END FROM forum_posts f2 JOIN players p2 ON p2.id = f2.player_id
-			WHERE f2.thread_id = t.id AND f2.hidden = 0 ORDER BY f2.id DESC LIMIT 1) AS last_author
-		${r ? `, (SELECT COUNT(*) FROM forum_posts f3 WHERE f3.thread_id = t.id AND f3.hidden = 0 AND f3.player_id <> ?
+		(SELECT CASE WHEN f2.as_mod = 1 THEN '${MOD_NAME}' ELSE COALESCE(p2.pseudo, f2.etwin_author, '?') END FROM forum_posts f2 LEFT JOIN players p2 ON p2.id = f2.player_id
+			WHERE f2.thread_id = t.id AND f2.hidden = 0 ORDER BY f2.id DESC LIMIT 1) AS last_author,
+		(SELECT CASE WHEN f4.as_mod = 1 THEN NULL ELSE f4.player_id END FROM forum_posts f4
+			WHERE f4.thread_id = t.id AND f4.hidden = 0 ORDER BY f4.id DESC LIMIT 1) AS last_pid
+		${r ? `, (SELECT COUNT(*) FROM forum_posts f3 WHERE f3.thread_id = t.id AND f3.hidden = 0 AND f3.player_id IS DISTINCT FROM CAST(? AS INTEGER)
 			AND f3.id > GREATEST(CAST(? AS INTEGER), COALESCE((SELECT x.last_id FROM forum_reads x WHERE x.player_id = ? AND x.thread_id = t.id), 0))) AS unread` : ''}
-		FROM forum_threads t JOIN players p ON p.id = t.player_id WHERE t.hidden = 0 ORDER BY t.sticky DESC, t.last_post_at DESC, t.id DESC
+		FROM forum_threads t LEFT JOIN players p ON p.id = t.player_id WHERE t.hidden = 0 ORDER BY t.sticky DESC, t.last_post_at DESC, t.id DESC
 		LIMIT ${FORUM_PAGE} OFFSET ${(page - 1) * FORUM_PAGE}`,
 		r ? [r.id, r.forum_from, r.id] : []);
 	const unreadThreads = r ? Number(await ctx.db.val(`SELECT COUNT(DISTINCT f.thread_id) FROM forum_posts f
 		JOIN forum_threads t ON t.id = f.thread_id AND t.hidden = 0
 		LEFT JOIN forum_reads x ON x.player_id = ? AND x.thread_id = f.thread_id
-		WHERE f.hidden = 0 AND f.player_id <> ? AND f.id > GREATEST(CAST(? AS INTEGER), COALESCE(x.last_id, 0))`, [r.id, r.id, r.forum_from])) : 0;
+		WHERE f.hidden = 0 AND f.player_id IS DISTINCT FROM CAST(? AS INTEGER) AND f.id > GREATEST(CAST(? AS INTEGER), COALESCE(x.last_id, 0))`, [r.id, r.id, r.forum_from])) : 0;
 	return {
-		page, pages, total, ...(r ? { unreadThreads } : {}),
+		page, pages, total, ...(r ? { unreadThreads } : {}), ...(E ? { etwin: etSectionUrl(E) } : {}),   // etwin : la section chez Eternaltwin
 		threads: rows.map(t => ({
 			id: t.id, title: t.title, author: Number(t.first_mod) === 1 ? MOD_NAME : t.pseudo, sticky: !!t.sticky, replies: Math.max(0, t.n - 1),
-			...(Number(t.first_mod) === 1 ? { mod: true } : {}),
-			last: { author: t.last_author ?? t.pseudo, date: ts(t.last_post_at) },
+			...(Number(t.first_mod) === 1 ? { mod: true } : t.pid !== null ? { pid: t.pid } : { ext: true }),   // pid : numéro du joueur (lien vers sa fiche)
+			last: { author: t.last_author ?? t.pseudo, date: ts(t.last_post_at), ...(t.last_author === MOD_NAME || (t.last_pid ?? t.pid) === null ? {} : { pid: t.last_pid ?? t.pid }) },
+			...(E && t.etwin_id === null ? { archive: true, closed: true } : t.locked || (!E && t.etwin_id !== null) ? { closed: true } : {}),
 			...(r ? { unread: t.unread } : {}),   // nombre de nouveaux messages
 		})),
 	};
@@ -65,10 +75,18 @@ export async function forumReadAll(ctx) {
 }
 
 export async function forumThread(ctx) {
-	const t = await ctx.db.one('SELECT id, title, sticky FROM forum_threads WHERE id = ? AND hidden = 0', [ctx.int('id')]);
+	const E = etForum(), id = ctx.int('id');
+	let t = await ctx.db.one('SELECT id, title, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [id]);
+	// sujet du forum d'Eternaltwin : relu là-bas (messages ajoutés, modifiés ou effacés)
+	if (t && E && t.etwin_id) {
+		await ctx.db.release();
+		await freshThread(t.etwin_id);
+		t = await ctx.db.one('SELECT id, title, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [id]);
+	}
 	if (!t) fail('Ce sujet n\'existe pas (ou plus).', 404);
-	const posts = await ctx.db.all(`SELECT f.id, f.text, f.created_at, f.edited_at, f.as_mod, p.id AS pid, p.avatar, p.pseudo, p.kubes_found, p.is_admin, p.chat_color, p.rewards_paid
-		FROM forum_posts f JOIN players p ON p.id = f.player_id WHERE f.thread_id = ? AND f.hidden = 0 ORDER BY f.id`, [t.id]);
+	const posts = await ctx.db.all(`SELECT f.id, f.text, f.created_at, f.edited_at, f.as_mod, f.etwin_id, f.etwin_src, f.etwin_user, f.etwin_import, COALESCE(p.pseudo, f.etwin_author, '?') AS pseudo,
+		p.id AS pid, p.avatar, p.kubes_found, p.is_admin, p.chat_color, p.rewards_paid
+		FROM forum_posts f LEFT JOIN players p ON p.id = f.player_id WHERE f.thread_id = ? AND f.hidden = 0 ORDER BY f.id`, [t.id]);
 	// lu en l'ouvrant ; readUpTo : dernier message déjà lu avant (la page montre les nouveaux)
 	const r = await reader(ctx);
 	let readUpTo;
@@ -82,29 +100,69 @@ export async function forumThread(ctx) {
 	if (r) await ctx.db.q("UPDATE notifs SET seen = 1 WHERE player_id = ? AND kind = 'mention' AND seen = 0 AND ref IN (SELECT id FROM forum_posts WHERE thread_id = ?)", [r.id, t.id]);
 	// @pseudo des messages : seulement les joueurs qui existent (pseudo en minuscules -> pseudo exact), pour en faire des liens
 	const names = [...new Set(posts.flatMap(p => mentionNames(p.text)))];
-	const mentions = {};
-	if (names.length) for (const m of await ctx.db.all(`SELECT pseudo FROM players WHERE is_guest = 0 AND LOWER(pseudo) IN (${names.map(() => '?').join(', ')})`, names))
+	const mentions = {}, mentionIds = {};   // mentionIds : pseudo exact -> numéro du joueur (lien vers sa fiche)
+	if (names.length) for (const m of await ctx.db.all(`SELECT id, pseudo FROM players WHERE is_guest = 0 AND LOWER(pseudo) IN (${names.map(() => '?').join(', ')})`, names)) {
 		mentions[m.pseudo.toLowerCase()] = m.pseudo;
+		mentionIds[m.pseudo] = m.id;
+	}
+	const lastId = posts.length ? posts[posts.length - 1].id : 0;
+	// message du forum d'Eternaltwin : et (1), last (dernier du sujet : son auteur peut encore le modifier, règle d'Eternaltwin),
+	// nogames (écrit ou modifié là-bas : ses tirages ne sont pas ceux du serveur, montrés comme du texte), imported (ancien message
+	// recopié là-bas par un admin : il ne se modifie plus)
+	const etOf = p => p.etwin_id ? { et: 1, ...(p.id === lastId ? { last: true } : {}), ...(Number(p.etwin_src) === 1 ? {} : { nogames: true }),
+		...(Number(p.etwin_import) ? { imported: true } : {}) } : {};
 	return {
-		thread: { id: t.id, title: t.title, sticky: !!t.sticky, ...(readUpTo !== undefined ? { readUpTo } : {}) },
+		thread: { id: t.id, title: t.title, sticky: !!t.sticky, ...(readUpTo !== undefined ? { readUpTo } : {}),
+			...(E && t.etwin_id ? { etwin: etThreadUrl(E, t.etwin_id.trim()) } : {}),   // le même sujet sur eternaltwin.org
+			...(E && !t.etwin_id ? { archive: true, closed: true } : t.locked || (!E && t.etwin_id) ? { closed: true } : {}) },
 		posts: posts.map(p => Number(p.as_mod) === 1 ? {
-			id: p.id, author: MOD_NAME, mod: true, date: ts(p.created_at), text: p.text, edited: p.edited_at ? ts(p.edited_at) : null,
+			id: p.id, author: MOD_NAME, mod: true, date: ts(p.created_at), text: p.text, edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 			...(r && r.id === p.pid ? { mine: true } : {}),      // son propre message : pas « nouveau » pour lui
-			...(r && r.is_admin ? { by: p.pseudo } : {}),         // les admins voient qui l'a écrit
+			...(r && r.is_admin && p.pid !== null ? { by: p.pseudo } : {}),   // les admins voient qui l'a écrit
+		} : p.pid === null ? {
+			// compte Eternaltwin qui n'a jamais joué à Kube : son nom, un lien vers son profil là-bas, ni avatar ni points
+			id: p.id, author: p.pseudo, ext: E && p.etwin_user ? etUserUrl(E, p.etwin_user.trim()) : true, date: ts(p.created_at), text: p.text,
+			edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 		} : ({
-			id: p.id, author: p.pseudo, avatar: avatarUrl({ id: p.pid, avatar: p.avatar }), date: ts(p.created_at), text: p.text,
-			kubes: p.kubes_found, points: rewardPoints(p), admin: !!p.is_admin, edited: p.edited_at ? ts(p.edited_at) : null,
+			id: p.id, author: p.pseudo, pid: p.pid, avatar: avatarUrl({ id: p.pid, avatar: p.avatar }), date: ts(p.created_at), text: p.text,
+			kubes: p.kubes_found, points: rewardPoints(p), admin: !!p.is_admin, edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 			...(c => c ? { color: c[2], colorName: c[3] } : {})(chatColorOf(p)),   // couleur du pseudo dans le chat : un rond à côté du pseudo
 		})),
-		mentions,
+		mentions, mentionIds,
 	};
+}
+
+// ------------------------------------------------------------------ écrire sur le forum relié à Eternaltwin
+// sujet ancien (archive) ou forum relié retiré (sujet venu d'Eternaltwin) : on ne peut plus y écrire
+const ARCHIVED = 'Ce sujet vient de l\'ancien forum de Kube : il reste à lire, en archive, mais on ne peut plus y répondre.';
+// le joueur écrit chez Eternaltwin avec son jeton d'accès (permission forum:write accordée à la connexion)
+function etWriter(E, me, ctx, mod) {
+	if (mod) fail('Les messages de la modération s\'écrivent directement sur le forum d\'Eternaltwin.');
+	if (!me.etwin_id || !me.etwin_token)
+		fail('Pour écrire sur le forum, reconnectez-vous par Eternaltwin en acceptant l\'écriture sur le forum.', 403, { code: 'etwin_login' });
+}
+// appel à Eternaltwin : ses refus deviennent un message pour le joueur
+async function etTry(E, ctx, me, f) {
+	try { return await f(); } catch (e) {
+		if (!(e instanceof EtError)) throw e;
+		const w = await etWriteError(E, ctx.db, me, e);
+		fail(w.msg, w.status, w.code ? { code: w.code } : {});
+	}
 }
 
 export async function forumNew(ctx) {
 	const me = await needMember(ctx, 'écrire sur le forum.');
-	const mod = asMod(ctx, me);
-	const title = ctx.text('title', 80), text = rollGames(rewardCodes(ctx.text('text', 4000), mod ? null : me));   // Modération : pas de récompenses
+	const mod = asMod(ctx, me), E = etForum();
+	const title = ctx.text('title', E ? 64 : 80), text = rollGames(rewardCodes(ctx.text('text', 4000), mod ? null : me));   // Modération : pas de récompenses
 	if (title === '' || text === '') fail('Il faut un titre et un message.');
+	if (E) {
+		etWriter(E, me, ctx, mod);
+		if (title.length < 2) fail('Le titre doit faire au moins 2 caractères.');
+		await throttle(ctx, me, 'forum_posts');
+		const r = await etTry(E, ctx, me, () => etNewThread(E, ctx.db, me, title, text));
+		await notifyMentions(ctx, r.postId, me.id, text);
+		return { ok: true, id: r.tid };
+	}
 	await throttle(ctx, me, 'forum_posts');
 	// un sujet n'existe jamais sans son premier message
 	const id = await ctx.transaction(async () => {
@@ -117,10 +175,19 @@ export async function forumNew(ctx) {
 
 export async function forumReply(ctx) {
 	const me = await needMember(ctx, 'écrire sur le forum.');
-	const t = await ctx.db.one('SELECT id, sticky FROM forum_threads WHERE id = ? AND hidden = 0', [ctx.int('id')]);
-	const mod = asMod(ctx, me);
+	const t = await ctx.db.one('SELECT id, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [ctx.int('id')]);
+	const mod = asMod(ctx, me), E = etForum();
 	const text = rollGames(rewardCodes(ctx.text('text', 4000), mod ? null : me));
 	if (!t || text === '') fail('Message vide.');
+	if (E ? !t.etwin_id : t.etwin_id) fail(ARCHIVED);
+	if (E) {
+		etWriter(E, me, ctx, mod);
+		if (t.locked) fail('Sujet fermé.');
+		await throttle(ctx, me, 'forum_posts');
+		const pid = await etTry(E, ctx, me, () => etReply(E, ctx.db, me, t.id, t.etwin_id.trim(), text));
+		await notifyMentions(ctx, pid, me.id, text);
+		return { ok: true };
+	}
 	if (t.sticky && !me.is_admin) fail('Sujet fermé.');
 	await throttle(ctx, me, 'forum_posts');
 	const pid = await ctx.db.insertId('INSERT INTO forum_posts (thread_id, player_id, text, as_mod) VALUES (?, ?, ?, ?)', [t.id, me.id, text, mod ? 1 : 0]);
@@ -129,16 +196,31 @@ export async function forumReply(ctx) {
 	return { ok: true };
 }
 
-// modifier son message (l'admin : n'importe lequel) ; le premier message d'un sujet peut aussi en changer le titre
+// modifier son message (l'admin : n'importe lequel) ; le premier message d'un sujet peut aussi en changer le titre.
+// Forum relié : seulement son propre message, et le dernier du sujet (règle d'Eternaltwin) ; le titre ne change pas.
 export async function forumEdit(ctx) {
 	const me = await needMember(ctx, 'écrire sur le forum.');
 	await lockPlayer(ctx, me.id);   // une modification à la fois (mentions comptées par notifyMentions)
-	const p = await ctx.db.one('SELECT id, thread_id, player_id, text, as_mod FROM forum_posts WHERE id = ? AND hidden = 0', [ctx.int('id')]);
+	const p = await ctx.db.one('SELECT id, thread_id, player_id, text, as_mod, etwin_id, etwin_rev, etwin_import FROM forum_posts WHERE id = ? AND hidden = 0', [ctx.int('id')]);
 	if (!p || (p.player_id !== me.id && !me.is_admin)) fail('Impossible.');
-	const t = await ctx.db.one('SELECT id, sticky FROM forum_threads WHERE id = ? AND hidden = 0', [p.thread_id]);
-	if (!t || (t.sticky && !me.is_admin)) fail('Sujet fermé.');
+	const t = await ctx.db.one('SELECT id, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [p.thread_id]);
+	const E = etForum();
+	if (t && (E ? !t.etwin_id : t.etwin_id)) fail(ARCHIVED);
+	if (!t || (t.sticky && !me.is_admin && !E) || t.locked) fail('Sujet fermé.');
 	if (!me.is_admin && hasGames(p.text)) fail('Un message avec des tirages ne peut plus être modifié.');
 	if (!me.is_admin && hasGames(ctx.str('text', 4000))) fail('Les tirages se font dans un nouveau message, pas en modifiant.');
+	if (E) {
+		etWriter(E, me, ctx, false);
+		if (p.player_id !== me.id || !p.etwin_id) fail('Impossible.');
+		if (Number(p.etwin_import)) fail('Ce message vient de l\'ancien forum de Kube : il ne se modifie plus.');
+		if (p.id !== await ctx.db.val('SELECT MAX(id) FROM forum_posts WHERE thread_id = ? AND hidden = 0', [t.id]))
+			fail('Sur le forum d\'Eternaltwin, on ne peut modifier que le dernier message d\'un sujet (personne n\'a encore répondu).');
+		const text = rollGames(rewardCodes(ctx.text('text', 4000), me), p.text);
+		if (text === '') fail('Message vide.');
+		await etTry(E, ctx, me, () => etEdit(E, ctx.db, me, t.id, p.etwin_id.trim(), (p.etwin_rev ?? '').trim(), text));
+		await notifyMentions(ctx, p.id, me.id, text);
+		return { ok: true };
+	}
 	// récompenses : celles de l'auteur du message (l'admin peut modifier celui d'un autre)
 	const author = Number(p.as_mod) === 1 ? null : p.player_id === me.id ? me : await ctx.db.one('SELECT rewards_paid FROM players WHERE id = ?', [p.player_id]);
 	const text = rollGames(rewardCodes(ctx.text('text', 4000), author), p.text);   // les tirages déjà faits restent
@@ -151,10 +233,13 @@ export async function forumEdit(ctx) {
 	return { ok: true };
 }
 
+// effacer un message. Forum relié : un message d'Eternaltwin ne s'efface pas d'ici (là-bas, seule la modération le retire) ;
+// ceux de l'archive, si.
 export async function forumDelete(ctx) {
 	const me = await needMe(ctx);
-	const p = await ctx.db.one('SELECT id, thread_id, player_id, text FROM forum_posts WHERE id = ?', [ctx.int('id')]);
+	const p = await ctx.db.one('SELECT id, thread_id, player_id, text, etwin_id FROM forum_posts WHERE id = ?', [ctx.int('id')]);
 	if (!p || (p.player_id !== me.id && !me.is_admin)) fail('Impossible.');
+	if (p.etwin_id) fail('Un message du forum d\'Eternaltwin ne s\'efface pas d\'ici : demandez-le à la modération (« Signaler » sur eternaltwin.org).');
 	if (!me.is_admin && hasGames(p.text)) fail('Un message avec des tirages ne peut pas être effacé.');
 	await ctx.db.q('UPDATE forum_posts SET hidden = 1 WHERE id = ?', [p.id]);
 	// le sujet reprend la date de son dernier message encore visible (sinon il remontait comme s'il venait d'avoir une réponse)

@@ -12,14 +12,14 @@ import crypto from 'node:crypto';
 import { cfg } from '../config.mjs';
 import { fail, Ctx } from '../core/context.mjs';
 import { publish } from '../realtime.mjs';
-import { jdec, jenc, jencDb, int, float, bool, empty, isObj, vals, mbSubstr, round, sameName, tsSec, tsExact, time, ymd, parisDay } from '../core/values.mjs';
+import { jdec, jenc, jencDb, int, float, bool, empty, isObj, vals, mbSubstr, round, tsSec, tsExact, time, ymd, parisDay } from '../core/values.mjs';
 import { visRadius, GLASS_BONUS } from '../../src/js/vision.js';
 import {
 	B_FIXED, B_WATER, B_TELEPORT, B_JUMP, B_SUPERJUMP, POWER, CHEST_LOOT, TP_CHAIN, MOVE_CARRY, ENERGY_SLACK, GLOVES_BONUS, BETON_DAILY,
 	WALK, RUN, MOVE_BANK, MOVE_DEBT, SWIM_MAX, AIR_POLLS, AIR_LEAP, CHEAT_WEIGHT, NOT_COLLECTABLE, START_ZONES, DTC_FREE, DTC_PAID,
 } from './constants.mjs';
 import { gameCfg } from './settings.mjs';
-import { rentalsAll } from './zones.mjs';
+import { rentalsAll, rentalRight, invited } from './zones.mjs';
 import { worldBlocks, blockNear, blockNearWide } from './world.mjs';
 
 export { ENERGY_SLACK };
@@ -389,7 +389,7 @@ export async function mapZones(ctx, me) {
 	}
 	for (const [zx, zy] of START_ZONES) set.add(`${zx},${zy}`);
 	for (const r of await rentalsAll(ctx))
-		if (r.ownerId === me.id || r.rights.some(g => g && sameName(g.name ?? '', me.pseudo))) set.add(`${r.zx},${r.zy}`);
+		if (r.ownerId === me.id || invited(r, me)) set.add(`${r.zx},${r.zy}`);
 	return set;
 }
 
@@ -463,7 +463,7 @@ export async function startAllowed(ctx, me, x, y, startNear = null) {
 		return true;
 	}
 	for (const r of await rentalsAll(ctx)) {
-		const ok = r.ownerId === me.id || r.rights.some(g => g && bool(g.sleep) && sameName(g.name ?? '', me.pseudo));
+		const ok = r.ownerId === me.id || rentalRight(r, me, 'sleep');   // droit de dormir : donné à lui, ou à « Mes amis »
 		if (!ok || !near(r.zx * 32 + 16, r.zy * 32 + 16, rentNear)) continue;
 		if (!fresh && !dtc) { ctx.flags.start_needs_dtc = true; continue; }   // journée commencée, sans Dématérialisateur
 		if (dtc || from !== null) ctx.flags.dtc_spent = true;

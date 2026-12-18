@@ -79,7 +79,7 @@ export async function notifyMentions(ctx, postId, actorId, text) {
 	const left = MENTIONS_MAX - Number(await ctx.db.val("SELECT COUNT(*) FROM notifs WHERE kind = 'mention' AND ref = ?", [postId]));
 	if (left <= 0) return;
 	await ctx.db.q(`INSERT INTO notifs (player_id, kind, actor_id, ref)
-		SELECT p.id, 'mention', CAST(? AS INTEGER), CAST(? AS INTEGER) FROM players p WHERE p.is_guest = 0 AND p.banned = 0 AND p.id <> ?
+		SELECT p.id, 'mention', CAST(? AS INTEGER), CAST(? AS INTEGER) FROM players p WHERE p.is_guest = 0 AND p.banned = 0 AND p.id IS DISTINCT FROM CAST(? AS INTEGER)
 			AND LOWER(p.pseudo) IN (${names.map(() => '?').join(', ')})
 			AND NOT EXISTS (SELECT 1 FROM notifs n WHERE n.player_id = p.id AND n.kind = 'mention' AND n.ref = ?)
 			AND NOT EXISTS (SELECT 1 FROM msg_blocks b WHERE b.player_id = p.id AND b.blocked_id = ?) LIMIT ?`,
@@ -106,7 +106,7 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 	await rentCheck(ctx, me);
 	const prefs = notifPrefs(me);
 	const rows = await ctx.db.all(`SELECT n.id, n.kind, n.photo_id, n.ref, n.zx, n.zy, n.seen, n.created_at, n.actor_id, a.pseudo AS actor, a.banned,
-			ph.title, ph.hidden AS ph_hidden, c.text, c.hidden AS c_hidden, fp.text AS fp_text, fp.thread_id, fp.as_mod AS fp_mod, ft.title AS ft_title,
+			ph.title, ph.hidden AS ph_hidden, c.text, c.hidden AS c_hidden, fp.text AS fp_text, fp.thread_id, fp.as_mod AS fp_mod, fp.etwin_author AS fp_author, ft.title AS ft_title,
 			CASE WHEN fp.hidden = 1 OR ft.hidden = 1 THEN 1 ELSE 0 END AS fp_hidden, pn.title AS pn_title, pn.body AS pn_body
 		FROM notifs n LEFT JOIN players a ON a.id = n.actor_id LEFT JOIN photos ph ON ph.id = n.photo_id
 			LEFT JOIN photo_comments c ON c.id = n.ref AND n.kind IN ('comment', 'follow')
@@ -135,7 +135,8 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 		if (r.kind === 'patch') Object.assign(it, { patch: r.ref, title: r.pn_title, secs: patchSections(r.pn_body) });
 		if (r.kind === 'mention') {
 			Object.assign(it, { thread: r.thread_id, post: r.ref, title: r.ft_title, text: excerpt(r.fp_text.replace(/\{(?!r=)\w+=([^}]*)\}/g, '$1'), 80) });
-			if (Number(r.fp_mod) === 1) Object.assign(it, { actors: ['Modération'], mod: true });   // écrit au nom de la modération : pas le pseudo de l'admin
+			if (Number(r.fp_mod) === 1) { Object.assign(it, { actors: ['Modération'], mod: true }); delete it.actorId; }   // écrit au nom de la modération : pas le pseudo de l'admin
+			else if (r.actor_id === null && r.fp_author) Object.assign(it, { actors: [r.fp_author], ext: true });   // auteur Eternaltwin sans joueur Kube (game/etforum.mjs)
 		}
 		if (r.kind === 'like') likes.set(r.photo_id + ':' + r.seen, it);
 		out.push(it);

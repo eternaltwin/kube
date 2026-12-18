@@ -1,7 +1,7 @@
 // Page « Carte » (carte.html) : zones visitées et révélées par les Dolmens.
 import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, net, api, loadWallet, siteReady, prefetch } from '../site.js';
 import { esc } from '../text.js';
-import { loadState, saveState, applySync, ZONE, START_ZONES, PIN_COLORS, pinColor, pinFreeColor, pinsAllowed, compassLvl } from '../save.js';
+import { loadState, saveState, applySync, ZONE, START_ZONES, PIN_COLORS, pinColor, pinFreeColor, pinsAllowed, compassLvl, zoneRight } from '../save.js';
 import { buildBlockTable, blockMapColors, B } from '../blocks.js';
 import { KIND_LABELS } from '../worldgen.js';
 import { ZoneStore, mapTop } from '../zones.js';
@@ -515,9 +515,10 @@ if (requireRegistered()) {
 		const rentals = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now())
 			.map(([k, r]) => { const [zx, zy] = k.split(',').map(Number); return { ...r, zx, zy }; });
 		const mine = rentals.filter(r => !r.ownerId || r.ownerId === w.id);
-		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && (r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo));
+		// zones partagées : des droits à mon nom, ou à « Mes amis » si je suis un ami Eternaltwin du locataire (r.friend)
+		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && ((r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo) || r.friend));
 		// zones d'un autre joueur où j'ai le droit de dormir : en orange (contour, point, étiquette, bouton)
-		const sleepOk = r => shared.includes(r) && (r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo && g.sleep);
+		const sleepOk = r => shared.includes(r) && zoneRight(r, w, 'sleep');
 		// survol : nom et locataire, sauf les zones secrètes des autres (reçues quand on en est proche, pour le panneau du jeu)
 		const rentedAt = new Map(rentals.filter(r => !r.secret || w.admin || mine.includes(r) || shared.includes(r)).map(r => [r.zx + ',' + r.zy, r]));
 		// côtés à tracer, en zones : ceux qui ne touchent pas une autre zone du même locataire (un seul contour par terrain) ;

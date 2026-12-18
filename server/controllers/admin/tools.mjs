@@ -4,6 +4,7 @@
 //   status     : état du serveur, dernières erreurs (30 jours) et corrections uniques
 //   tokensAll  : des jetons pour tous les joueurs (ou les actifs seulement)
 //   musee      : Monde d'origine, état et fabrication depuis l'archive d'Eternaltwin (game/musee.mjs)
+//   forumImport : anciens sujets du forum recopiés sur le forum d'Eternaltwin (forum relié, game/etforum.mjs)
 import { fail } from '../../core/context.mjs';
 import { int, sameName, ts } from '../../core/values.mjs';
 import { worldBase } from '../../game/world.mjs';
@@ -12,6 +13,7 @@ import { lastMaintenance } from '../../maintenance.mjs';
 import { recentErrors, clearErrors, startedAt } from '../../core/errlog.mjs';
 import { onceTasksStatus } from '../../game/once.mjs';
 import { museeEtat, museeFabriquer } from '../../game/musee.mjs';
+import { importState, importStart } from '../../game/etforum.mjs';
 
 // ------------------------------------------------------------------ annuler les dégâts d'un joueur
 const MAX_CELLS = 20000;   // au-delà : réduire la période ou la zone (une seule requête raisonnable)
@@ -162,4 +164,11 @@ export async function musee() { return museeEtat(); }
 export async function museeBuild() {
 	try { museeFabriquer(); } catch (e) { fail(e.message); }
 	return museeEtat();
+}
+
+// ------------------------------------------------------------------ anciens sujets du forum -> forum d'Eternaltwin
+export async function forumImport(ctx) { return importState(ctx.db); }
+export async function forumImportStart(ctx, me) {
+	try { importStart(me); } catch (e) { fail(e.message); }
+	return importState(ctx.db);
 }

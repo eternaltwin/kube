@@ -121,6 +121,17 @@ export async function pushState({ keepalive = false, menu = false } = {}) {
 	try { const r = await api('save', { state: send, play: net.play, owner: loadWallet().id, ...(menu ? { menu: 1 } : {}) }, { keepalive }); if (!pushTimer) markDirty(false); applySync(r); return true; }
 	catch (e) { lastSent = ''; pushError = e && e.message || ''; return false; }   // échec : on renverra
 }
+// droit k (put, take, sleep, manage) du joueur w (portefeuille) dans la zone louée r d'un autre, comme le serveur
+// (game/zones.mjs, rentalRight) : sa ligne à lui d'abord ; sinon « Mes amis » (r.friend : ses droits d'ami Eternaltwin du
+// locataire, calculés par le serveur) et « Tout le monde » (poser et prendre seulement)
+export const FRIENDS = '@amis';
+export function zoneRight(r, w, k) {
+	const me = (w.pseudo || '').toLowerCase(), list = r.rights || [];
+	const g = list.find(x => x && x.name !== '*' && x.name !== FRIENDS && (x.name || '').toLowerCase() === me);
+	if (g) return !!g[k];
+	if (k !== 'manage' && r.friend && r.friend[k]) return true;
+	return (k === 'put' || k === 'take') && list.some(x => x && x.name === '*' && x[k]);
+}
 export function rentalsMap(list) {
 	const m = {};
 	for (const r of list || []) m[r.zx + ',' + r.zy] = r;

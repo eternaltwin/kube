@@ -9,6 +9,7 @@ import { Db } from './core/db.mjs';
 import { prune as pruneSessions } from './core/session.mjs';
 import { pruneRaw } from './game/world.mjs';
 import { regenPublicFloor } from './game/publicfloor.mjs';
+import { startEtForum, stopEtForum } from './game/etforum.mjs';
 
 const DAY = 86400000;
 let timer = null, floorTimer = null, running = false;
@@ -61,5 +62,6 @@ export function startMaintenance() {
 	timer.unref();
 	floorTimer = setInterval(floorTick, 30 * 60000);
 	floorTimer.unref();
+	startEtForum();   // forum relié à celui d'Eternaltwin : relu en arrière-plan (mentions)
 }
-export function stopMaintenance() { clearTimeout(timer); timer = null; clearInterval(floorTimer); floorTimer = null; }
+export function stopMaintenance() { clearTimeout(timer); timer = null; clearInterval(floorTimer); floorTimer = null; stopEtForum(); }

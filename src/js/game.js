@@ -14,7 +14,7 @@ import { Chat } from './chat.js';
 import { notifApply, notifInGame } from './notifs.js';
 import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
-import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk } from './save.js';
+import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
 
 const DEF_AZ = -0.15;
@@ -875,9 +875,7 @@ export class Game {
 	zoneAllows(zx, zy, put) {
 		const r = this.rentalOf(zx, zy), w = loadWallet();
 		if (!r || w.admin || !r.ownerId || r.ownerId === w.id) return true;
-		const g = (r.rights || []).find(x => (x.name || '').toLowerCase() === (w.pseudo || '').toLowerCase())
-			|| (r.rights || []).find(x => x.name === '*');   // « Tout le monde » : après les joueurs nommés
-		return !!(g && g[put ? 'put' : 'take']);
+		return zoneRight(r, w, put ? 'put' : 'take');   // sa ligne, puis « Mes amis » et « Tout le monde »
 	}
 
 	// kube plein (ni eau ni lave) le plus proche de (x, y), dans sa zone de 32 x 32 : là où poser les pieds, ou null

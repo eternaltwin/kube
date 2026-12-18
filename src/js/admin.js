@@ -926,7 +926,7 @@ async function patchnotes(editId = 0) {
 const ACTION_LABELS = {
 	act: 'Fiche joueur', shop_set: 'Boutique (kubes rachetés)', prices_set: 'Prix des objets', game_set: 'Réglages du jeu', rewards_set: 'Récompenses',
 	cheat_clear: 'Anti-triche effacé', mod_set: 'Modération', gifts_drop: 'Cadeaux posés', gifts_clear: 'Cadeaux retirés', rollback: 'Dégâts annulés',
-	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées', musee_build: 'Musée fabriqué',
+	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées', musee_build: 'Musée fabriqué', forum_import_start: 'Forum recopié sur Eternaltwin',
 };
 function actionText(it) {
 	const d = it.detail || {}, item = k => (ITEMS.find(i => i[0] === k) || [k, k])[1];
@@ -1035,8 +1035,10 @@ async function serveur(clear = false) {
 			<td style="white-space:nowrap">${t.state === 'faite' ? `<span style="color:#2e9d4f">faite</span> le ${dt(t.at)}` : t.state === 'echec'
 				? `<b style="color:#c0392b">en échec</b> (${nf(t.tries)} essai${t.tries > 1 ? 's' : ''}, dernier le ${dt(t.at)})` : 'au prochain démarrage'}</td>
 			<td class="text">${esc(t.result)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune correction pour l\'instant.</td></tr>'}</table></div>
-	<div class="card" id="s-musee"></div>`;
+	<div class="card" id="s-musee"></div>
+	<div class="card" id="s-etforum" style="display:none"></div>`;
 	museeCarte().catch(e => { const b = main.querySelector("#s-musee"); if (b) b.textContent = e.message; });
+	etForumCarte().catch(() => { });
 	main.querySelector('#s-refresh').onclick = () => serveur();
 	const c = main.querySelector('#s-clear');
 	if (c) c.onclick = () => { if (confirm('Vider la liste des erreurs ?')) serveur(true); };
@@ -1067,6 +1069,39 @@ async function museeCarte(r) {
 		try { museeCarte(await api('admin_musee_build')); } catch (e) { alert(e.message); }
 	};
 	if (enCours) museeCarte.t = setTimeout(() => museeCarte().catch(() => {}), 3000);
+}
+
+// Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM) : anciens sujets du site recopiés dans la section Kube de son forum
+// (server/game/etforum.mjs, importStart). Carte cachée si le forum n'est pas relié.
+async function etForumCarte(r) {
+	clearTimeout(etForumCarte.t);
+	if (!main.querySelector('#s-etforum')) return;
+	r ??= await api('admin_forum_import');
+	const box = main.querySelector('#s-etforum');
+	if (!box || !r.on) return;
+	box.style.display = '';
+	const j = r.job, enCours = j && !j.fin, reste = r.reste;
+	const duree = Math.max(1, Math.round(reste.messages * (r.pace + 300) / 60000));
+	const pct = j && j.totalMessages ? Math.floor(j.messages / j.totalMessages * 100) : 0;
+	box.innerHTML = `<h2>Anciens sujets du forum → Eternaltwin</h2>
+		<p class="muted">Recopie les anciens sujets du forum de Kube (ceux marqués « archive ») dans <a href="${esc(r.section)}" target="_blank" rel="noopener">la section Kube
+			du forum d'Eternaltwin</a>. Eternaltwin ne permet ni d'écrire au nom d'un autre ni de choisir la date : les messages y sont
+			publiés <b>avec votre compte</b>, datés du jour, chacun commençant par « <b>Pseudo</b>, le <i>date</i> (ancien forum de Kube) : ».
+			Sur Kube, rien ne change à l'œil : chaque message garde son auteur, sa date et ses tirages, et on peut de nouveau répondre
+			dans ces sujets. Un message toutes les ${(r.pace / 1000).toLocaleString('fr-FR')} s ; un sujet reste en archive tant que tous
+			ses messages ne sont pas recopiés. Coupée (panne, redémarrage), la recopie reprend où elle s'était arrêtée en la relançant.</p>
+		<dl class="kv"><dt>À recopier</dt><dd>${reste.messages ? `${nf(reste.sujets)} sujet${reste.sujets > 1 ? 's' : ''}, ${nf(reste.messages)} message${reste.messages > 1 ? 's' : ''} (environ ${nf(duree)} min)` : '<span style="color:#2e9d4f">rien : tout est recopié</span>'}</dd>
+		${j ? `<dt>Recopie</dt><dd>${enCours ? `<b>en cours</b> : ${nf(j.messages)} message${j.messages > 1 ? 's' : ''} sur ${nf(j.totalMessages)}, ${nf(j.sujets)} sujet${j.sujets > 1 ? 's' : ''} fini${j.sujets > 1 ? 's' : ''} sur ${nf(j.total)}, depuis ${dt(j.debut)}`
+			: j.erreur ? `<b style="color:#c0392b">arrêtée</b> le ${dt(j.fin)} : ${esc(j.erreur)}` : `finie le ${dt(j.fin)} : ${nf(j.messages)} message${j.messages > 1 ? 's' : ''}, ${nf(j.sujets)} sujet${j.sujets > 1 ? 's' : ''}`}</dd>` : ''}</dl>
+		${enCours ? `<div style="height:8px;background:#0002;border-radius:4px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:#2e9d4f"></div></div>` : ''}
+		${reste.messages || enCours ? `<div class="toolbar"><button id="f-go"${enCours ? ' disabled' : ''}>${j && !enCours && j.erreur ? 'Reprendre la recopie' : 'Recopier les anciens sujets'}</button></div>` : ''}
+		${j && j.log.length ? `<pre style="white-space:pre-wrap;margin:0;font-size:8pt;max-height:180px;overflow:auto" class="muted">${esc(j.log.join('\n'))}</pre>` : ''}`;
+	const go = box.querySelector('#f-go');
+	if (go) go.onclick = async () => {
+		if (!confirm(`Recopier ${nf(reste.sujets)} sujet(s) et ${nf(reste.messages)} message(s) sur le forum d'Eternaltwin, avec votre compte ? (environ ${nf(duree)} min)`)) return;
+		try { etForumCarte(await api('admin_forum_import_start')); } catch (e) { alert(e.message); }
+	};
+	if (enCours) etForumCarte.t = setTimeout(() => etForumCarte().catch(() => {}), 3000);
 }
 
 // ================================================================== anti-triche

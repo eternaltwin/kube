@@ -1,6 +1,6 @@
 // Page « Location de zone » (louer.html) : louer, prolonger, nom, description et droits des autres joueurs.
 import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, fileProtocolWarning, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc } from '../save.js';
+import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc, zoneRight, FRIENDS } from '../save.js';
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
 import { esc, dateTime } from '../text.js';
@@ -58,6 +58,24 @@ if (requireRegistered()) {
 		if (t && r) t.textContent = rentTime(r.until);
 	}, 1000);
 	let myPhotos = null;   // mes photos prises dans cette zone (promesse, voir render)
+	// amis Eternaltwin (etwin_friends : { on, linked, friends }), demandés une fois quand la page montre les droits ; null avant
+	let friendsInfo = null, friendsAsked = false;
+	const friendsRow = (r, mine) => {
+		const g = (r.rights || []).find(x => x.name === FRIENDS);
+		if (!g && !(friendsInfo && friendsInfo.on)) return '';   // serveur sans amis Eternaltwin, et pas de ligne enregistrée
+		let hint = '';
+		if (mine && friendsInfo && friendsInfo.on) {
+			const back = 'auth/etwin?back=' + encodeURIComponent(`louer?zx=${zx}&zy=${zy}`);
+			const n = friendsInfo.friends.length, few = friendsInfo.friends.slice(0, 12).map(esc).join(', ');
+			hint = !friendsInfo.linked ? `<br><small><a href="${back}">Reconnectez-vous avec Eternaltwin</a> pour que Kube voie vos amis.</small>`
+				: n ? `<br><small>${n} ${n > 1 ? 'amis jouent' : 'ami joue'} à Kube : ${few}${n > 12 ? '…' : ''}</small>`
+				: '<br><small>Aucun de vos amis Eternaltwin ne joue encore à Kube.</small>';
+		}
+		return `<tr class="everyone" title="Vos amis sur Eternaltwin qui jouent à Kube, sauf ceux de la liste au-dessus (leur ligne passe avant). Gérer se donne joueur par joueur.">
+			<td><i>${mine ? 'Mes amis' : 'Amis du locataire'}</i> <small>(Eternaltwin)</small>${hint}</td>
+			${['put', 'take', 'sleep'].map(k => `<td><input type="checkbox" data-fr="${k}"${g && g[k] ? ' checked' : ''}></td>`).join('')}
+			<td>–</td><td></td></tr>`;
+	};
 	const render = () => {
 		const s = loadState(), w = loadWallet();
 		const r = s.rentals[key];
@@ -78,7 +96,7 @@ if (requireRegistered()) {
 		// en ligne : zone louée par un autre joueur
 		if (active && r.ownerId && r.ownerId !== w.id && !manager) {
 			// la fin de la location : seulement pour les joueurs qui ont le droit d'y dormir
-			const sleeper = (r.rights || []).some(g => g.sleep && (g.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
+			const sleeper = zoneRight(r, w, 'sleep');
 			box.innerHTML = `<p class="text">Cette zone est louée par <b>${esc(r.owner)}</b>${sleeper ? ` jusqu'au <b>${dateTime(r.until)}</b>` : ''}.</p>
 				${r.name ? `<h2>${esc(r.name)}</h2>` : ''}${r.desc ? `<p class="text">${formatPost(r.desc)}</p>` : ''}`;
 			return;
@@ -94,6 +112,10 @@ if (requireRegistered()) {
 		}
 		// droits sur la zone ; un gérant ne touche ni à « Gérer » ni aux autres gérants (le serveur le vérifie aussi)
 		const RIGHTS = ['put', 'take', 'sleep', 'manage'];
+		if (active && net.logged && !friendsAsked) {
+			friendsAsked = true;
+			api('etwin_friends').then(f => { friendsInfo = f; render(); }, () => { });
+		}
 		const locked = (p, k) => manager && (k === 'manage' || !!p.manage);
 		if (active) {
 			const until = `jusqu'au <b>${dateTime(r.until)}</b>${r.exile ? ' — exil' : ''}`;
@@ -111,12 +133,13 @@ if (requireRegistered()) {
 				<tr><th></th><td><a href="#" class="button" id="zsave">Enregistrer</a></td></tr></table>
 				<h2 class="zsec">Droits sur la zone</h2>
 				<table class="table" id="rights"><tr><th>Joueur</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>
-				${(r.rights || []).map((p, i) => p.name === '*' ? '' : `<tr><td>${esc(p.name)}</td>
+				${(r.rights || []).map((p, i) => p.name === '*' || p.name === FRIENDS ? '' : `<tr><td>${esc(p.name)}</td>
 					${RIGHTS.map(k => `<td><input type="checkbox" data-i="${i}" data-k="${k}"${p[k] ? ' checked' : ''}${locked(p, k) ? ' disabled' : ''}></td>`).join('')}
 					<td>${locked(p) ? '' : `<a href="#" data-del="${i}"><img src="img/icons/suppr.gif" alt="Retirer"></a>`}</td></tr>`).join('')}
 				<tr class="everyone" title="Tous les joueurs, sauf ceux de la liste au-dessus (leur ligne passe avant). Dormir et Gérer se donnent joueur par joueur."><td><i>Tout le monde</i></td>
 					${['put', 'take'].map(k => `<td><input type="checkbox" data-all="${k}"${(r.rights || []).some(g => g.name === '*' && g[k]) ? ' checked' : ''}></td>`).join('')}
 					<td>–</td><td>–</td><td></td></tr>
+				${net.logged ? friendsRow(r, !manager) : ''}
 				<tr><td><input id="rname" maxlength="20" placeholder="Pseudo du joueur" style="width:130px" autocomplete="off"></td>
 					<td><input type="checkbox" id="rput" checked></td><td><input type="checkbox" id="rtake" checked></td><td><input type="checkbox" id="rsleep"></td>
 					<td><input type="checkbox" id="rmanage"${manager ? ' disabled' : ''}></td>
@@ -179,7 +202,7 @@ if (requireRegistered()) {
 		if (add) add.onclick = e => {
 			e.preventDefault();
 			const n = document.getElementById('rname').value.trim();
-			if (!n || n === '*') return;
+			if (!n || n === '*' || n === FRIENDS) return;
 			upd(list => list.push({ name: n.slice(0, 20), put: document.getElementById('rput').checked, take: document.getElementById('rtake').checked, sleep: document.getElementById('rsleep').checked, manage: !manager && document.getElementById('rmanage').checked }));
 		};
 		const rname = document.getElementById('rname');
@@ -193,6 +216,13 @@ if (requireRegistered()) {
 			if (!g) list.push(g = { name: '*', put: false, take: false, sleep: false, manage: false });
 			g[c.dataset.all] = c.checked;
 			if (!g.put && !g.take) list.splice(list.indexOf(g), 1);
+		}));
+		// « Mes amis » : une ligne FRIENDS dans les droits (poser, prendre, dormir) ; retirée quand rien n'est coché
+		box.querySelectorAll('[data-fr]').forEach(c => c.onchange = () => upd(list => {
+			let g = list.find(x => x.name === FRIENDS);
+			if (!g) list.push(g = { name: FRIENDS, put: false, take: false, sleep: false, manage: false });
+			g[c.dataset.fr] = c.checked;
+			if (!g.put && !g.take && !g.sleep) list.splice(list.indexOf(g), 1);
 		}));
 		box.querySelectorAll('[data-k]').forEach(c => c.onchange = () => upd(list => { list[+c.dataset.i][c.dataset.k] = c.checked; }));
 		box.querySelectorAll('[data-del]').forEach(a => a.onclick = e => { e.preventDefault(); upd(list => list.splice(+a.dataset.del, 1)); });
