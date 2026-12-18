@@ -117,7 +117,14 @@ async function flow(ctx) {
 		const tok = await etwinHttp('POST', E.api + 'oauth/token',
 			{ Authorization: 'Basic ' + Buffer.from(`${E.client}:${E.secret}`).toString('base64') },
 			{ code: str(q.code), grant_type: 'authorization_code' });
-		if (!tok.access_token) return page(REFUSALS[str(tok.code)] ?? 'Eternaltwin a refusé la connexion.', true);
+		if (!tok.access_token) {
+			// autre refus : le code d'Eternaltwin est montré au joueur (à transmettre aux admins) et noté dans le journal du serveur
+			// (onglet Serveur du panneau admin). Par exemple Q0002 : application non reconnue (identifiant ou clé secrète)
+			const code = /^[A-Za-z0-9_]{1,16}$/.test(str(tok.code)) ? str(tok.code) : '';
+			if (REFUSALS[code]) return page(REFUSALS[code], true);
+			console.warn(`Kube etwin : échange du code refusé par Eternaltwin (${code || 'sans code'}) : ${str(tok.message).slice(0, 200)}`);
+			return page(`Eternaltwin a refusé la connexion${code ? ` (${code})` : ''}.`, true);
+		}
 		token = String(tok.access_token);
 		self = await etwinHttp('GET', E.api + 'api/v1/auth/self', { Authorization: 'Bearer ' + token });
 	} catch (e) {
