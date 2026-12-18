@@ -81,6 +81,7 @@ const MEGAKUBES = new Map([
 	[B.BTeleport, null],
 	[B.BCrate, [B.BMTwin, 1]],
 	[B.BMulticol, [B.BMTwin, 1]],
+	[B.BJump, [B.BSuperJump, 3]],   // ajout (2026-12-18, idée d'un joueur) : 3 Super Ressorts, qui sautent deux fois plus haut
 ]);
 
 const TAU = Math.PI * 2;
@@ -1672,6 +1673,8 @@ export class Game {
 			}
 			if (feet === B.BLava && !this.state.items.lava) this.startGameOver('lava');
 			if (feet === B.BJump && this.gravity >= 0) this.gravity = -0.7;
+			// Super Ressort : deux fois plus haut (la hauteur suit le carré de l'élan : élan x √2, ~16,3 kubes au lieu de ~8,2)
+			if (feet === B.BSuperJump && this.gravity >= 0) this.gravity = -0.7 * Math.SQRT2;
 			if (feet && feet !== B.BWater && feet !== B.BLava && !this.fadeFX && h > 1)
 				this.safe = { x: this.px, y: this.py, z: h };
 		}

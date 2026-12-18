@@ -53,7 +53,7 @@ function boxOut(m, x0, y0, z0, x1, y1, z1) {
 const XRAY_ALPHA = 0.22;
 // rayons X : les seuls kubes encore dessinés (tout le reste est du terrain : sol, eau, feuillages, herbes, buissons, bois...)
 const XRAY_KEEP = new Set(['BFruit', 'BDolpart', 'BDolmen', 'BKoala', 'BAmethyste', 'BEmeraude', 'BRubis', 'BSaphir', 'BShade', 'BLight',
-	'BGold', 'BMessage', 'BTeleport', 'BJump', 'BChest', 'BMulticol', 'BMTwin', 'BCrate', 'BNoel'].map(n => B[n]));
+	'BGold', 'BMessage', 'BTeleport', 'BJump', 'BChest', 'BMulticol', 'BMTwin', 'BCrate', 'BNoel', 'BSuperJump'].map(n => B[n]));
 
 
 // ------------------------------------------------------------------ shaders

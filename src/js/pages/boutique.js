@@ -172,6 +172,7 @@ if (requireRegistered()) {
 		68: 'Issu d\'un mégakube d\'Or.',
 		66: 'Issu d\'un mégakube d\'Améthyste.',
 		56: 'Issu d\'un mégakube de kubes Sombres.',
+		78: 'Issu d\'un mégakube de Ressorts. Saute deux fois plus haut.',
 		70: 'Le plus rare des trésors de Coffre.',
 		74: 'Trouvé dans les Coffres.',
 	};

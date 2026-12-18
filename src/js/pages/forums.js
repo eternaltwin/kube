@@ -51,7 +51,7 @@ Votre énergie permet //125 kubes pris ou posés par jour//. Elle revient au max
 **Comment ouvrir un Coffre ?**
 Cliquez dessus avec la main : il se change en kube Sombre, Or, Ressort, Forum, Rubix ou Caisse.
 **Qu'est-ce qu'un mégakube ?**
-27 kubes identiques posés en cube de //3 × 3 × 3// se transforment : Or → Lumière, Améthyste → Brouillard, pierres précieuses → Ombre, Ombre ou Lumière → Téléports. Et 27 Téléports vous **exilent** sur une zone louée 100 jours !
+27 kubes identiques posés en cube de //3 × 3 × 3// se transforment : Or → Lumière, Améthyste → Brouillard, pierres précieuses → Ombre, Ombre ou Lumière → Téléports, Ressorts → 3 **Super Ressorts** (ils sautent deux fois plus haut). Et 27 Téléports vous **exilent** sur une zone louée 100 jours !
 
 ## Explorer
 **À quoi servent les dolmens ?**

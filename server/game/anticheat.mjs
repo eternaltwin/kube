@@ -15,7 +15,7 @@ import { publish } from '../realtime.mjs';
 import { jdec, jenc, jencDb, int, float, bool, empty, isObj, vals, mbSubstr, round, sameName, tsSec, tsExact, time, ymd, parisDay } from '../core/values.mjs';
 import { visRadius, GLASS_BONUS } from '../../src/js/vision.js';
 import {
-	B_FIXED, B_WATER, B_TELEPORT, B_JUMP, POWER, CHEST_LOOT, TP_CHAIN, MOVE_CARRY, ENERGY_SLACK, GLOVES_BONUS, BETON_DAILY,
+	B_FIXED, B_WATER, B_TELEPORT, B_JUMP, B_SUPERJUMP, POWER, CHEST_LOOT, TP_CHAIN, MOVE_CARRY, ENERGY_SLACK, GLOVES_BONUS, BETON_DAILY,
 	WALK, RUN, MOVE_BANK, MOVE_DEBT, SWIM_MAX, AIR_POLLS, AIR_LEAP, CHEAT_WEIGHT, NOT_COLLECTABLE, START_ZONES, DTC_FREE, DTC_PAID,
 } from './constants.mjs';
 import { gameCfg } from './settings.mjs';
@@ -87,28 +87,31 @@ export async function claimGap(ctx, me, x, y, z) {
 	if (g <= 0 && me.pz !== null && z > float(me.pz) + CLAIM_UP && !(await footing(ctx, x, y, z)) && !(await springUnder(ctx, me, x, y, z))) return 1;
 	return g;
 }
-// un saut de Ressort monte d'environ 8,2 kubes au-dessus du Ressort (jeu : élan -0,7, gravité 0,03 par image), pieds compris
-const SPRING_UP = 10;
-// Ressort sous (x, y, z), à portée d'un saut : au plus `down` niveaux plus bas
+// un saut de Ressort monte d'environ 8,2 kubes au-dessus du Ressort (jeu : élan -0,7, gravité 0,03 par image), pieds compris ;
+// un Super Ressort (mégakube de Ressorts, élan x √2) deux fois plus : environ 16,3
+const SPRING_UP = 10, SUPER_UP = 18;
+// Ressort ou Super Ressort sous (x, y, z), à portée d'un saut : un Ressort au plus `down` niveaux plus bas, un Super Ressort
+// SUPER_UP - SPRING_UP niveaux de plus (il lance deux fois plus haut)
 async function springBelow(ctx, me, x, y, z, down) {
-	return await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), down, 0);
+	return await blockNearWide(ctx, B_JUMP, x, y, z, springReach(me), down, 0)
+		|| await blockNearWide(ctx, B_SUPERJUMP, x, y, z, superReach(me), down + SUPER_UP - SPRING_UP, 0);
 }
-// en plein saut de Ressort en (x, y, z) : un Ressort à portée d'un saut, au plus SPRING_UP niveaux plus bas, dans le monde
-// ou posé par le joueur ces 20 dernières secondes (déjà repris)
+// en plein saut de Ressort en (x, y, z) : un Ressort à portée d'un saut, au plus SPRING_UP niveaux plus bas (SUPER_UP pour un Super
+// Ressort), dans le monde ou posé par le joueur ces 20 dernières secondes (déjà repris)
 async function springUnder(ctx, me, x, y, z) {
 	if (await springBelow(ctx, me, x, y, z, SPRING_UP)) return true;
 	return (await springsPlaced(ctx, me, x, y, 0)).some(s => s.z < z && s.z >= z - s.up - 1);
 }
-// Ressorts posés par le joueur ces 20 dernières secondes, qu'ils y soient encore ou non : { z, up } pour ceux à
+// Ressorts et Super Ressorts posés par le joueur ces 20 dernières secondes, qu'ils y soient encore ou non : { z, up } pour ceux à
 // portée d'un saut de (x, y), plus `more` kubes
 async function springsPlaced(ctx, me, x, y, more) {
-	const rows = await ctx.db.rows(`SELECT gx, gy, addr FROM edit_log WHERE player_id = ? AND block = ? AND created_at > CURRENT_TIMESTAMP - INTERVAL '20' SECOND
-		ORDER BY id DESC LIMIT 50`, [me.id, B_JUMP]);
+	const rows = await ctx.db.rows(`SELECT gx, gy, addr, block FROM edit_log WHERE player_id = ? AND block IN (?, ?) AND created_at > CURRENT_TIMESTAMP - INTERVAL '20' SECOND
+		ORDER BY id DESC LIMIT 50`, [me.id, B_JUMP, B_SUPERJUMP]);
 	const out = [];
-	for (const [gx, gy, a] of rows) {
-		const r = springReach(me) + more;
+	for (const [gx, gy, a, b] of rows) {
+		const sup = int(b) === B_SUPERJUMP, r = (sup ? superReach(me) : springReach(me)) + more;
 		const bx = gx * 256 + (a & 255), by = gy * 256 + ((a >> 8) & 255);
-		if (Math.abs(bx + 0.5 - x) <= r + 0.5 && Math.abs(by + 0.5 - y) <= r + 0.5) out.push({ z: a >> 16, up: SPRING_UP });
+		if (Math.abs(bx + 0.5 - x) <= r + 0.5 && Math.abs(by + 0.5 - y) <= r + 0.5) out.push({ z: a >> 16, up: sup ? SUPER_UP : SPRING_UP });
 	}
 	return out;
 }
@@ -484,6 +487,8 @@ export const moveSpeed = me => WALK * (RUN[int(itemsOf(me).baskets ?? 0)] ?? 4) 
 // distance à laquelle chercher le kube Ressort d'un saut : on avance en l'air pendant la montée (0,6 s, + marge) ; à 3 kubes
 // seulement, un escalier de Ressorts monté en courant était pris pour un vol (2026-12-13, signalé par un joueur)
 const springReach = me => Math.ceil(3 + moveSpeed(me) * 0.7);
+// Super Ressort : montée de 0,83 s
+const superReach = me => Math.ceil(3 + moveSpeed(me) * 0.95);
 // Pris trop vite (vraie triche, pas un Téléport ni un Ressort) : la réserve tombe à MOVE_CAUGHT secondes. Sans ça, remis en arrière
 // mais réserve pleine, un jeu modifié repartait aussitôt en accéléré : en enchaînant, il allait aussi vite que le plafond du serveur.
 // Une seconde reste pour qu'un retard du réseau juste après ne compte pas comme une nouvelle triche ; un joueur normal n'est jamais pris.
@@ -542,7 +547,7 @@ export async function rtTooFast(r) {
 				? `Temps réel : ${fmt(r.ad, 0)} kubes en l'air depuis la terre, maximum ${fmt(r.admax ?? 0, 0)} (${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`
 				: r.fall < r.need - 0.5
 				? `Temps réel : ne retombe pas (${fmt(r.fall, 1)} kube de chute au lieu de ${fmt(r.need, 0)} au moins, ${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`
-				: r.up > 1.1
+				: r.up > 1.35
 				? `Temps réel : monte depuis ${fmt(r.up, 1)} s sans appui (${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`
 				: r.rise > 10
 				? `Temps réel : monté de ${fmt(r.rise, 0)} kubes sans appui (${Math.trunc(x)}, ${Math.trunc(y)}, z = ${fmt(z, 1)})`
@@ -793,12 +798,12 @@ async function checkMove(ctx, me, x, y, z, tp) {
 		const [tx, ty, tz] = tp;
 		if (Math.hypot(x - tx, y - ty) <= max && z - tz <= Math.hypot(x - tx, y - ty) + 8 && await tpReach(ctx, me, tx, ty, tz, dt)) return done(null, true);
 	}
-	if (dz > 0 && !fast && await blockNear(ctx, B_JUMP, px, py, pz, 2, 2, 1)) return done(null);   // kube Ressort
+	if (dz > 0 && !fast && (await blockNear(ctx, B_JUMP, px, py, pz, 2, 2, 1) || await blockNear(ctx, B_SUPERJUMP, px, py, pz, 2, 2, 1))) return done(null);   // kube Ressort
 	// Ressort pris entre deux positions : il est alors sous le joueur, quelques niveaux plus bas
 	if (dz > 0 && !fast && await springBelow(ctx, me, x, y, z, 12)) return done(null);
 	// Ressorts posés par le joueur juste avant (encore là ou déjà repris) : il a bien sauté dessus. Plusieurs à la suite (posés en
 	// l'air au-dessus du précédent) : chacun doit être à portée du saut d'avant (ses pieds sur le Ressort), et relance d'au plus
-	// SPRING_UP kubes. Seulement ceux posés sur son chemin (près de l'arrivée, à la distance
+	// SPRING_UP kubes (SUPER_UP pour un Super Ressort). Seulement ceux posés sur son chemin (près de l'arrivée, à la distance
 	// parcourue près) ; le même Ressort posé plusieurs fois ne compte qu'une fois
 	if (dz > 0 && !fast) {
 		let top = pz + CLAIM_UP;   // un saut ordinaire

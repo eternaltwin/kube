@@ -1,5 +1,6 @@
 // Définition des kubes — portée de Level.hx / Render3D.hx (Motion Twin, CC BY-NC-SA 4.0)
 // L'identifiant 0 est le vide ; 1 à 77 suivent l'ordre du jeu d'origine. Les noms "B..." sont les classes de gfx.swf.
+// Ajoutés depuis : 78 Super Ressort (mégakube de Ressorts, 2026-12-18 ; textures en fin d'atlas, après les 126 d'origine).
 
 export const NAMES = [
 	null,
@@ -80,6 +81,7 @@ export const NAMES = [
 	'BMTwin',
 	'BCrate',
 	'BNoel',
+	'BSuperJump',
 ];
 
 // B.BWater === 2, etc.
@@ -166,6 +168,7 @@ export const LABELS = {
 	BMTwin: "MotionTwin",
 	BCrate: "Caisse",
 	BNoel: "Kube de Noël",
+	BSuperJump: "Super Ressort",
 };
 
 // Kubes "spéciaux" : rendus comme du verre teinté (couleur ARGB, multiplicateur de lumière)

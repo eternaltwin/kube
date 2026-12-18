@@ -67,7 +67,7 @@ const RT_ANCHOR_FRESH = 3;
 const RT_ANCHOR_NEAR = 0.3;   // secondes à la vitesse permise (+ 3 kubes) : le pas qui suit la correction
 // Vol en temps réel. Au sol, le jeu pose les pieds sur une hauteur entière (z = 5, pas 5,3). En l'air (z pas entier, sans nager
 // ni être dans la lave), un saut dure au plus ~2 s (Ressort lancé du plafond puis chute jusqu'en bas) et monte d'au plus ~8,8 kubes
-// (Ressort). Plus longtemps en l'air, ou plus haut que le dernier sol + RT_RISE : signalé à l'anti-triche (k = 'vol'), qui regarde le terrain
+// (Ressort ; ~16,3 avec un Super Ressort, toujours signalé : l'anti-triche le trouve dessous et ne punit pas). Plus longtemps en l'air, ou plus haut que le dernier sol + RT_RISE : signalé à l'anti-triche (k = 'vol'), qui regarde le terrain
 // (Ressort en dessous qui fait rebondir, eau, sol juste sous les pieds) avant de noter et de renvoyer le joueur sur le dernier sol.
 // Les positions restent montrées aux autres (un joueur qui rebondit sur un Ressort est signalé sans être puni).
 // Loin de la terre : depuis le dernier sol (pieds sur une hauteur entière, sans nager), le jeu ne laisse aller que
@@ -77,10 +77,10 @@ const RT_ANCHOR_NEAR = 0.3;   // secondes à la vitesse permise (+ 3 kubes) : le
 // Le décollage depuis l'eau garde le bit « nage » : le temps en l'air est compté quand même (z pas entier).
 // Gravité : dans le jeu, en l'air, la vitesse de chute augmente de 0,03 kube par image (40 images/s), jusqu'à 0,9 : après le
 // sommet d'un saut, on retombe d'au moins 24 t² kubes en t secondes (13,5 + 36 (t - 0,75) au-delà de 0,75 s), et on ne monte jamais
-// plus de 0,6 s (Ressort). Avec RT_FALL_SLACK secondes de marge (positions qui arrivent en retard) : rester à la même hauteur ou
+// plus de 0,6 s (Ressort ; 0,83 s avec un Super Ressort). Avec RT_FALL_SLACK secondes de marge (positions qui arrivent en retard) : rester à la même hauteur ou
 // monter plus longtemps, c'est voler (repéré en moins d'une seconde).
 const RT_FALL_SLACK = 0.5;
-const RT_RISE_T = 1.1;     // secondes de montée au plus (Ressort : 0,6) + marge
+const RT_RISE_T = 1.35;    // secondes de montée au plus (Super Ressort : 0,83 ; Ressort : 0,6) + marge
 const RT_AIR = 3;          // secondes en l'air (le plus long saut légal : ~2 s)
 const RT_LEAP = 2;         // secondes à la vitesse maximale : distance en l'air depuis la terre avant de toucher l'eau
 const RT_SWIM = 64;        // kubes de nage tant que l'API n'a pas donné « sm » (avec le Slip)

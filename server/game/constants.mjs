@@ -10,6 +10,7 @@ export const B_INVISIBLE = 61;  // kube Mirage
 export const B_MESSAGE = 70;    // kube Forum
 export const B_TELEPORT = 71;
 export const B_JUMP = 72;
+export const B_SUPERJUMP = 78;   // Super Ressort (mégakube de Ressorts) : deux fois plus haut
 export const B_CHEST = 73;
 export const B_NOEL = 77;       // Kube de Noël (cadeaux semés par l'admin)
 
@@ -115,7 +116,7 @@ export const REACH = 7;        // kubes entre les pieds du joueur et le centre d
 // Un demi-kube de marge : le pas fait entre deux images (U est lu avant le déplacement), position envoyée arrondie.
 export const UNDO_REACH = 8.5;
 // mégakube : kube -> [kube obtenu, nombre]
-export const MEGAKUBES = { 55: [56, 3], 62: [66, 3], 69: [68, 3], 63: [67, 3], 64: [67, 3], 65: [67, 3], 67: [B_TELEPORT, 2], 68: [B_TELEPORT, 2], 76: [75, 1], 74: [75, 1] };
+export const MEGAKUBES = { 55: [56, 3], 62: [66, 3], 69: [68, 3], 63: [67, 3], 64: [67, 3], 65: [67, 3], 67: [B_TELEPORT, 2], 68: [B_TELEPORT, 2], 76: [75, 1], 74: [75, 1], 72: [B_SUPERJUMP, 3] };
 export const ENERGY_SLACK = 10;      // marge (décalages réseau, annulations)
 export const GLOVES_BONUS = 25;      // Gants de terrassier : actions en plus par jour et par niveau
 export const BETON_DAILY = { 1: 3, 2: 6, 3: 10, 4: 15, 5: 25 };   // Bétonneuse Boch : kubes béton rendus chaque jour selon le niveau
