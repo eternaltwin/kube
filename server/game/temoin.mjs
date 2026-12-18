@@ -108,6 +108,10 @@ export function luxReal(rt) {
 	return { ...P, sun: 1, dir: [Math.cos(P.az) * Math.cos(P.el), Math.sin(P.az) * Math.cos(P.el), Math.sin(P.el)] };
 }
 const SHADOW_R = 72;   // la carte d'ombre du jeu couvre 72 kubes autour de la caméra (renderer.js, SHR)
+// reflet de l'astre sur l'eau (Montre) : le regard renvoyé par une eau plate à moins de ~18° de l'astre, là où il éblouit. Plus
+// large (les vagues l'étalent jusqu'à ~45°), les encadrés collés sur l'eau passaient plus souvent, sans moins de fausses alertes
+// (banc outils-hors-depot/temoin-photo, mer*)
+const WGLINT = 0.95;
 
 // ------------------------------------------------------------------ rendu témoin
 // vol : { x0, y0, S, data } (case (x, y, z) = data[(x - x0) + (y - y0) * S + z * S * S]), autour de la caméra
@@ -160,6 +164,8 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	const p = Math.atan(cam.angleZ || 0), cp = Math.cos(p), sp = Math.sin(p);
 	const Fx = cp * fx, Fy = cp * fy, Fz = sp, Ux = -sp * fx, Uy = -sp * fy, Uz = cp, Rx = -fy, Ry = fx;
 	const n = W * H, col = new Float32Array(n * 3), fog = new Float32Array(n), cls = new Int8Array(n).fill(-1), kind = new Uint8Array(n);
+	// eau (Montre) : wmark[q][k] 1 à l'ombre d'un kube, 2 dans le reflet de l'astre ; compteurs par sous-pixel (wGl, wSh)
+	const wmark = lux.length ? [0, 1, 2, 3, 4].map(q => lux.includes(q) && LX[q] ? new Uint8Array(n) : null) : null, wGl = [0, 0, 0, 0, 0], wSh = [0, 0, 0, 0, 0];
 	const tiles = new Int16Array(n).fill(-1), amb = new Float32Array(n * 3), sun = [0, 1, 2, 3, 4].map(q => lux.includes(q) && LX[q] ? new Float32Array(n * 3) : null);
 	// lumière de la lave et des kubes Lumière (Montre seulement) : glow[q], la part reçue (couleur du kube comprise), avant exposition
 	const GL = lux.length ? glowLevels(vol, blocks) : null, glow = [0, 1, 2, 3, 4].map(q => GL && lux.includes(q) && LX[q] ? new Float32Array(n * 3) : null);
@@ -211,6 +217,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// quelque chose arrête la lumière (les trous des feuillages la laissent passer, comme la carte d'ombre du jeu)
 	// shadow : -1 rayon de vue ; sinon rayon vers l'astre, et le niveau de détail des textures pour les trous des feuillages : la
 	// carte d'ombre du jeu, filtrée, en fait une ombre partielle. Renvoie alors la part de lumière arrêtée (0 à 1)
+	let wT = 0;   // rayon de vue arrêté par l'eau (cast renvoie 3) : distance du point touché
 	const cast = (ox, oy, oz, dx, dy, dz, maxT, shadow) => {
 		let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz), trans = 1;
 		const sh0 = shadow >= 0;
@@ -251,7 +258,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 			if (kd < 0) continue;
 			if (sh0) { if (kd === K_INVISIBLE || kd === K_SPECIAL) continue; if (kd !== K_ALPHA) return 1; }
 			else {
-				if (id === water) return 3;
+				if (id === water) { wT = t; return 3; }
 				if (kd === K_INVISIBLE || kd === K_SPECIAL || id === lava || id === lightNight) return 2;
 			}
 			// point d'entrée dans la case, sur la face f
@@ -336,6 +343,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
 		const k = py * W + px, m = ss * ss;
 		let nb = 0, nsky = 0, nw = 0, r = 0, g = 0, b = 0, fg = 0, c = -1, tl = -1;
+		if (wmark) for (const q of lux) { wGl[q] = 0; wSh[q] = 0; }
 		visMemo[1].cell = visMemo[2].cell = visMemo[3].cell = visMemo[4].cell = -1;
 		for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) {
 			const nx = ((px + (i + 0.5) / ss) / W) * 2 - 1, ny = 1 - ((py + (j + 0.5) / ss) / H) * 2;
@@ -343,7 +351,21 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 			const l = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= l; dy /= l; dz /= l;
 			const kd = cast(cam.x, cam.y, cam.z, dx, dy, dz, maxD, -1);
 			if (kd === 0) nsky++;
-			else if (kd === 3) nw++;
+			else if (kd === 3) {
+				nw++;
+				// Montre : l'eau reflète le soleil (ou la lune) et reçoit l'ombre des kubes (renderer.js, eau) ; le témoin ne dessine pas
+				// l'eau, il note seulement où sont ce reflet et ces ombres, que la comparaison ne juge pas comme le reste de l'eau
+				if (wmark) for (const q of lux) {
+					const P = LX[q];
+					if (!wmark[q]) continue;
+					// reflet : le regard renvoyé par une eau plate, près de l'astre (cos > WGLINT)
+					if (dx * P.dir[0] + dy * P.dir[1] - dz * P.dir[2] > WGLINT) { wGl[q]++; continue; }
+					if (P.dir[2] <= 0.02) continue;   // astre couché : pas d'ombre portée
+					const hx = cam.x + dx * wT, hy = cam.y + dy * wT, hz = cam.z + dz * wT;
+					if ((hx - cam.x) * (hx - cam.x) + (hy - cam.y) * (hy - cam.y) >= SHADOW_R * SHADOW_R) continue;
+					if (cast(hx + P.dir[0] * 0.02, hy + P.dir[1] * 0.02, hz + 0.04 + P.dir[2] * 0.02, P.dir[0], P.dir[1], P.dir[2], SHADOW_R * 1.5, 2) > 0.5) wSh[q]++;
+				}
+			}
 			else if (kd === 1) {
 				nb++; r += hit.r; g += hit.g; b += hit.b;
 				fg += Math.max(0, Math.min(1, 1 - hit.d * hit.d / fogD2));
@@ -370,7 +392,10 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 			for (let c3 = 0; c3 < 3; c3++) { amb[k * 3 + c3] /= m; for (const q of lux) { sun[q][k * 3 + c3] /= m; if (glow[q]) glow[q][k * 3 + c3] /= m; } }
 		}
 		else if (nsky === m) kind[k] = 0;
-		else if (nw === m) kind[k] = 3;
+		else if (nw === m) {
+			kind[k] = 3;
+			if (wmark) for (const q of lux) if (wmark[q]) wmark[q][k] = wGl[q] ? 2 : wSh[q] * 2 >= m ? 1 : 0;
+		}
 		else kind[k] = 2;
 	}
 	// tuiles des kubes à trous (feuillages, herbes) : le témoin les rend moins bien (ce qu'on voit à travers, lumière des
@@ -395,7 +420,7 @@ export function renderTemoin(vol, cam, W, H, { ss = 2, fogD2 = FOG_D2, ref = ref
 	// tuiles des feuillages pleins (Feuilles..., ni trous ni transparence) : avec la Montre, ils ondulent et le soleil les traverse
 	const leafTiles = new Set();
 	for (const bk of blocks) if (bk && leafy[bk.id]) { leafTiles.add(bk.up); leafTiles.add(bk.down); leafTiles.add(bk.side); }
-	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam, probe, sunVis, atlas: levels[0], leafy, leafTiles, LX };
+	return { W, H, col, amb, sun, glow, fog, cls, kind, tiles, alpha, cam, probe, sunVis, atlas: levels[0], leafy, leafTiles, LX, wmark };
 }
 
 // Ce que le témoin ne dessine pas (autres joueurs, avec une marge pour leur mouvement) : boîtes { x0, y0, z0, x1, y1, z1 } en
@@ -946,6 +971,8 @@ function solve3(A, B) {
 
 function compareModel(t, P, tune, M) {
 	const { W, H, fog, cls, kind, tiles, alpha } = t, n = W * H, { Pl, El, off } = M, Q = M.Pv || P;
+	// réglage « Couleurs » de la Montre au-dessus de 100 % : les écarts de teinte entre le témoin et le jeu sont amplifiés d'autant
+	const satK = M.fit && M.fit.s > 1 ? Math.pow(M.fit.s, tune.satPow ?? 0.5) : 1;
 	// pixels nets (proches, une seule face, couleur non saturée) pour mesurer la lumière ; si trop peu, un peu plus loin
 	let near = tune.near;
 	const usable = k => kind[k] === 1 && fog[k] >= near && cls[k] >= 0 && P[k * 3] < 250 && P[k * 3 + 1] < 250 && P[k * 3 + 2] < 250;
@@ -986,7 +1013,8 @@ function compareModel(t, P, tune, M) {
 		// l'ombre, que la médiane des textures peut ne pas représenter)
 		const dc = Math.min(Math.hypot(e.c1 - C1, e.c2 - C2), M.knownLight && tune.tileRef0 ? Math.hypot(e.c1, e.c2) : Infinity), dl = Math.max(0, ...e.l.map((v, s) => Number.isFinite(v) ? Math.abs(v - Lc[s]) : 0));
 		// (Montre : la teinte des feuillages, qui ondulent et laissent passer le soleil, est un peu moins sûre)
-		const tc = tune.tileChroma * (M.name !== 'base' && t.leafTiles && t.leafTiles.has(e.tile) ? tune.leafChroma || 1 : 1);
+		// (réglage « Couleurs » au-dessus de 100 % : les écarts de teinte sont amplifiés d'autant, comme pour les pixels, satK)
+		const tc = tune.tileChroma * satK * (M.name !== 'base' && t.leafTiles && t.leafTiles.has(e.tile) ? tune.leafChroma || 1 : 1);
 		if (e.n >= tune.tileFake && ((!M.noHue && dc > tc) || dl > tune.tileLum)) { fakes.push({ tile: e.tile, n: e.n, dc: +dc.toFixed(2), dl: +dl.toFixed(2) }); fakePix += e.n; }
 	}
 	// gain de la lumière restante (par orientation de face sans Montre ; avec, la lumière est déjà calculée : un seul), et couleur
@@ -1023,12 +1051,15 @@ function compareModel(t, P, tune, M) {
 		if (kind[q] === 0) { const s = skyRow[(q / W) | 0], v = M.vig ? M.vig[q] : 1; out[0] = s[0] * v; out[1] = s[1] * v; out[2] = s[2] * v; return true; }
 		return false;
 	};
-	// eau, ligne par ligne aussi (au loin, elle prend la couleur du ciel)
+	// eau, ligne par ligne aussi (au loin, elle prend la couleur du ciel). Montre : le reflet de l'astre (renderTemoin, wmark 2) ne
+	// fait pas la référence de sa ligne : il la tirait vers le clair, et l'eau autour paraissait alors retouchée (trop sombre)
+	const wm = t.wmark && M.name !== 'base' ? t.wmark[+M.name.slice(3)] : null;
+	const isK = (k, kd) => kind[k] === kd && (kd !== 3 || !wm || wm[k] !== 2);
 	// teinte de référence d'une ligne : la moitié la plus colorée (les nuages, le soleil, les reflets ne font que griser ou blanchir)
 	const hueRow = (rows, kd) => rows.map((ref, y) => {
 		if (!ref) return null;
 		const px = [];
-		for (let x = 0; x < W; x++) { const k = y * W + x; if (kind[k] === kd) { const r = Q[k * 3], g = Q[k * 3 + 1], b = Q[k * 3 + 2]; px.push([Math.hypot(Math.log((r + 16) / (g + 16)), Math.log((g + 16) / (b + 16))), r, g, b]); } }
+		for (let x = 0; x < W; x++) { const k = y * W + x; if (isK(k, kd)) { const r = Q[k * 3], g = Q[k * 3 + 1], b = Q[k * 3 + 2]; px.push([Math.hypot(Math.log((r + 16) / (g + 16)), Math.log((g + 16) / (b + 16))), r, g, b]); } }
 		if (px.length < 4) return ref;
 		px.sort((a, b) => b[0] - a[0]);
 		const top = px.slice(0, Math.ceil(px.length / 2));
@@ -1037,7 +1068,7 @@ function compareModel(t, P, tune, M) {
 	const watAll = [[], [], []], watRow = [];
 	for (let y = 0; y < H; y++) {
 		const row = [[], [], []];
-		for (let x = 0; x < W; x++) { const k = y * W + x; if (kind[k] === 3) for (let c = 0; c < 3; c++) { row[c].push(Q[k * 3 + c]); watAll[c].push(Q[k * 3 + c]); } }
+		for (let x = 0; x < W; x++) { const k = y * W + x; if (isK(k, 3)) for (let c = 0; c < 3; c++) { row[c].push(Q[k * 3 + c]); watAll[c].push(Q[k * 3 + c]); } }
 		watRow.push(row[0].length >= 4 ? row.map(median) : null);
 	}
 	const watMed = watAll[0].length >= 20 ? watAll.map(median) : null;
@@ -1050,7 +1081,7 @@ function compareModel(t, P, tune, M) {
 		const ys = [], ls = [];
 		for (let y = 0; y < H; y++) {
 			const v = [];
-			for (let x = 0; x < W; x++) { const k = y * W + x; if (kind[k] === kd) v.push((Q[k * 3] + Q[k * 3 + 1] + Q[k * 3 + 2]) / 3); }
+			for (let x = 0; x < W; x++) { const k = y * W + x; if (isK(k, kd)) v.push((Q[k * 3] + Q[k * 3 + 1] + Q[k * 3 + 2]) / 3); }
 			if (v.length >= 4) { ys.push(y / H); ls.push(Math.log(median(v) + 10)); }
 		}
 		if (ys.length < 8) return null;
@@ -1070,8 +1101,6 @@ function compareModel(t, P, tune, M) {
 		return Array.from({ length: H }, (_, y) => { const t = y / H; return Math.exp(cf[0] + cf[1] * t + cf[2] * t * t) - 10; });
 	};
 	const skyL = M.skyBad ? null : smoothL(0), watL = smoothL(3);
-	// réglage « Couleurs » de la Montre au-dessus de 100 % : les écarts de teinte entre le témoin et le jeu sont amplifiés d'autant
-	const satK = M.fit && M.fit.s > 1 ? Math.pow(M.fit.s, tune.satPow ?? 0.5) : 1;
 	const bad = new Uint8Array(n), lumHi = Math.exp(tune.lum), lumLo = Math.exp(-tune.lum);
 	let counted = 0, nbad = 0;
 	for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -1101,6 +1130,9 @@ function compareModel(t, P, tune, M) {
 				if (xx >= 0 && yy >= 0 && xx < W && yy < H && kind[yy * W + xx] !== kd) inner = false;
 			}
 			if (!inner) continue;
+			// reflet de l'astre sur l'eau (Montre) : pas jugé (sa teinte au soleil couchant, ses étincelles, son halo ne se prévoient pas)
+			const wk = kd === 3 && wm ? wm[k] : 0;
+			if (wk === 2) continue;
 			// Montre, réglages connus : le ciel du jeu, calculé (prepLux)
 			if (kd === 0 && M.skyBad) { if (M.skyBad(k, tune.skyModelChroma, tune.skyModelLum)) bad[k] = 1; continue; }
 			const ref = kd === 0 ? skyRow[y] : watRow[y];
@@ -1116,7 +1148,9 @@ function compareModel(t, P, tune, M) {
 			const dc = Math.hypot(fp[1] - fe[1] * w, fp[2] - fe[2] * w);
 			// Montre sans réglages connus : nuages sombres (dessous, la nuit) ; plus sombres que le ciel, mais nettement plus gris (un
 			// encadré collé garde la teinte du ciel)
-			if (dc > tc || (dl < -td && !(kd === 0 && tune.skyGrey && w < tune.skyGrey))) bad[k] = 1;
+			// eau à l'ombre d'un kube (Montre) : plus sombre que sa ligne, c'est normal (selon les réglages « Lumière », jusqu'à 3 fois) ;
+			// sa teinte reste jugée
+			if (dc > tc || (dl < -td && wk !== 1 && !(kd === 0 && tune.skyGrey && w < tune.skyGrey))) bad[k] = 1;
 		}
 	}
 	// plus grande tache de pixels qui ne collent pas (8 voisins), kubes, ciel et eau confondus

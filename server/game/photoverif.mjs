@@ -48,14 +48,19 @@ export function officialTex() {
 	return texMemo.hash;
 }
 
+const TAU = Math.PI * 2;
 const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 // caméra envoyée par le jeu (game.js, takePhoto) : { x, y, z, a, p, fov, fx, fade, vd }, ou null si elle est absente ou invalide
 // (vd : distance de vue, réglable par les admins seulement)
 export function parseShot(v) {
 	if (!isObj(v)) return null;
-	const { x, y, z, a, p } = v, fov = v.fov ?? 0, fx = v.fx ?? 0;
-	if (!fin(x, -1e7, 1e7) || !fin(y, -1e7, 1e7) || !fin(z, -5, 40) || !fin(a, -100, 100) || !fin(p, -3, 3)) return null;
+	const { x, y, z, p } = v, fov = v.fov ?? 0, fx = v.fx ?? 0;
+	// le jeu ajoute chaque rotation à l'angle sans le ramener à un tour : après une quinzaine de tours sur soi-même, il dépassait
+	// ±100 et la photo arrivait « sans sa caméra » (2026-12-18, photos honnêtes retenues). Ramené entre 0 et 2π
+	if (!fin(v.a, -1e9, 1e9)) return null;
+	const a = ((v.a % TAU) + TAU) % TAU;
+	if (!fin(x, -1e7, 1e7) || !fin(y, -1e7, 1e7) || !fin(z, -5, 40) || !fin(p, -3, 3)) return null;
 	if (!FOVS.includes(fov) || ![0, 1, 2, 3, 4].includes(fx)) return null;
 	// Montre en temps réel (4) : l'instant de la photo (ms), dont le témoin refait la lumière (soleil.js). Pas vérifié contre
 	// l'heure du serveur : les autres éclairages se choisissent librement, une autre heure n'aide pas à tricher

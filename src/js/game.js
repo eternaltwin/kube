@@ -1235,7 +1235,7 @@ export class Game {
 		// (et la place des joueurs dessinés sur la photo, que le serveur ne dessine pas : il ignore ces endroits-là ; 1 nage, avec ses
 		// ronds dans l'eau, 2 flash de son appareil)
 		const r2 = v => Math.round(v * 100) / 100;
-		const shot = sc ? { x: sc.x, y: sc.y, z: sc.z, a: sc.angle, p: sc.angleZ, fov: rr.vfov || 0, fx: rr.fx || 0,
+		const shot = sc ? { x: sc.x, y: sc.y, z: sc.z, a: ((sc.angle % TAU) + TAU) % TAU, p: sc.angleZ, fov: rr.vfov || 0, fx: rr.fx || 0,
 			fade: snap.opts.fade ? 1 : 0, vd: rr.viewDist, tune: rr.fx ? { ...rr.tune() } : null, tex: this.texHash, ...(rt !== null ? { rt } : {}),
 			av: (snap.opts.avatars || []).slice(0, 16).map(o => [r2(o.x), r2(o.y), r2(o.z), ((o.swim || 0) > 0.05 ? 1 : 0) | (o.flash || o.cam ? 2 : 0)]) } : null;
 		return addPhoto({
