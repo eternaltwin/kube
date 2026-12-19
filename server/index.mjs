@@ -10,6 +10,7 @@ import { pool, migrate, schemaState, Db } from './core/db.mjs';
 import { grantConfigAdmins } from './game/admins.mjs';
 import { runOnceTasks } from './game/once.mjs';
 import { syncWorldFiles } from './game/world.mjs';
+import { moveImagesToS3 } from './game/photos.mjs';
 import { autoSeedBeton } from './game/beton.mjs';
 import * as realtime from './realtime.mjs';
 import { rtTooFast, rtAllowed } from './game/anticheat.mjs';
@@ -95,6 +96,7 @@ startMaintenance();
 	finally { await db.release(); }
 	try { await runOnceTasks(); } catch (e) { console.error('Kube : corrections uniques :', e?.message || e); }
 	await autoSeedBeton();
+	await moveImagesToS3();
 })();
 console.log(`Kube : http://${HOST}:${PORT}${BASE} (temps réel : ${wsServer ? `port ${WSS_PORT}` : wsPath})`);
 // pages construites par Vite (npm run build) : sans elles, l'API marche mais le site répond 404

@@ -7,6 +7,7 @@ import { lockMe, addTokens, hashPassword, itemsOut } from '../../game/players.mj
 import { invGet, invPut, invOut } from '../../game/anticheat.mjs';
 import { publish } from '../../realtime.mjs';
 import { msgCreate } from '../../game/messages.mjs';
+import { dropPhotoFiles, dropAvatarFile } from '../../game/photos.mjs';
 
 const PSEUDO_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
 // tables où le joueur a écrit : vidées à la suppression du compte
@@ -123,6 +124,7 @@ export async function act(ctx, me) {
 		case 'avatar':
 			await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);
 			await ctx.db.q('UPDATE players SET avatar = 0 WHERE id = ?', [pid]);
+			await dropAvatarFile(pid);
 			break;
 		default: fail('Action inconnue.');
 	}
@@ -151,5 +153,7 @@ async function deletePlayer(ctx, pid) {
 		await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);
 		await ctx.db.q('DELETE FROM players WHERE id = ?', [pid]);
 	});
+	await dropPhotoFiles(photos);
+	await dropAvatarFile(pid);
 	publish({ t: 'kick', pid });
 }

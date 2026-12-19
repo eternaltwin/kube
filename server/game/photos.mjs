@@ -1,11 +1,13 @@
-// Photos et avatars des joueurs : images en base (tables photo_files et avatar_files, pas sur le disque : chez un hébergeur, il
-// peut être vidé à chaque mise en ligne), servies par uploadsHandler aux adresses uploads/photos/... et uploads/avatars/...
+// Photos et avatars des joueurs : dans le stockage S3 s'il est rempli (core/s3.mjs), sinon en base (tables photo_files et
+// avatar_files) ; jamais sur le disque, qu'un hébergeur peut vider à chaque mise en ligne. Servis par uploadsHandler aux adresses
+// uploads/photos/... et uploads/avatars/...
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { cfg } from '../config.mjs';
 import { fail } from '../core/context.mjs';
 import { pool } from '../core/db.mjs';
+import { s3On, s3Put, s3Get, s3Head, s3Delete } from '../core/s3.mjs';
 import { str } from '../core/values.mjs';
 
 // Photo masquée (supprimée par son auteur ou par la modération, photos.hidden = 1) : son adresse <id>.jpg ne répond plus ; elle
@@ -53,7 +55,74 @@ export async function writeFileAtomic(file, data) {
 	await fs.promises.rename(tmp, file);
 }
 
-// ------------------------------------------------------------------ images servies depuis la base
+// ------------------------------------------------------------------ fichiers des images
+// dans le S3 : photos/<id>.jpg, photos/<id>_t.jpg (miniature), avatars/<joueur>.jpg. Celles restées en base d'avant le S3 restent
+// lisibles jusqu'à ce que moveImagesToS3 les y ait recopiées.
+const photoObj = (id, thumb) => `photos/${id}${thumb ? '_t' : ''}.jpg`, avatarObj = pid => `avatars/${pid}.jpg`;
+
+// dans la transaction qui crée la photo : si l'envoi échoue, la photo n'est pas créée
+export async function savePhotoFiles(db, id, img, thumb) {
+	if (!s3On) return db.q('INSERT INTO photo_files (photo_id, img, thumb) VALUES (?, ?, ?)', [id, img, thumb]);
+	try { await Promise.all([s3Put(photoObj(id), img), s3Put(photoObj(id, true), thumb)]); } catch (e) {
+		await dropPhotoFiles([id]);
+		throw e;
+	}
+}
+export async function saveAvatarFile(db, pid, img) {
+	if (!s3On) return db.upsert('avatar_files', { player_id: pid, img }, ['player_id'], ['img']);
+	await s3Put(avatarObj(pid), img);
+	await db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);   // l'ancien, pas encore recopié : il ne doit plus revenir
+}
+// après l'effacement en base (photo_files, avatar_files) : effacées aussi du S3. Un échec est noté, sans bloquer la suppression.
+export async function dropPhotoFiles(ids) {
+	if (!s3On) return;
+	for (const id of ids) for (const thumb of [false, true])
+		await s3Delete(photoObj(id, thumb)).catch(e => console.error('Kube : photo', id, ':', e.message));
+}
+export async function dropAvatarFile(pid) {
+	if (s3On) await s3Delete(avatarObj(pid)).catch(e => console.error('Kube : avatar', pid, ':', e.message));
+}
+async function imageBytes(obj, sql, id) {
+	if (s3On) {
+		const b = await s3Get(obj);
+		if (b) return b;
+	}
+	return (await pool.query(sql, [id])).rows[0]?.data ?? null;
+}
+
+// images restées en base d'avant le S3 : recopiées une à une, relues (taille et empreinte MD5), puis retirées de la base. Au
+// démarrage, en arrière-plan ; interrompue, elle reprend au démarrage suivant. Un avatar déjà dans le S3 est plus récent : gardé.
+export async function moveImagesToS3() {
+	if (!s3On) return;
+	const md5 = b => crypto.createHash('md5').update(b).digest('hex');
+	const copy = async (obj, data, keepNewer) => {
+		if (keepNewer && await s3Head(obj)) return;
+		await s3Put(obj, data);
+		const h = await s3Head(obj);
+		if (!h || h.size !== data.length || h.etag !== md5(data)) throw new Error(`${obj} relu différent après sa recopie`);
+	};
+	let photos = 0, avatars = 0;
+	try {
+		for (let rows; (rows = (await pool.query('SELECT photo_id, img, thumb FROM photo_files ORDER BY photo_id LIMIT 50')).rows).length;)
+			for (const r of rows) {
+				await copy(photoObj(r.photo_id), r.img);
+				await copy(photoObj(r.photo_id, true), r.thumb);
+				await pool.query('DELETE FROM photo_files WHERE photo_id = $1', [r.photo_id]);
+				photos++;
+			}
+		for (let rows; (rows = (await pool.query('SELECT player_id, img FROM avatar_files ORDER BY player_id LIMIT 50')).rows).length;)
+			for (const r of rows) {
+				await copy(avatarObj(r.player_id), r.img, true);
+				await pool.query('DELETE FROM avatar_files WHERE player_id = $1 AND img = $2', [r.player_id, r.img]);
+				avatars++;
+			}
+	} catch (e) {
+		console.error(`Kube : recopie des images dans le S3 arrêtée (reprise au prochain démarrage) : ${e.message}`);
+	}
+	if (photos || avatars) console.log(`Kube : ${photos} photo(s) et ${avatars} avatar(s) recopiés de la base dans le S3.`);
+}
+
+// ------------------------------------------------------------------ images servies
 const PHOTO_URL = /^\/photos\/(\d{1,9})(?:\.([0-9a-f]{20}))?(_t)?\.jpg$/, AVATAR_URL = /^\/avatars\/(\d{1,9})\.jpg$/;
 function sendJpeg(req, res, data, open) {
 	res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': open ? 'public, max-age=86400' : 'private, no-store' });
@@ -65,17 +134,18 @@ export async function uploadsHandler(req, res, next) {
 	try {
 		let m = PHOTO_URL.exec(req.path);
 		if (m) {
-			const id = +m[1], key = m[2], col = m[3] ? 'thumb' : 'img';
-			const r = (await pool.query(`SELECT f.${col} AS data, ph.hidden FROM photo_files f JOIN photos ph ON ph.id = f.photo_id WHERE f.photo_id = $1`, [id])).rows[0];
+			const id = +m[1], key = m[2], thumb = !!m[3];
+			const ph = (await pool.query('SELECT hidden FROM photos WHERE id = $1', [id])).rows[0];
 			// visible : seulement par <id>.jpg ; masquée : seulement par l'adresse à clé
-			const ok = r && (key === undefined ? !r.hidden
-				: r.hidden && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(photoKey(id))));
-			return ok ? sendJpeg(req, res, r.data, !r.hidden) : res.status(404).end();
+			const ok = ph && (key === undefined ? !ph.hidden
+				: ph.hidden && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(photoKey(id))));
+			const data = ok && await imageBytes(photoObj(id, thumb), `SELECT ${thumb ? 'thumb' : 'img'} AS data FROM photo_files WHERE photo_id = $1`, id);
+			return data ? sendJpeg(req, res, data, !ph.hidden) : res.status(404).end();
 		}
 		m = AVATAR_URL.exec(req.path);
 		if (m) {
-			const r = (await pool.query('SELECT img FROM avatar_files WHERE player_id = $1', [+m[1]])).rows[0];
-			return r ? sendJpeg(req, res, r.img, true) : res.status(404).end();
+			const data = await imageBytes(avatarObj(+m[1]), 'SELECT img AS data FROM avatar_files WHERE player_id = $1', +m[1]);
+			return data ? sendJpeg(req, res, data, true) : res.status(404).end();
 		}
 		res.status(404).end();
 	} catch (e) { next(e); }

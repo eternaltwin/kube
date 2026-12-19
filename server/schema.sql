@@ -536,6 +536,7 @@ CREATE INDEX IF NOT EXISTS admin_log_target ON admin_log (target_id, id);
 -- images des joueurs et fichiers du monde à garder : en base, pas sur le disque (chez un hébergeur, le disque du serveur peut
 -- être vidé à chaque mise en ligne ; la base, elle, est gardée). Servies par routes/site.mjs aux mêmes adresses qu'avant
 -- (uploads/photos/<id>.jpg, <id>_t.jpg, uploads/avatars/<id>.jpg). Anciennes images sur le disque : tools/import_uploads.mjs.
+-- Avec un stockage S3 (S3_ENDPOINT…), photos et avatars y sont rangés ; photo_files et avatar_files se vident (game/photos.mjs).
 CREATE TABLE IF NOT EXISTS photo_files (
 	photo_id INTEGER NOT NULL PRIMARY KEY,
 	img BYTEA NOT NULL,     -- photo (JPEG)

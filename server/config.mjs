@@ -61,6 +61,16 @@ export function etwinCfg() {
 	e.api = (e.api || e.uri).replace(/\/+$/, '') + '/';
 	return e;
 }
+// stockage S3 des photos et avatars (core/s3.mjs) : null s'il n'est pas rempli, les images restent alors en base. Variables
+// écrites par Katal quand le canal a un « storage » (Garage, chez Eternaltwin) : S3_ENDPOINT, S3_REGION, S3_BUCKET,
+// S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY.
+export function s3Cfg() {
+	const c = { endpoint: env('S3_ENDPOINT'), region: env('S3_REGION') ?? 'us-east-1', bucket: env('S3_BUCKET'),
+		id: env('S3_ACCESS_KEY_ID'), secret: env('S3_SECRET_ACCESS_KEY') };
+	if (!c.endpoint || !c.bucket || !c.id || !c.secret) return null;
+	c.endpoint = c.endpoint.replace(/\/+$/, '');
+	return c;
+}
 // adresse de retour d'Eternaltwin : KUBE_ETWIN_CALLBACK, sinon <site>auth/etwin d'après la requête (schéma et hôte vus par le
 // navigateur, relayés par le serveur web devant : X-Forwarded-Proto, X-Forwarded-Host ou Host). Une adresse fausse (Host imposé)
 // ne mène nulle part : Eternaltwin n'accepte que celle déclarée pour l'application.

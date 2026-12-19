@@ -1,11 +1,11 @@
 // Photos prises dans le jeu (Appareil photo) : envoi, galerie, photos d'un joueur, « j'aime », commentaires.
-// Images en base (photo_files), servies à uploads/photos/<id>.jpg et <id>_t.jpg (miniature) : game/photos.mjs.
+// Images dans le S3 ou en base, servies à uploads/photos/<id>.jpg et <id>_t.jpg (miniature) : game/photos.mjs.
 import { fail } from '../core/context.mjs';
 import { jdec, int, isObj, ts } from '../core/values.mjs';
 import { me as meOf, avatarUrl, needMe, needMember, lockMe, throttle } from '../game/players.mjs';
 import { rewardCodes } from '../game/jeux.mjs';
 import { notifyLike, unnotifyLike, notifyComment, unnotifyComment, notifSeenPhoto } from '../game/notifs.mjs';
-import { jpegData, jpegSize, photoThumb } from '../game/photos.mjs';
+import { jpegData, jpegSize, photoThumb, savePhotoFiles } from '../game/photos.mjs';
 import { parseShot, verifyLater, reserveSlot, releaseSlot } from '../game/photoverif.mjs';
 import { gameCfg } from '../game/settings.mjs';
 
@@ -71,7 +71,7 @@ async function photoStore(ctx, me, items, size, net, nowMs, slot, check, hashChe
 	const id = await ctx.transaction(async () => {
 		const id = await ctx.db.insertId('INSERT INTO photos (player_id, w, h, zx, zy, title, private, shot, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 			[me.id, dim.w, dim.h, zx, zy, ctx.text('title', 40) || 'Sans nom', ctx.int('private') ? 1 : 0, shot && JSON.stringify(shot), check ? 2 : 0]);
-		await ctx.db.q('INSERT INTO photo_files (photo_id, img, thumb) VALUES (?, ?, ?)', [id, img, thumb]);
+		await savePhotoFiles(ctx.db, id, img, thumb);
 		return id;
 	});
 	if (!me.is_admin) {

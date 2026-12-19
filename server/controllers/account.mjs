@@ -13,7 +13,7 @@ import {
 	me, logIn, needMe, needMember, accountOut, avatarUrl, addTokens, hashPassword, verifyPassword, NO_PASSWORD,
 	guestCookieIssue, guestCookiePlayer, guestCookieClear, loginLimit, lockSignup,
 } from '../game/players.mjs';
-import { jpegData, jpegSize } from '../game/photos.mjs';
+import { jpegData, jpegSize, saveAvatarFile, dropAvatarFile } from '../game/photos.mjs';
 import { notifCount } from '../game/notifs.mjs';
 import { etwinPending, pendingConfigAdmin } from './etwin.mjs';
 
@@ -122,7 +122,7 @@ export async function avatarSet(ctx) {
 	if (!img || img.length > 80000) fail('Image invalide (JPEG de 80 Ko au plus).');
 	const size = jpegSize(img);
 	if (!size || size.w > 256 || size.h > 256) fail('Image invalide.');
-	await ctx.db.upsert('avatar_files', { player_id: p.id, img }, ['player_id'], ['img']);
+	await saveAvatarFile(ctx.db, p.id, img);
 	await ctx.db.q('UPDATE players SET avatar = avatar + 1 WHERE id = ?', [p.id]);
 	return { ok: true, avatar: avatarUrl(await ctx.db.one('SELECT id, avatar FROM players WHERE id = ?', [p.id])) };
 }
@@ -130,6 +130,7 @@ export async function avatarRemove(ctx) {
 	const p = await needMe(ctx);
 	await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [p.id]);
 	await ctx.db.q('UPDATE players SET avatar = 0 WHERE id = ?', [p.id]);
+	await dropAvatarFile(p.id);
 	return { ok: true };
 }
 
