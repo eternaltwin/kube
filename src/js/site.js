@@ -40,7 +40,10 @@ export function applyAccount(r) {
 	return r;
 }
 export const siteReady = (async () => {
+	// police du menu chargée en même temps : sinon ses mots n'apparaissent qu'un instant après la barre
+	const font = document.fonts?.load('1em kubefont').catch(() => { });
 	try { if (loadWallet().id) await flushDirty(); await refreshAccount(); } catch (e) { net.online = !e.offline; }
+	await font;
 })();
 // la dernière sauvegarde part au serveur quand on quitte la page
 addEventListener('pagehide', () => { if (net.logged) pushState({ keepalive: true }); });

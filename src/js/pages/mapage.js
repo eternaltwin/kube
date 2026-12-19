@@ -17,7 +17,7 @@ const onJoueur = /\/joueur$/.test(location.pathname);
 if (other && !onJoueur) location.replace('joueur?' + new URLSearchParams(other));   // ancienne adresse mapage?u=
 else if (!other && onJoueur) location.replace('mapage');                            // sa propre fiche : Ma page
 else if (other) { prefetch('player_page', other); prefetch('rewards'); }
-else if (loadWallet().id) { prefetch('rewards'); prefetch('photo_list'); }
+else if (loadWallet().id) { prefetch('rewards'); prefetch('photo_list'); if (!loadWallet().guest) prefetch('twinoid'); }
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
 if (other ? onJoueur : !onJoueur && requireRegistered()) {
