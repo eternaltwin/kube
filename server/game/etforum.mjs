@@ -4,7 +4,8 @@
 //   - lecture : la section et ses sujets sont recopiés dans forum_threads / forum_posts (etwin_id : identifiant là-bas). La liste
 //     est relue au plus toutes les FRESH_LIST secondes quand quelqu'un ouvre le forum, et toutes les EVERY secondes en arrière-plan
 //     (pour les mentions) ; un sujet ouvert est relu en entier s'il a plus de FRESH_THREAD secondes (messages modifiés là-bas).
-//     Les sujets sans etwin_id sont les anciens du forum du site : gardés en archive, on ne peut plus y répondre.
+//     Les sujets sans etwin_id sont les anciens du forum du site : leurs messages restent figés ici, et la première réponse
+//     crée la suite du sujet là-bas (etContinue, etwin_import = 2).
 //   - écriture : nouveau sujet, réponse et modification partent chez Eternaltwin avec le jeton d'accès du joueur (permission
 //     « forum:write », demandée à la connexion : controllers/etwin.mjs), puis sont recopiés ici tout de suite.
 // Eternaltwin ne rend aux jeux que la mise en page (HTML) d'un message, pas son texte : Kube garde donc le texte de ce qu'il a
@@ -12,13 +13,14 @@
 // sur eternaltwin.org est repris de sa mise en page (fromHtml, etwin_src = 0) : ses tirages ({d6=4}...) ne comptent pas (le
 // serveur ne les a pas faits) et ses récompenses sont seulement celles que son auteur a débloquées (rewardCodes).
 // Un auteur sans joueur Kube (compte Eternaltwin qui n'a jamais joué) : son nom Eternaltwin (etwin_author), sans fiche ni points.
-// Anciens sujets du site : recopiés là-bas par un admin (panneau admin, importStart), avec son compte et une ligne « **Pseudo**, le
-// <date> (ancien forum de Kube) : » en tête de chaque message (Eternaltwin ne permet ni d'écrire au nom d'un autre ni de choisir
-// la date). Ici, ils gardent leur auteur, leur date et leur épingle (etwin_import = 1).
+// Ancienne façon, qui n'a plus de bouton dans le panneau admin : les anciens sujets du site recopiés en entier là-bas par un admin
+// (importStart ; importUndo l'annule), avec son compte et une ligne « **Pseudo**, le <date> (ancien forum de Kube) : » en tête de
+// chaque message (Eternaltwin ne permet ni d'écrire au nom d'un autre ni de choisir la date). Ici, ils gardent leur auteur, leur
+// date et leur épingle (etwin_import = 1).
 import { etwinCfg } from '../config.mjs';
 import { Db } from '../core/db.mjs';
 import { str, isObj, ts } from '../core/values.mjs';
-import { rewardCodes } from './jeux.mjs';
+import { rewardCodes, unrollGames } from './jeux.mjs';
 import { notifyMentions } from './notifs.mjs';
 
 const FRESH_LIST = 20, FRESH_THREAD = 10, EVERY = 120;   // secondes
@@ -177,11 +179,23 @@ const playersOf = db => {
 	};
 };
 
-// ancien sujet recopié là-bas (etwin_import) : il garde ici son titre, son épingle et sa date (celle de son dernier message,
-// recalculée par syncThread)
-const KEEP = `title = CASE WHEN forum_threads.etwin_import = 1 THEN forum_threads.title ELSE EXCLUDED.title END,
-	sticky = CASE WHEN forum_threads.etwin_import = 1 THEN GREATEST(forum_threads.sticky, EXCLUDED.sticky) ELSE EXCLUDED.sticky END,
-	last_post_at = CASE WHEN forum_threads.etwin_import = 1 THEN forum_threads.last_post_at ELSE EXCLUDED.last_post_at END`;
+// ancien sujet d'ici relié à un sujet de là-bas (etwin_import : 1 recopié, 2 continué là-bas, etContinue) : il garde ici son titre,
+// son épingle et sa date (celle de son dernier message, recalculée par syncThread)
+const KEEP = `title = CASE WHEN forum_threads.etwin_import <> 0 THEN forum_threads.title ELSE EXCLUDED.title END,
+	sticky = CASE WHEN forum_threads.etwin_import <> 0 THEN GREATEST(forum_threads.sticky, EXCLUDED.sticky) ELSE EXCLUDED.sticky END,
+	last_post_at = CASE WHEN forum_threads.etwin_import <> 0 THEN forum_threads.last_post_at ELSE EXCLUDED.last_post_at END`;
+
+// sujets disparus de la section (effacés ou déplacés là-bas) : cachés ici. Un ancien sujet d'ici continué là-bas redevient une
+// archive : ses anciens messages restent, ceux écrits là-bas sont cachés comme eux.
+async function threadsGone(db, etIds) {
+	if (!etIds.length) return;
+	await db.q(`UPDATE forum_posts SET hidden = 1 WHERE etwin_id IS NOT NULL
+		AND thread_id IN (SELECT id FROM forum_threads WHERE etwin_import = 2 AND etwin_id = ANY(CAST(? AS TEXT[])))`, [etIds]);
+	await db.q(`UPDATE forum_threads SET etwin_id = NULL, etwin_import = 0, etwin_posts = NULL, etwin_last = NULL,
+		last_post_at = COALESCE((SELECT MAX(f.created_at) FROM forum_posts f WHERE f.thread_id = forum_threads.id AND f.hidden = 0), last_post_at)
+		WHERE etwin_import = 2 AND etwin_id = ANY(CAST(? AS TEXT[]))`, [etIds]);
+	await db.q('UPDATE forum_threads SET hidden = 1 WHERE etwin_id = ANY(CAST(? AS TEXT[]))', [etIds]);
+}
 // sujet vu dans la liste de la section : copié (titre, épinglé, fermé, date du dernier message) ; vrai s'il faut relire ses messages
 async function threadMeta(db, t) {
 	const id = uuid(t.id);
@@ -244,7 +258,7 @@ async function syncThread(E, db, etId) {
 	for (let offset = 0; offset < 5000;) {
 		let t;
 		try { t = await call(E, 'GET', `threads/${etId}?offset=${offset}&limit=100`); } catch (e) {
-			if (e.status === 404) { await db.q('UPDATE forum_threads SET hidden = 1 WHERE etwin_id = ?', [etId]); return null; }
+			if (e.status === 404) { await threadsGone(db, [etId]); return null; }
 			throw e;
 		}
 		meta = t;
@@ -255,7 +269,7 @@ async function syncThread(E, db, etId) {
 	}
 	// sujet d'une autre section (déplacé là-bas) : plus ici
 	if (meta.section && E.forum !== meta.section.key && E.forum !== meta.section.id) {
-		await db.q('UPDATE forum_threads SET hidden = 1 WHERE etwin_id = ?', [etId]);
+		await threadsGone(db, [etId]);
 		return null;
 	}
 	const who = playersOf(db);
@@ -264,8 +278,8 @@ async function syncThread(E, db, etId) {
 	const tid = (await db.one(`INSERT INTO forum_threads (etwin_id, title, sticky, locked, hidden, created_at, last_post_at, player_id, etwin_author, etwin_posts, etwin_last)
 		VALUES (?, ?, ?, ?, 0, ${AT}, ${AT}, ?, ?, ?, ?)
 		ON CONFLICT (etwin_id) DO UPDATE SET ${KEEP}, locked = EXCLUDED.locked, hidden = 0,
-			player_id = CASE WHEN forum_threads.etwin_import = 1 THEN forum_threads.player_id ELSE EXCLUDED.player_id END,
-			etwin_author = CASE WHEN forum_threads.etwin_import = 1 THEN forum_threads.etwin_author ELSE EXCLUDED.etwin_author END,
+			player_id = CASE WHEN forum_threads.etwin_import <> 0 THEN forum_threads.player_id ELSE EXCLUDED.player_id END,
+			etwin_author = CASE WHEN forum_threads.etwin_import <> 0 THEN forum_threads.etwin_author ELSE EXCLUDED.etwin_author END,
 			etwin_posts = EXCLUDED.etwin_posts, etwin_last = EXCLUDED.etwin_last
 		RETURNING id`, [etId, str(meta.title).slice(0, 80) || '?', meta.is_pinned ? 1 : 0, meta.is_locked ? 1 : 0, iso(meta.ctime),
 		iso(lastPost?.ctime ?? meta.ctime), firstPlayer?.id ?? null, first.mod ? null : first.name, Number(meta.posts?.count) || all.length, uuid(lastPost?.id)])).id;
@@ -282,7 +296,7 @@ async function syncThread(E, db, etId) {
 	await db.q('UPDATE forum_threads SET hidden = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM forum_posts WHERE thread_id = ? AND hidden = 0)', [tid, tid]);
 	// ancien sujet recopié : date de son dernier message d'ici (les anciens gardent la leur, les nouveaux ont celle d'Eternaltwin)
 	await db.q(`UPDATE forum_threads SET last_post_at = COALESCE((SELECT MAX(created_at) FROM forum_posts WHERE thread_id = ? AND hidden = 0), last_post_at)
-		WHERE id = ? AND etwin_import = 1`, [tid, tid]);
+		WHERE id = ? AND etwin_import <> 0`, [tid, tid]);
 	threadAt.set(etId, Date.now());
 	return tid;
 }
@@ -307,7 +321,7 @@ async function syncSection(E, db) {
 		offset += got.length;
 		if (!got.length || offset >= (Number(s.threads?.count) || 0)) { complete = true; break; }
 	}
-	if (complete) await db.q('UPDATE forum_threads SET hidden = 1 WHERE etwin_id IS NOT NULL AND hidden = 0 AND NOT (etwin_id = ANY(CAST(? AS TEXT[])))', [seen]);
+	if (complete) await threadsGone(db, (await db.all('SELECT etwin_id FROM forum_threads WHERE etwin_id IS NOT NULL AND hidden = 0 AND NOT (etwin_id = ANY(CAST(? AS TEXT[])))', [seen])).map(r => r.etwin_id));
 	for (const id of changed) await syncThread(E, db, id);
 }
 
@@ -403,6 +417,24 @@ export async function etReply(E, db, me, tid, etId, text) {
 	await db.q(`UPDATE forum_threads SET last_post_at = ${AT}, etwin_posts = COALESCE(etwin_posts, 0) + 1, etwin_last = ? WHERE id = ?`, [iso(post.ctime), uuid(post.id), tid]);
 	return r.id;
 }
+// première réponse dans un ancien sujet d'ici (sans etwin_id) : le sujet est créé là-bas, avec cette réponse pour premier message, et
+// l'ancien sujet y est relié (etwin_import = 2). Ses anciens messages restent ici seulement, figés ; la suite s'écrit là-bas.
+// Rend l'identifiant de la copie du message.
+export async function etContinue(E, db, me, t, text) {
+	const r = await call(E, 'POST', `sections/${E.forum}`, { token: me.etwin_token, body: { title: etTitle(t.title), body: toMarktwin(text) } });
+	const etId = uuid(r.id), first = items(r.posts)[0];
+	if (!etId || !first) throw new EtError(502, 'réponse illisible');
+	// copie faite entre-temps par une relecture de la section : ses messages passent dans l'ancien sujet, puis elle est effacée
+	for (const d of await db.all('SELECT id FROM forum_threads WHERE etwin_id = ? AND id <> ?', [etId, t.id])) {
+		await db.q('UPDATE forum_posts SET thread_id = ? WHERE thread_id = ?', [t.id, d.id]);
+		await db.q('DELETE FROM forum_reads WHERE thread_id = ?', [d.id]);
+		await db.q('DELETE FROM forum_threads WHERE id = ?', [d.id]);
+	}
+	await db.q(`UPDATE forum_threads SET etwin_id = ?, etwin_import = 2, etwin_pending = NULL, etwin_posts = 1, etwin_last = ?, last_post_at = ${AT} WHERE id = ?`,
+		[etId, uuid(first.id), iso(first.ctime), t.id]);
+	const p = await storePost(db, t.id, first, null, { pid: me.id, text });
+	return p.id;
+}
 // modification d'un message (etId, rev : son identifiant et sa dernière version connue là-bas)
 export async function etEdit(E, db, me, tid, etId, rev, text) {
 	const post = await call(E, 'PATCH', `posts/${etId}`, { token: me.etwin_token, body: { last_revision_id: rev, content: toMarktwin(text), comment: null } });
@@ -476,6 +508,38 @@ async function importRun(E, db, me) {
 	}
 }
 
+// ------------------------------------------------------------------ annulation de la recopie (panneau admin)
+// Les sujets recopiés (etwin_import, ou à moitié : etwin_pending) redeviennent des archives d'ici, comme avant la recopie : auteurs,
+// dates et tirages d'origine, messages figés (une réponse en crée la suite là-bas : etContinue). Les réponses écrites depuis
+// dans ces sujets restent (sous le nom de leur auteur) ; celles écrites sur eternaltwin.org gardent leurs tirages en simple
+// texte (unrollGames : ils n'ont pas été faits par le serveur).
+// À faire APRÈS avoir supprimé ces sujets sur eternaltwin.org (le propriétaire de l'application Kube y modère ses sections) : un
+// sujet encore là-bas serait recopié de nouveau ici par la relecture de la section, l'annulation le refuse donc.
+export async function importUndo(db) {
+	const E = etForum();
+	if (!E) throw new Error('Le forum n\'est pas relié à celui d\'Eternaltwin (KUBE_ETWIN_FORUM).');
+	if (importing()) throw new Error('La recopie est en cours : attendez qu\'elle soit finie ou arrêtée.');
+	const list = await db.all('SELECT id, title, COALESCE(etwin_id, etwin_pending) AS et FROM forum_threads WHERE etwin_import = 1 OR etwin_pending IS NOT NULL ORDER BY id');
+	if (!list.length) throw new Error('Aucun sujet recopié : rien à annuler.');
+	const still = [];
+	for (const t of list) {
+		const et = uuid(t.et);
+		if (!et) continue;
+		try { await call(E, 'GET', `threads/${et}?offset=0&limit=1`); still.push(t.title); } catch (e) { if (e.status !== 404) throw e; }
+	}
+	if (still.length) throw new Error(`Supprimez d'abord ${still.length > 1 ? 'ces sujets' : 'ce sujet'} sur eternaltwin.org, puis recommencez : ${still.map(t => `« ${t} »`).join(', ')}.`);
+	const ids = list.map(t => t.id);
+	for (const p of await db.all('SELECT id, text FROM forum_posts WHERE thread_id = ANY(CAST(? AS INT[])) AND etwin_id IS NOT NULL AND etwin_src = 0', [ids]))
+		await db.q('UPDATE forum_posts SET text = ? WHERE id = ?', [unrollGames(p.text), p.id]);
+	await db.q('UPDATE forum_posts SET etwin_id = NULL, etwin_rev = NULL, etwin_src = 0, etwin_import = 0 WHERE thread_id = ANY(CAST(? AS INT[]))', [ids]);
+	await db.q(`UPDATE forum_threads SET etwin_id = NULL, etwin_pending = NULL, etwin_import = 0, etwin_posts = NULL, etwin_last = NULL, locked = 0,
+		hidden = CASE WHEN EXISTS (SELECT 1 FROM forum_posts f WHERE f.thread_id = forum_threads.id AND f.hidden = 0) THEN 0 ELSE 1 END,
+		last_post_at = COALESCE((SELECT MAX(f.created_at) FROM forum_posts f WHERE f.thread_id = forum_threads.id AND f.hidden = 0), last_post_at)
+		WHERE id = ANY(CAST(? AS INT[]))`, [ids]);
+	if (imp?.fin) imp = null;   // ancienne recopie : plus rien à en montrer
+	return { sujets: ids.length, titres: list.map(t => t.title) };
+}
+
 // lancée depuis le panneau admin (me : l'admin, avec son jeton d'accès : la recopie se fait à son nom)
 export function importStart(me) {
 	const E = etForum();
@@ -498,6 +562,7 @@ export async function importState(db) {
 	if (!E) return { on: false };
 	const r = await db.one(`SELECT COUNT(DISTINCT t.id) AS sujets, COUNT(f.id) AS messages FROM forum_threads t
 		JOIN forum_posts f ON f.thread_id = t.id AND f.hidden = 0 AND f.etwin_id IS NULL WHERE t.etwin_id IS NULL AND t.hidden = 0`);
-	return { on: true, section: etSectionUrl(E), reste: { sujets: Number(r.sujets), messages: Number(r.messages) }, pace: PACE,
+	const recopies = Number(await db.val('SELECT COUNT(*) FROM forum_threads WHERE etwin_import = 1 OR etwin_pending IS NOT NULL'));
+	return { on: true, section: etSectionUrl(E), reste: { sujets: Number(r.sujets), messages: Number(r.messages) }, recopies, pace: PACE,
 		job: imp && { ...imp, log: imp.log.slice(-15) } };
 }

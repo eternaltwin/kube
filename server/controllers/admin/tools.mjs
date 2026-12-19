@@ -13,7 +13,7 @@ import { lastMaintenance } from '../../maintenance.mjs';
 import { recentErrors, clearErrors, startedAt } from '../../core/errlog.mjs';
 import { onceTasksStatus } from '../../game/once.mjs';
 import { museeEtat, museeFabriquer } from '../../game/musee.mjs';
-import { importState, importStart } from '../../game/etforum.mjs';
+import { importState, importStart, importUndo } from '../../game/etforum.mjs';
 
 // ------------------------------------------------------------------ annuler les dégâts d'un joueur
 const MAX_CELLS = 20000;   // au-delà : réduire la période ou la zone (une seule requête raisonnable)
@@ -171,4 +171,10 @@ export async function forumImport(ctx) { return importState(ctx.db); }
 export async function forumImportStart(ctx, me) {
 	try { importStart(me); } catch (e) { fail(e.message); }
 	return importState(ctx.db);
+}
+// annulation : les sujets recopiés redeviennent des archives d'ici (une fois supprimés sur eternaltwin.org)
+export async function forumImportUndo(ctx) {
+	let r;
+	try { r = await importUndo(ctx.db); } catch (e) { fail(e.message); }
+	return { ...(await importState(ctx.db)), annule: r };
 }

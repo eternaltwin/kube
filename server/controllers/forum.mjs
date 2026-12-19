@@ -1,13 +1,14 @@
 // Forum de Kube (lisible sans compte) et forums de zone (sur place, par un kube Forum posé dans la zone).
 // Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM, game/etforum.mjs) : les sujets sont ceux de la section Kube de son forum,
-// recopiés ici, et on y écrit par Eternaltwin ; les anciens sujets du site (sans etwin_id) restent à lire, en archive.
+// recopiés ici, et on y écrit par Eternaltwin ; les anciens sujets du site (sans etwin_id) gardent ici leurs messages, figés,
+// et leur suite s'écrit là-bas (forumReply, etContinue).
 import { fail } from '../core/context.mjs';
 import { ts } from '../core/values.mjs';
 import { B_MESSAGE } from '../game/constants.mjs';
 import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints } from '../game/players.mjs';
 import { rollGames, hasGames, rewardCodes } from '../game/jeux.mjs';
 import { mentionNames, notifyMentions } from '../game/notifs.mjs';
-import { etForum, etSectionUrl, etThreadUrl, etUserUrl, freshList, freshThread, etNewThread, etReply, etEdit, etWriteError, EtError } from '../game/etforum.mjs';
+import { etForum, etSectionUrl, etThreadUrl, etUserUrl, freshList, freshThread, etNewThread, etReply, etContinue, etEdit, etWriteError, EtError } from '../game/etforum.mjs';
 
 // message écrit par un admin au nom de la modération (case « Écrire en tant que Modération ») : les joueurs voient « Modération »,
 // sans le pseudo, l'avatar ni les points de l'admin ; forum_posts.player_id garde l'admin qui l'a écrit
@@ -59,7 +60,7 @@ export async function forumList(ctx) {
 			id: t.id, title: t.title, author: Number(t.first_mod) === 1 ? MOD_NAME : t.pseudo, sticky: !!t.sticky, replies: Math.max(0, t.n - 1),
 			...(Number(t.first_mod) === 1 ? { mod: true } : t.pid !== null ? { pid: t.pid } : { ext: true }),   // pid : numéro du joueur (lien vers sa fiche)
 			last: { author: t.last_author ?? t.pseudo, date: ts(t.last_post_at), ...(t.last_author === MOD_NAME || (t.last_pid ?? t.pid) === null ? {} : { pid: t.last_pid ?? t.pid }) },
-			...(E && t.etwin_id === null ? { archive: true, closed: true } : t.locked || (!E && t.etwin_id !== null) ? { closed: true } : {}),
+			...(E && t.etwin_id === null ? { archive: true, ...(t.sticky ? { closed: true } : {}) } : t.locked || (!E && t.etwin_id !== null) ? { closed: true } : {}),
 			...(r ? { unread: t.unread } : {}),   // nombre de nouveaux messages
 		})),
 	};
@@ -114,7 +115,7 @@ export async function forumThread(ctx) {
 	return {
 		thread: { id: t.id, title: t.title, sticky: !!t.sticky, ...(readUpTo !== undefined ? { readUpTo } : {}),
 			...(E && t.etwin_id ? { etwin: etThreadUrl(E, t.etwin_id.trim()) } : {}),   // le même sujet sur eternaltwin.org
-			...(E && !t.etwin_id ? { archive: true, closed: true } : t.locked || (!E && t.etwin_id) ? { closed: true } : {}) },
+			...(E && !t.etwin_id ? { archive: true, ...(t.sticky ? { closed: true } : {}) } : t.locked || (!E && t.etwin_id) ? { closed: true } : {}) },
 		posts: posts.map(p => Number(p.as_mod) === 1 ? {
 			id: p.id, author: MOD_NAME, mod: true, date: ts(p.created_at), text: p.text, edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 			...(r && r.id === p.pid ? { mine: true } : {}),      // son propre message : pas « nouveau » pour lui
@@ -133,8 +134,10 @@ export async function forumThread(ctx) {
 }
 
 // ------------------------------------------------------------------ écrire sur le forum relié à Eternaltwin
-// sujet ancien (archive) ou forum relié retiré (sujet venu d'Eternaltwin) : on ne peut plus y écrire
-const ARCHIVED = 'Ce sujet vient de l\'ancien forum de Kube : il reste à lire, en archive, mais on ne peut plus y répondre.';
+// forum relié retiré : un sujet venu d'Eternaltwin ne prend plus de réponse. Forum relié : les messages de l'ancien forum (sans
+// etwin_id) restent figés ; on répond dans leur sujet, et la suite s'écrit chez Eternaltwin (etContinue)
+const ARCHIVED = 'Ce sujet est fermé : on ne peut plus y répondre.';
+const FROZEN = 'Ce message vient de l\'ancien forum de Kube : il ne se modifie plus.';
 // le joueur écrit chez Eternaltwin avec son jeton d'accès (permission forum:write accordée à la connexion)
 function etWriter(E, me, ctx, mod) {
 	if (mod) fail('Les messages de la modération s\'écrivent directement sur le forum d\'Eternaltwin.');
@@ -175,16 +178,16 @@ export async function forumNew(ctx) {
 
 export async function forumReply(ctx) {
 	const me = await needMember(ctx, 'écrire sur le forum.');
-	const t = await ctx.db.one('SELECT id, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [ctx.int('id')]);
+	const t = await ctx.db.one('SELECT id, title, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [ctx.int('id')]);
 	const mod = asMod(ctx, me), E = etForum();
 	const text = rollGames(rewardCodes(ctx.text('text', 4000), mod ? null : me));
 	if (!t || text === '') fail('Message vide.');
-	if (E ? !t.etwin_id : t.etwin_id) fail(ARCHIVED);
+	if (!E && t.etwin_id) fail(ARCHIVED);
 	if (E) {
 		etWriter(E, me, ctx, mod);
-		if (t.locked) fail('Sujet fermé.');
+		if (t.locked || (!t.etwin_id && t.sticky)) fail('Sujet fermé.');
 		await throttle(ctx, me, 'forum_posts');
-		const pid = await etTry(E, ctx, me, () => etReply(E, ctx.db, me, t.id, t.etwin_id.trim(), text));
+		const pid = await etTry(E, ctx, me, () => t.etwin_id ? etReply(E, ctx.db, me, t.id, t.etwin_id.trim(), text) : etContinue(E, ctx.db, me, t, text));
 		await notifyMentions(ctx, pid, me.id, text);
 		return { ok: true };
 	}
@@ -205,14 +208,14 @@ export async function forumEdit(ctx) {
 	if (!p || (p.player_id !== me.id && !me.is_admin)) fail('Impossible.');
 	const t = await ctx.db.one('SELECT id, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [p.thread_id]);
 	const E = etForum();
-	if (t && (E ? !t.etwin_id : t.etwin_id)) fail(ARCHIVED);
+	if (t && !E && t.etwin_id) fail(ARCHIVED);
+	if (E && (!p.etwin_id || Number(p.etwin_import))) fail(FROZEN);
 	if (!t || (t.sticky && !me.is_admin && !E) || t.locked) fail('Sujet fermé.');
 	if (!me.is_admin && hasGames(p.text)) fail('Un message avec des tirages ne peut plus être modifié.');
 	if (!me.is_admin && hasGames(ctx.str('text', 4000))) fail('Les tirages se font dans un nouveau message, pas en modifiant.');
 	if (E) {
 		etWriter(E, me, ctx, false);
-		if (p.player_id !== me.id || !p.etwin_id) fail('Impossible.');
-		if (Number(p.etwin_import)) fail('Ce message vient de l\'ancien forum de Kube : il ne se modifie plus.');
+		if (p.player_id !== me.id) fail('Impossible.');
 		if (p.id !== await ctx.db.val('SELECT MAX(id) FROM forum_posts WHERE thread_id = ? AND hidden = 0', [t.id]))
 			fail('Sur le forum d\'Eternaltwin, on ne peut modifier que le dernier message d\'un sujet (personne n\'a encore répondu).');
 		const text = rollGames(rewardCodes(ctx.text('text', 4000), me), p.text);
@@ -234,12 +237,13 @@ export async function forumEdit(ctx) {
 }
 
 // effacer un message. Forum relié : un message d'Eternaltwin ne s'efface pas d'ici (là-bas, seule la modération le retire) ;
-// ceux de l'archive, si.
+// ceux de l'ancien forum restent figés (seul l'admin peut encore en retirer un).
 export async function forumDelete(ctx) {
 	const me = await needMe(ctx);
 	const p = await ctx.db.one('SELECT id, thread_id, player_id, text, etwin_id FROM forum_posts WHERE id = ?', [ctx.int('id')]);
 	if (!p || (p.player_id !== me.id && !me.is_admin)) fail('Impossible.');
 	if (p.etwin_id) fail('Un message du forum d\'Eternaltwin ne s\'efface pas d\'ici : demandez-le à la modération (« Signaler » sur eternaltwin.org).');
+	if (etForum() && !me.is_admin) fail('Ce message vient de l\'ancien forum de Kube : il ne s\'efface plus.');
 	if (!me.is_admin && hasGames(p.text)) fail('Un message avec des tirages ne peut pas être effacé.');
 	await ctx.db.q('UPDATE forum_posts SET hidden = 1 WHERE id = ?', [p.id]);
 	// le sujet reprend la date de son dernier message encore visible (sinon il remontait comme s'il venait d'avoir une réponse)

@@ -1071,8 +1071,8 @@ async function museeCarte(r) {
 	if (enCours) museeCarte.t = setTimeout(() => museeCarte().catch(() => {}), 3000);
 }
 
-// Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM) : anciens sujets du site recopiés dans la section Kube de son forum
-// (server/game/etforum.mjs, importStart). Carte cachée si le forum n'est pas relié.
+// Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM) : anciens sujets du site, figés, continués là-bas à la première réponse
+// (server/game/etforum.mjs, etContinue) ; annulation d'une recopie faite avant (importUndo). Carte cachée si le forum n'est pas relié.
 async function etForumCarte(r) {
 	clearTimeout(etForumCarte.t);
 	if (!main.querySelector('#s-etforum')) return;
@@ -1081,25 +1081,25 @@ async function etForumCarte(r) {
 	if (!box || !r.on) return;
 	box.style.display = '';
 	const j = r.job, enCours = j && !j.fin, reste = r.reste;
-	const duree = Math.max(1, Math.round(reste.messages * (r.pace + 300) / 60000));
-	const pct = j && j.totalMessages ? Math.floor(j.messages / j.totalMessages * 100) : 0;
 	box.innerHTML = `<h2>Anciens sujets du forum → Eternaltwin</h2>
-		<p class="muted">Recopie les anciens sujets du forum de Kube (ceux marqués « archive ») dans <a href="${esc(r.section)}" target="_blank" rel="noopener">la section Kube
-			du forum d'Eternaltwin</a>. Eternaltwin ne permet ni d'écrire au nom d'un autre ni de choisir la date : les messages y sont
-			publiés <b>avec votre compte</b>, datés du jour, chacun commençant par « <b>Pseudo</b>, le <i>date</i> (ancien forum de Kube) : ».
-			Sur Kube, rien ne change à l'œil : chaque message garde son auteur, sa date et ses tirages, et on peut de nouveau répondre
-			dans ces sujets. Un message toutes les ${(r.pace / 1000).toLocaleString('fr-FR')} s ; un sujet reste en archive tant que tous
-			ses messages ne sont pas recopiés. Coupée (panne, redémarrage), la recopie reprend où elle s'était arrêtée en la relançant.</p>
-		<dl class="kv"><dt>À recopier</dt><dd>${reste.messages ? `${nf(reste.sujets)} sujet${reste.sujets > 1 ? 's' : ''}, ${nf(reste.messages)} message${reste.messages > 1 ? 's' : ''} (environ ${nf(duree)} min)` : '<span style="color:#2e9d4f">rien : tout est recopié</span>'}</dd>
-		${j ? `<dt>Recopie</dt><dd>${enCours ? `<b>en cours</b> : ${nf(j.messages)} message${j.messages > 1 ? 's' : ''} sur ${nf(j.totalMessages)}, ${nf(j.sujets)} sujet${j.sujets > 1 ? 's' : ''} fini${j.sujets > 1 ? 's' : ''} sur ${nf(j.total)}, depuis ${dt(j.debut)}`
+		<p class="muted">Les anciens sujets du forum de Kube restent sur Kube, avec leurs messages figés (auteurs, dates, tirages d'origine).
+			On peut y répondre : la première réponse crée la suite du sujet dans <a href="${esc(r.section)}" target="_blank" rel="noopener">la section Kube
+			du forum d'Eternaltwin</a>, et les messages suivants s'écrivent là-bas comme pour les autres sujets.</p>
+		<dl class="kv"><dt>Anciens sujets pas encore continués</dt><dd>${nf(reste.sujets)} sujet${reste.sujets > 1 ? 's' : ''}, ${nf(reste.messages)} message${reste.messages > 1 ? 's' : ''}</dd>
+		${j ? `<dt>Ancienne recopie</dt><dd>${enCours ? `<b>en cours</b> : ${nf(j.messages)} message${j.messages > 1 ? 's' : ''} sur ${nf(j.totalMessages)}`
 			: j.erreur ? `<b style="color:#c0392b">arrêtée</b> le ${dt(j.fin)} : ${esc(j.erreur)}` : `finie le ${dt(j.fin)} : ${nf(j.messages)} message${j.messages > 1 ? 's' : ''}, ${nf(j.sujets)} sujet${j.sujets > 1 ? 's' : ''}`}</dd>` : ''}</dl>
-		${enCours ? `<div style="height:8px;background:#0002;border-radius:4px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:#2e9d4f"></div></div>` : ''}
-		${reste.messages || enCours ? `<div class="toolbar"><button id="f-go"${enCours ? ' disabled' : ''}>${j && !enCours && j.erreur ? 'Reprendre la recopie' : 'Recopier les anciens sujets'}</button></div>` : ''}
-		${j && j.log.length ? `<pre style="white-space:pre-wrap;margin:0;font-size:8pt;max-height:180px;overflow:auto" class="muted">${esc(j.log.join('\n'))}</pre>` : ''}`;
-	const go = box.querySelector('#f-go');
-	if (go) go.onclick = async () => {
-		if (!confirm(`Recopier ${nf(reste.sujets)} sujet(s) et ${nf(reste.messages)} message(s) sur le forum d'Eternaltwin, avec votre compte ? (environ ${nf(duree)} min)`)) return;
-		try { etForumCarte(await api('admin_forum_import_start')); } catch (e) { alert(e.message); }
+		${j && j.log.length ? `<pre style="white-space:pre-wrap;margin:0;font-size:8pt;max-height:180px;overflow:auto" class="muted">${esc(j.log.join('\n'))}</pre>` : ''}
+		${r.annule ? `<p style="color:#2e9d4f">${nf(r.annule.sujets)} sujet${r.annule.sujets > 1 ? 's' : ''} remis en archive : ${esc(r.annule.titres.map(t => `« ${t} »`).join(', '))}.</p>` : ''}
+		${r.recopies && !enCours ? `<h3>Annuler la recopie</h3>
+		<p class="muted">Remet les ${nf(r.recopies)} sujet${r.recopies > 1 ? 's' : ''} déjà recopié${r.recopies > 1 ? 's' : ''} en archive sur Kube, comme avant : auteurs, dates et tirages
+			d'origine, messages figés (une nouvelle réponse en crée la suite sur Eternaltwin). Les réponses écrites depuis y restent. <b>Supprimez d'abord ces sujets sur
+			<a href="${esc(r.section)}" target="_blank" rel="noopener">eternaltwin.org</a></b> (en tant que propriétaire de l'application Kube, vous
+			les modérez) : tant qu'un sujet y est encore, l'annulation est refusée.</p>
+		<div class="toolbar"><button id="f-undo">Annuler la recopie</button></div>` : ''}`;
+	const undo = box.querySelector('#f-undo');
+	if (undo) undo.onclick = async () => {
+		if (!confirm(`Remettre ${nf(r.recopies)} sujet(s) recopié(s) en archive sur Kube ? (à faire après les avoir supprimés sur eternaltwin.org)`)) return;
+		try { etForumCarte(await api('admin_forum_import_undo')); } catch (e) { alert(e.message); }
 	};
 	if (enCours) etForumCarte.t = setTimeout(() => etForumCarte().catch(() => {}), 3000);
 }

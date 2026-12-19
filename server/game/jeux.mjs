@@ -60,6 +60,10 @@ export function hasGames(text) {
 	return false;
 }
 
+// résultats rendus inoffensifs ({d6=4} -> [d6 : 4]) : texte venu d'ailleurs (écrit sur eternaltwin.org), dont les tirages ne
+// sont pas ceux du serveur et ne doivent pas s'afficher comme tels
+export const unrollGames = text => String(text).replace(DONE, (m, k, v) => `[${k} : ${v}]`);
+
 // texte à enregistrer ; before : texte du message avant modification (ses résultats sont gardés)
 export function rollGames(text, before = '') {
 	const keep = new Map();

@@ -1,4 +1,5 @@
-// Essai de la recopie des anciens sujets vers le forum d'Eternaltwin, reprise après un redémarrage au milieu d'un sujet.
+// Essai de la recopie des anciens sujets vers le forum d'Eternaltwin, reprise après un redémarrage au milieu d'un sujet, puis
+// annulation (sujets supprimés là-bas, remis en archive ici).
 // Faux Eternaltwin local (seulement l'API du forum dont se sert server/game/etforum.mjs) et base de TEST VIDE (schéma à jour) :
 // les tables du forum y sont vidées.
 // usage : KUBE_DB_URL=postgres://… node tools/test/forum_recopie_test.mjs
@@ -25,7 +26,7 @@ const server = http.createServer(async (req, res) => {
 	const off = Number(u.searchParams.get('offset')) || 0, lim = Number(u.searchParams.get('limit')) || 50;
 	const send = (s, j) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
 	if (path === 'sections/' + SECTION && req.method === 'GET') {
-		const all = [...threads.values()];
+		const all = [...threads.values()].filter(t => !t.deleted);
 		return send(200, { threads: { count: all.length, items: all.slice(off, off + lim).map(t => threadJson(t, [])) } });
 	}
 	if (path === 'sections/' + SECTION && req.method === 'POST') {
@@ -36,6 +37,7 @@ const server = http.createServer(async (req, res) => {
 	const m = path.match(/^threads\/([0-9a-f-]{36})$/);
 	if (m && threads.has(m[1])) {
 		const t = threads.get(m[1]);
+		if (t.deleted) return send(404, { error: 'ThreadNotFound' });
 		if (req.method === 'POST') { const p = newPost(body.body); t.posts.push(p); return send(200, postJson(p, true)); }
 		return send(200, threadJson(t, t.posts.slice(off, off + lim).map(p => postJson(p, false))));
 	}
@@ -104,6 +106,42 @@ const counts = await q('SELECT thread_id, COUNT(*)::int AS n FROM forum_posts GR
 ok(JSON.stringify(counts.map(c => c.n)) === '[3,2,3]', 'chaque sujet garde ses messages, aucun en plus', counts);
 
 await wait(500);   // relecture lancée à la fin de la recopie
+
+// 3. annulation : refusée tant que les sujets sont encore là-bas
+// réponse écrite sur eternaltwin.org dans KUBE, avec un tirage tapé à la main
+const reply = newPost('Réponse'); reply.author = { type: 'UserForumActor', user: { id: randomUUID(), display_name: { current: { value: 'Visiteur' } } } };
+reply.rev.content.html = '<p>Je tente {d100=99}</p>';
+threads.get(etKube).posts.push(reply);
+await q('UPDATE forum_threads SET etwin_posts = NULL WHERE id = $1', [kube]);
+const tidK = await q('SELECT etwin_id FROM forum_threads WHERE id = $1', [kube]);
+await wait(10500);   // un sujet n'est relu qu'au bout de FRESH_THREAD (10 s) depuis sa dernière lecture
+await et.freshThread(tidK[0].etwin_id);
+const [rep] = await q('SELECT text, etwin_src, thread_id FROM forum_posts WHERE etwin_id = $1', [reply.id]);
+ok(rep && rep.thread_id === kube && rep.etwin_src === 0, 'réponse écrite là-bas recopiée dans KUBE', rep);
+const sdb2 = new Db();
+let err = null;
+try { await et.importUndo(sdb2); } catch (e) { err = e.message; }
+ok(err && /Supprimez d'abord/.test(err) && /KUBE/.test(err), 'annulation refusée tant que les sujets sont là-bas', err);
+ok((await q('SELECT COUNT(*)::int AS n FROM forum_threads WHERE etwin_import = 1'))[0].n === 3, 'rien de changé après le refus');
+// suppression là-bas, puis relecture de la section : les sujets disparaissent ici en attendant l'annulation
+for (const t of threads.values()) t.deleted = true;
+const st2 = await et.importState(sdb2);
+ok(st2.recopies === 3, 'panneau : 3 sujets recopiés à annuler', st2.recopies);
+const r = await et.importUndo(sdb2);
+ok(r.sujets === 3, 'annulation : 3 sujets', r);
+const after = await q('SELECT id, etwin_id, etwin_pending, etwin_import, hidden FROM forum_threads ORDER BY id');
+ok(after.every(t => t.etwin_id === null && t.etwin_pending === null && t.etwin_import === 0 && t.hidden === 0), 'sujets remis en archive, visibles', after);
+const linked = await q('SELECT COUNT(*)::int AS n FROM forum_posts WHERE etwin_id IS NOT NULL OR etwin_import = 1');
+ok(linked[0].n === 0, 'messages déliés d\'Eternaltwin');
+const [rep2] = await q('SELECT text, thread_id FROM forum_posts WHERE id = (SELECT MAX(id) FROM forum_posts WHERE thread_id = $1)', [kube]);
+ok(rep2.text.includes('[d100 : 99]') && !rep2.text.includes('{d100=99}'), 'tirage tapé là-bas gardé en simple texte', rep2.text);
+const orig = await q("SELECT text FROM forum_posts WHERE thread_id = $1 ORDER BY id LIMIT 3", [kube]);
+ok(orig.map(o => o.text).join('|') === 'KUBE 1|KUBE 2|KUBE 3', 'messages d\'origine intacts', orig);
+const st3 = await et.importState(sdb2);
+ok(st3.recopies === 0 && st3.reste.sujets === 3, 'panneau : plus rien à annuler, 3 archives', { recopies: st3.recopies, reste: st3.reste });
+await sdb2.release();
+await et.freshList();
+ok((await q('SELECT COUNT(*)::int AS n FROM forum_threads'))[0].n === 3, 'relecture après annulation : aucun sujet recréé');
 await db.end(); server.close();
 console.log(fails ? `${fails} essai(s) raté(s)` : 'tout est bon');
 process.exit(fails ? 1 : 0);

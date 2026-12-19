@@ -18,9 +18,9 @@ const me = isRegistered() && !loadWallet().guest ? loadWallet().pseudo : null;  
 // forum, montrés ici comme les autres, et on y écrit d'ici (au nom de son compte Eternaltwin). etwin : adresse de la section là-bas
 const etwin = net.online ? net.forumEt : null;
 const writer = me;
-// lien vers le même forum (ou le même sujet) sur eternaltwin.org ; archive : ancien sujet du site, plus de réponse possible
+// lien vers le même forum (ou le même sujet) sur eternaltwin.org. Les anciens sujets du site (archive) s'affichent comme avant,
+// sans étiquette (le cadenas seulement s'ils sont fermés) ; on y répond comme ailleurs, la suite s'écrit sur Eternaltwin
 const etLine = url => url ? `<li class="fetwin">Forum partagé avec Eternaltwin · <a href="${esc(url)}" target="_blank" rel="noopener">voir sur eternaltwin.org</a></li>` : '';
-const archiveNote = () => '<p class="farchivenote">Ancien sujet du forum de Kube, gardé en archive : on peut le lire, mais plus y répondre.</p>';
 // refus d'Eternaltwin (code etwin_login) : se reconnecter par Eternaltwin en acceptant l'écriture sur le forum, puis revenir ici
 const writeError = (err, back) => err.code === 'etwin_login'
 	? sitePopup(`<p>${esc(err.message)}</p>`, [['Se reconnecter', () => { location.href = 'auth/etwin?back=' + encodeURIComponent(back); }], ['Annuler', null]])
@@ -213,7 +213,7 @@ async function list(page = 1) {
 			<th class="forumauthorth"><span>Auteur</span></th><th class="forumdateth"><span>Dernier message</span></th></tr></thead>
 		<tbody>
 		${rows.map(t => `<tr class="${t.sticky ? 'sticky' : t.unread === undefined ? 'treaded_false' : t.unread ? 'treaded_false unread' : 'treaded_true'}" data-t="${t.id}"${t.unread ? ' data-new="1"' : ''}>
-				<td class="title">${t.sticky || t.closed ? '<img src="img/icons/locked.gif" alt=""> ' : ''}<a class="title" href="forums?t=${t.id}${t.unread ? '#new' : ''}"> ${esc(t.title)}</a>${t.archive ? ' <span class="farchive" title="Ancien sujet du forum de Kube">archive</span>' : ''}</td>
+				<td class="title">${t.sticky || t.closed ? '<img src="img/icons/locked.gif" alt=""> ' : ''}<a class="title" href="forums?t=${t.id}${t.unread ? '#new' : ''}"> ${esc(t.title)}</a></td>
 				<td class="msgcount">${t.replies}${t.unread ? ` <span class="fnew" title="${t.unread} message${t.unread > 1 ? 's' : ''} que vous n'avez pas encore lu${t.unread > 1 ? 's' : ''}">+${t.unread}</span>` : ''}</td>
 				<td class="user">${isMod(t) || t.ext ? esc(t.author) : `<a href="${userPage(t.author, t.pid)}">${esc(t.author)}</a>`}</td>
 				<td class="date">${esc(t.last.author)}${t.last.date ? ', ' + when(t.last.date) : ''}</td></tr>`).join('')}
@@ -260,8 +260,8 @@ async function thread(id, page = +q.get('p') || 0) {
 	const builtin = net.online ? id < 0 : !!(t.faq || (t.sticky && isMod(t)));
 	const mine = p => !p.ext && !isMod(p) && p.author === me;
 	// message du forum d'Eternaltwin (et) : ne s'efface pas d'ici ; son auteur peut le modifier tant que personne n'a répondu (last).
-	// Archive (forum relié) : on peut encore effacer ses messages, plus les modifier
-	const canDel = p => !builtin && !p.et && ((mine(p) && !hasRolls(p.text)) || isAdmin) && (!t.sticky || isAdmin);
+	// Ancien forum (forum relié) : ses messages restent figés, seul l'admin peut encore en effacer un
+	const canDel = p => !builtin && !p.et && ((mine(p) && !hasRolls(p.text) && !etwin) || isAdmin) && (!t.sticky || isAdmin);
 	const canEdit = p => p.et ? mine(p) && p.last && !p.imported && !hasRolls(p.text) && !t.closed : !etwin && canDel(p);
 	const canReply = writer && !builtin && !t.closed && (!!etwin || !t.sticky || isAdmin);
 	// messages des autres pas encore lus (en ligne : readUpTo vient du serveur, qui note le sujet comme lu)
@@ -285,7 +285,7 @@ async function thread(id, page = +q.get('p') || 0) {
 		<li class="veryright"><a href="forums" class="buttongreen">« Sujets</a></li>
 		${canReply ? `<li class="nright"><a href="#reply" class="buttongreen"><img src="img/muxxu/basic/fwrite.gif" alt=""> Répondre</a></li>` : (!me && !builtin && !t.sticky && !t.closed ? guestNote() : '')}
 		${etLine(t.etwin)}
-	</ul><div class="clear"></div>${t.archive ? archiveNote() : ''}
+	</ul><div class="clear"></div>
 	${pager(id, pg, nPages)}
 	<ul class="msg">${shown.map((p, j) => { const i = from + j; return `${i === firstNew && i > 0 ? '<li class="fnewsep" id="new"><span>Nouveaux messages</span></li>' : ''}<li class="${i % 2 ? 'even' : ''}${isNew(p) ? ' newpost' : ''}${i === target ? ' ftarget' : ''}" id="fp${i}"><div class="msgcont"><div class="separator">
 		<div class="header">

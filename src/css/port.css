@@ -578,11 +578,9 @@ a.button.guestplay.resume:hover { background-color: #ee7d1f; }
 /* forum : message aux visiteurs à la place des boutons d'écriture */
 ul.menuforum li.forumguest { background: #fff6d6; border: 1px solid #e3c766; border-radius: 4px; padding: 4px 10px; font-size: 9pt; color: #6b5310; }
 ul.menuforum li.forumguest a { color: #1667b0; }
-/* forum relié à celui d'Eternaltwin : lien vers eternaltwin.org, sujets de l'ancien forum (archive) */
+/* forum relié à celui d'Eternaltwin : lien vers eternaltwin.org */
 .forum .menuforum li.fetwin { float: left; margin: 6px 0 0 4px; font-size: 8pt; color: #6c7f94; }
 .forum .menuforum li.fetwin a { color: #3b6fa0; }
-.forum .farchive { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: #dfe7ef; color: #6c7f94; font-size: 7pt; font-variant: small-caps; letter-spacing: 1px; vertical-align: 1px; }
-.forum .farchivenote { margin: 4px 0 10px; padding: 6px 10px; border-radius: 4px; background: #eef3f8; color: #5b6f84; font-size: 9pt; }
 p.guestnote { font-size: 8pt; text-align: center; margin: 6px auto 0; max-width: 260px; }
 ul.mxlogged li.signup a { font-weight: bold; color: #ffe27a; }
 ul.mxlogged li.mxconnect.signup a { width: auto; padding: 8px 12px 0; white-space: nowrap; }
