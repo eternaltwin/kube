@@ -7,6 +7,8 @@ import { esc } from './text.js';
 import { onTap } from './touch.js';
 
 const PAGE = 16;
+// Rang dans l'inventaire : l'ordre des numéros, sauf le Super Ressort (ajouté en fin de liste) rangé juste après le Ressort
+const invRank = id => id === B.BSuperJump ? B.BJump + 0.5 : id;
 
 // icône isométrique d'un kube : même géométrie que Interface.addInventory (40 x 45, échelle 20)
 // points a(-1,0) b(1,0) c(0,.5) d(0,-.5) e(-1,h) f(0,h+.5) g(1,h), translation (1.025, .525)
@@ -106,7 +108,7 @@ export class UI {
 
 	invList() {
 		const inv = this.game.state.inv;
-		return Object.keys(inv).map(Number).filter(id => inv[id] !== undefined && this.game.blocks[id]).sort((a, b) => a - b);
+		return Object.keys(inv).map(Number).filter(id => inv[id] !== undefined && this.game.blocks[id]).sort((a, b) => invRank(a) - invRank(b));
 	}
 
 	redraw() {
