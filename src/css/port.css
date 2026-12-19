@@ -333,7 +333,7 @@ table.forum td.msg { text-align: left; vertical-align: top; }
 
 /* forum de Kube (pages Muxxu) : fond clair comme sur muxxu.com */
 .forum { background: #fff; color: #424242; padding: 10px; border-radius: 5px; font-size: 10pt; }
-.forum .headforum { width: auto; }
+body .forum .headforum { width: auto; }
 .forum table.nicetable td { color: #424242; }
 .forum table.nicetable td a.title { color: #2d89c5; }
 .forum ul.msg { list-style: none; }
@@ -364,9 +364,9 @@ p.photopriv img { width: 12px; height: 12px; vertical-align: -2px; margin-right:
 .forum table.nicetable td.user a, .forum table.nicetable td.date a { color: #2d89c5; }
 /* sujets non lus (suivi par compte, server/controllers/forum.mjs) : titre en gras et plus foncé ; sujets lus nettement plus pâles
    (2026-12-11 : l'écart n'était pas assez voyant) ; « +2 » discret à côté du nombre de réponses */
-.forum table.nicetable tr.unread td.title a.title { font-weight: bold; color: #226fa3; }
-.forum table.nicetable tr.treaded_true td { color: #969593; }
-.forum table.nicetable tr.treaded_true td a, .forum table.nicetable tr.treaded_true td a.title { color: #72a3c5; font-weight: normal; }
+body .forum table.nicetable tr.unread td.title a.title { font-weight: bold; color: #226fa3; }
+body .forum table.nicetable tr.treaded_true td { color: #969593; }
+body .forum table.nicetable tr.treaded_true td a, body .forum table.nicetable tr.treaded_true td a.title { color: #72a3c5; font-weight: normal; }
 .forum table.nicetable tr.treaded_true:hover td.title a.title { color: #2d89c5; }
 .forum .fnew { margin-left: 4px; color: #226fa3; font-size: 8pt; font-weight: bold; }
 .forum ul.menuforum li.freadall { float: right; margin-right: 12px; line-height: 30px; font-size: 9pt; color: #686868; }
@@ -375,14 +375,21 @@ p.photopriv img { width: 12px; height: 12px; vertical-align: -2px; margin-right:
    le fond dit déjà si le sujet est lu */
 .forum table.nicetable tbody tr:hover { background-color: transparent; }
 .forum table.nicetable tbody tr.unread, .forum table.nicetable tbody tr.unread:hover { background-color: #e8f2fa; }
+/* « body » devant les règles qui reprennent un sélecteur de forum.css : une fois construit (Vite), forum.css est servi APRÈS ce
+   fichier (port.css va dans la feuille commune à toutes les pages) et gagnait à spécificité égale */
 /* en-têtes du tableau : les images .png sont plus larges que les .gif de muxxu (th_m 58 px, th_l 88, th_e 205, posées à 4 px),
    elles étaient coupées à droite ; la colonne Sujet prend la place qui reste et son bout arrondi est reposé à droite */
-.forum table.nicetable td.title, .forum table.nicetable tr.sticky td.title { width: auto; }
-.forum th.forummainth { width: auto; position: relative; }
-.forum th.forummainth::after { content: ""; position: absolute; top: 0; right: 0; width: 14px; height: 27px; background: url("/img/muxxu/basic/tables/th_k.png") no-repeat right top; }
-.forum th.forummesth { width: 52px; }
-.forum th.forumauthorth { width: 82px; }
-.forum th.forumdateth { width: 199px; }
+body .forum table.nicetable td.title, body .forum table.nicetable tr.sticky td.title { width: auto; }
+body .forum th.forummainth { width: auto; position: relative; }
+/* en-tête Sujet aussi large que sa colonne : l'image (496 px, unie au milieu) étirée sur toute la largeur, ses deux bouts arrondis
+   reposés à leur taille par-dessus (14 px de chaque côté) */
+body .forum th.forummainth { background: url("/img/muxxu/basic/tables/th_k.png") no-repeat left top / 100% 27px; }
+body .forum th.forummainth::before, body .forum th.forummainth::after { content: ""; position: absolute; top: 0; width: 14px; height: 27px; background: url("/img/muxxu/basic/tables/th_k.png") no-repeat; }
+body .forum th.forummainth::before { left: 0; background-position: left top; }
+body .forum th.forummainth::after { right: 0; background-position: right top; }
+body .forum th.forummesth { width: 52px; }
+body .forum th.forumauthorth { width: 82px; }
+body .forum th.forumdateth { width: 199px; }
 /* dans un sujet : trait « Nouveaux messages » et liseré doré sur les messages pas encore lus */
 .forum ul.msg li.fnewsep { list-style: none; margin: 12px 0 16px; padding: 0; text-align: center; border-top: 2px solid #e8342a; height: 0; background: none; }
 .forum ul.msg li.fnewsep span { position: relative; top: -9px; padding: 0 10px; background: #fff; color: #e8342a; font-size: 8pt; font-weight: bold; font-variant: small-caps; letter-spacing: 1px; }
@@ -396,6 +403,8 @@ p.photopriv img { width: 12px; height: 12px; vertical-align: -2px; margin-right:
 .forum ul.msg .msgcont .header .date a { color: #6ca6c9; }
 .forum ul.msg .msgcont .header .date .postacts { white-space: nowrap; }
 .forum a.buttongreen { width: auto; min-width: 84px; padding: 0 10px; white-space: nowrap; background-size: 100% 28px; box-sizing: border-box; }
+/* survol : « background » de forum.css (a.buttongreen:hover) remettait l'image à sa taille d'origine (84 px), coupée à droite */
+.forum a.buttongreen:hover { background-size: 100% 28px; }
 /* bouton « Envoyer » sous un commentaire / une réponse : taille d'origine (84 x 28), sans s'étirer
    sur toute la largeur du formulaire */
 .forum .forumreply a.buttongreen, .forumreply a.buttongreen { display: inline-block; width: 84px; min-width: 0; padding: 0; background-size: auto; vertical-align: middle; }
@@ -407,7 +416,7 @@ ul.gallery li p.by a { color: #fff; font-weight: bold; }
 .phsort a, .phpages a { color: #0b376e; }
 .phpages { text-align: center; margin: 10px 0 20px; font-size: 10pt; letter-spacing: 2px; }
 /* le bandeau du forum (880 px à l'origine) tient dans la page */
-.forum .headforum { height: auto; background-size: 100% 100%; }
+body .forum .headforum { height: auto; background-size: 100% 100%; }
 .forum img.gameforum { width: 100%; height: auto; }
 .forum { box-sizing: border-box; max-width: 100%; overflow: hidden; }
 /* lien du kube Forum dans le panneau de droite */
