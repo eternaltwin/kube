@@ -19,6 +19,7 @@ import path from 'node:path';
 import { ROOT } from '../config.mjs';
 import { Db } from '../core/db.mjs';
 import { isObj } from '../core/values.mjs';
+import { setting, setSetting } from './settings.mjs';
 import { terrain } from './world.mjs';
 import { livePos, playersNear } from '../realtime.mjs';
 
@@ -46,6 +47,26 @@ export function officialTex() {
 		texMemo = { stamp, hash: h.digest('hex') };
 	}
 	return texMemo.hash;
+}
+// Empreintes officielles d'avant : une page de jeu ouverte avant une mise à jour garde les textures d'alors, et envoie leur
+// empreinte (photos honnêtes retenues « textures modifiées » juste après une mise à jour, 2026-12-19). Elles restent acceptées
+// TEX_GRACE après avoir été remplacées. Réglage tex_history : [{ h : empreinte, until : remplacée à (ms), null pour l'actuelle }],
+// tenu à jour ici : une nouvelle empreinte servie y entre dès la première photo vérifiée.
+const TEX_GRACE = 3 * 86400e3;
+// versions servies juste avant que cet historique existe (src/public/tex de 51239c7 et 311c0a6) : acceptées TEX_GRACE à partir
+// de la première vérification
+const TEX_BEFORE = ['46d58516f3df8176c9d35fe7fdd6d79d4aeab457629888b6db962e5dd2c5399e', '20105d74a0a0b85e9a951f329ed33b089ce13fe3296c6d73577e1e2242104afd'];
+async function texAccepted(db, cur, sent) {
+	const ctx = { db, cache: {} }, now = Date.now();
+	let hist = await setting(ctx, 'tex_history', null);
+	if (!Array.isArray(hist)) hist = TEX_BEFORE.map(h => ({ h, until: now }));
+	if (hist.at(-1)?.h !== cur || hist.at(-1)?.until !== null) {
+		hist = hist.filter(e => e.h !== cur).map(e => ({ h: e.h, until: e.until ?? now })).filter(e => now - e.until < TEX_GRACE);
+		hist.push({ h: cur, until: null });
+		await setSetting(ctx, 'tex_history', hist);
+	}
+	if (sent === cur) return true;
+	return hist.some(e => e.h === sent && e.until !== null && now - e.until < TEX_GRACE);
 }
 
 const TAU = Math.PI * 2;
@@ -185,7 +206,7 @@ async function verify(db, p) {
 	if (!s) return { verdict: 'impossible', why: ['caméra absente'] };
 	// d'abord l'empreinte des textures du jeu : différente, la photo n'est pas refaite
 	const tex = p.hashCheck === false ? null : officialTex();   // (contrôle coupé dans l'admin : seule la comparaison compte)
-	if (tex && s.tex && s.tex !== tex) return { verdict: 'suspect', why: ['empreinte'] };
+	if (tex && s.tex && !(await texAccepted(db, tex, s.tex))) return { verdict: 'suspect', why: ['empreinte'] };
 	const noTex = !!tex && !s.tex;
 	if (s.fade) return { verdict: 'impossible', why: ['fondu'] };
 	// la caméra doit être là où est le joueur (en direct, sinon sa dernière position enregistrée) : pas ailleurs dans le monde
