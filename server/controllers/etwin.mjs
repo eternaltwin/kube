@@ -160,8 +160,9 @@ async function flow(ctx) {
 		if (!r.rowCount) return page('La demande de connexion a expiré : recommencez.', true);
 		guestCookieClear(ctx);
 		p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [cur.id]);
-	} else if (await oldAccounts(ctx)) {
-		// pas encore de joueur Kube, et il reste d'anciens comptes à relier : le site demande lequel (page d'accueil, etwinChoice)
+	} else if ((await gameCfg(ctx)).etwin_ask !== false && await oldAccounts(ctx)) {
+		// pas encore de joueur Kube, et il reste d'anciens comptes à relier : le site demande lequel (page d'accueil, etwinChoice),
+		// sauf si l'admin a coupé la question (Réglages, etwin_ask)
 		// friends : jeton gardé le temps du choix (30 minutes au plus), pour lire ses amis une fois son joueur Kube choisi
 		s.set('etwinNew', { uid, name, at: time(), back: req.back, friends });
 		return redirect(BASE + '#bienvenue');
@@ -208,6 +209,8 @@ async function enter(ctx, p, uid, friends) {
 // anciens comptes encore à relier : avec un mot de passe, pas visiteur, pas encore liés
 const OLD = 'etwin_id IS NULL AND is_guest = 0 AND pass_hash <> ?';
 const oldAccounts = async ctx => !!(await ctx.db.val(`SELECT 1 FROM players WHERE ${OLD} LIMIT 1`, [NO_PASSWORD]));
+// leurs pseudos (panneau admin, Réglages)
+export const oldAccountNames = async ctx => (await ctx.db.rows(`SELECT pseudo FROM players WHERE ${OLD} ORDER BY LOWER(pseudo)`, [NO_PASSWORD])).map(r => r[0]);
 
 // retour d'Eternaltwin en attente de ce choix (session), 30 minutes au plus ; null sinon
 export async function etwinPending(ctx) {

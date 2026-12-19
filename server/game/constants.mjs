@@ -33,6 +33,9 @@ export const GAME_DEFAULTS = {
 	// photos : délai entre deux photos d'un joueur, en secondes (server/controllers/photos.mjs) ; vérification des photos par le
 	// serveur (photo témoin, server/game/photoverif.mjs ; coupée : publiées sans contrôle) ; contrôle de l'empreinte des textures
 	photo_gap: 60, photo_verif: true, photo_hash: true,
+	// connexion : un compte Eternaltwin sans joueur Kube choisit « nouveau joueur » ou « ancien compte à relier » tant qu'il reste des
+	// comptes d'avant Eternaltwin non reliés (server/controllers/etwin.mjs) ; coupée : son joueur est créé directement
+	etwin_ask: true,
 };
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 

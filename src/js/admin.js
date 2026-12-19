@@ -1538,6 +1538,10 @@ async function settings() {
 			row('Contrôle de l\'empreinte', chk('photo_hash'), yes(D.photo_hash), 'le jeu envoie l\'empreinte des textures qu\'il a chargées : différente de celle du serveur, la photo est refusée sans être comparée (décoché : seule la comparaison compte)'),
 			row('Délai entre deux photos', num('photo_gap', 0, 3600), D.photo_gap, 'en secondes, par joueur (0 : aucun délai) ; un même réseau : 20 secondes au plus ; les admins n\'en ont pas'),
 		])}
+		${rules('Connexion par Eternaltwin', `Comptes créés avant Eternaltwin (pseudo et mot de passe) pas encore reliés : ${r.old.length
+			? `<b>${nf(r.old.length)}</b> (${esc(r.old.join(', '))})` : 'aucun'}.`, [
+			row('Question « ancien compte »', chk('etwin_ask'), yes(D.etwin_ask), 'à sa première connexion, un compte Eternaltwin sans joueur Kube choisit « Je suis nouveau » ou « J\'avais déjà un compte », tant qu\'il reste un compte ci-dessus (décoché : son joueur est créé directement, et un ancien joueur ne peut plus relier son compte lui-même)'),
+		])}
 		<div class="toolbar" style="margin:10px 0 20px"><button id="save">Enregistrer tous les réglages</button><button class="ghost" id="reset">Revenir aux valeurs d'origine</button></div>`;
 		const read = () => main.querySelectorAll('[data-k]').forEach(i => { c[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Math.trunc(+i.value) : i.value; });
 		main.querySelector('#reset').onclick = () => { c = { ...D }; flash = ''; draw(); };
