@@ -99,7 +99,9 @@ async function flow(ctx) {
 			// écrire sur le forum relié à celui d'Eternaltwin (game/etforum.mjs)
 			response_type: 'code', client_id: E.client, redirect_uri: etwinCallback(E, ctx.req), state,
 			scope: ['base', E.friends && 'friends:read', E.forum && 'forum:write'].filter(Boolean).join(' '),
-		}));
+		// espaces en %20 et non en « + » : la page d'accord d'Eternaltwin relit la demande sans changer les « + » en espaces, et refuse
+		// alors « base+friends:read » comme un droit inconnu. URLSearchParams écrit un « + » voulu en %2B : seuls les espaces changent.
+		}).toString().replace(/\+/g, '%20'));
 	}
 
 	// ------------------------------------------------------------ 2. retour d'Eternaltwin
