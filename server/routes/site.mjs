@@ -29,9 +29,11 @@ const query = req => { const i = req.originalUrl.indexOf('?'); return i < 0 ? ''
 const pageFile = name => path.join(DIST, `${name}.html`);
 const pageExists = name => /^[a-z]+$/.test(name) && fs.existsSync(pageFile(name));
 const withQuery = (req, url) => { const q = query(req); return q ? `${url}?${q}` : url; };
+// visiteur parti avant la fin de l'envoi (onglet fermé, page rechargée, lien suivi) : rien à signaler, comme le fait Express quand
+// sendFile n'a pas de fonction de retour (sinon « Request aborted » dans le journal des erreurs)
 function sendPage(res, next, name) {
 	res.sendFile(pageFile(name), { cacheControl: false, lastModified: true, headers: { 'Cache-Control': 'no-cache' } }, e => {
-		if (e && !res.headersSent) next(e.status === 404 ? undefined : e);
+		if (e && e.code !== 'ECONNABORTED' && !res.headersSent) next(e.status === 404 ? undefined : e);
 	});
 }
 
