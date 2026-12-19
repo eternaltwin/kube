@@ -102,17 +102,16 @@ else {
 	// Retour d'Eternaltwin, premier passage, alors qu'il reste d'anciens comptes Kube (pseudo + mot de passe, d'avant Eternaltwin) :
 	// le serveur n'a pas encore créé de joueur. Nouveau joueur, ou ancien compte à relier (son mot de passe une dernière fois) ?
 	const etwinChoice = c => sitePopup(`<p><b>Bienvenue ${esc(c.name)} !</b></p>
-		<p>Aviez-vous déjà un compte Kube (pseudo et mot de passe) avant la connexion avec Eternaltwin ?</p>`,
+		<p>Aviez-vous créé un compte sur ce Kube entre le 1er et le 15 décembre 2026, avec un pseudo et un mot de passe, quand il n'était
+		pas encore relié à Eternaltwin ? Il ne s'agit pas de votre compte Motion Twin.</p>`,
 	[['Je suis nouveau', () => {
 		api('etwin_new').then(r => refreshAccount().then(() => { location.href = r.go; }), e => sitePopup(`<p>${esc(e.message)}</p>`));
 	}], ['J\'avais déjà un compte', () => { oldAccount(c); }]]);
 	const oldAccount = c => {
 		const ov = sitePopup(`<p><b>Relier votre ancien compte Kube</b></p>
-			<p style="font-size:9pt">Votre pseudo et votre mot de passe une dernière fois : votre compte (kubes, jetons, constructions) sera
-			relié à votre compte Eternaltwin, et vous vous connecterez ensuite avec lui.</p>
 			<div class="formrow"><label for="pseudo">Pseudo :</label><input type="text" id="pseudo" maxlength="20" autocomplete="username"></div>
 			<div class="formrow"><label for="pass">Mot de passe :</label><input type="password" id="pass" maxlength="100" autocomplete="current-password"></div>
-			<p class="err" style="color:#a00c0c;font-weight:bold;min-height:1em"></p>
+			<p class="err" style="color:#a00c0c;font-weight:bold;margin:0;padding-bottom:10px"></p>
 			<p style="font-size:9pt">Mot de passe oublié : ne créez pas de nouveau joueur, demandez à un administrateur de relier votre compte.</p>`,
 		[['Retour', () => { etwinChoice(c); }], ['Relier mon compte', ov => {
 			const err = ov.querySelector('.err');
