@@ -571,9 +571,28 @@ function bloomOf(t, P, vig, sat, night) {
 }
 const vignette = (u, v) => 1 - 0.32 * ((u - 0.5) ** 2 + (v - 0.5) ** 2) * 2.2;
 
-// Lecture sans Montre : couleur = texture x ombrage du kube, directement en couleurs d'écran ; la lumière (blanche) est estimée
+// Ciel de la photo Q, ligne par ligne (il est en dégradé) : { rows, med } ; une ligne sans assez de ciel prend la médiane
+function skyRows(W, H, kind, Q) {
+	const all = [[], [], []], rows = [];
+	for (let y = 0; y < H; y++) {
+		const row = [[], [], []];
+		for (let x = 0; x < W; x++) { const k = y * W + x; if (kind[k] === 0) for (let c = 0; c < 3; c++) { row[c].push(Q[k * 3 + c]); all[c].push(Q[k * 3 + c]); } }
+		rows.push(row[0].length >= 4 ? row.map(median) : null);
+	}
+	const med = all[0].length >= 20 ? all.map(median) : [153, 191, 229];
+	for (let y = 0; y < H; y++) if (!rows[y]) rows[y] = med;
+	return { rows, med };
+}
+// Lecture sans Montre : couleur = texture x ombrage du kube, directement en couleurs d'écran ; la lumière (blanche) est estimée.
+// Le brouillard est d'abord retiré de la photo : le jeu fond chaque kube dans le ciel derrière lui (part 1 - fog). Même léger, ce
+// voile bleuté faussait la teinte des textures presque sans bleu (l'Or au loin, retenu « textures différentes »)
 function prepBase(t, P) {
-	return { name: 'base', Pl: P, El: t.col, off: 16, perClass: true, display: (k, lin, out) => { out[0] = lin[0]; out[1] = lin[1]; out[2] = lin[2]; } };
+	const { W, H, kind, fog } = t, sky = skyRows(W, H, kind, P).rows, Pl = new Float32Array(P.length);
+	for (let k = 0; k < W * H; k++) {
+		const f = fog[k], s = sky[(k / W) | 0];
+		for (let c = 0; c < 3; c++) Pl[k * 3 + c] = kind[k] === 1 && f > 0 && f < 1 ? Math.max(0, (P[k * 3 + c] - (1 - f) * s[c]) / f) : P[k * 3 + c];
+	}
+	return { name: 'base', Pl, El: t.col, off: 16, perClass: true, display: (k, lin, out) => { out[0] = lin[0]; out[1] = lin[1]; out[2] = lin[2]; } };
 }
 // Lecture Montre, éclairage q (1 jour, 2 crépuscule, 3 nuit) : tout est connu sauf les réglages du joueur, estimés ici en essayant
 // des valeurs (couleurs s, part du soleil r, puis luminosité a, la médiane des rapports) : la photo, ramenée en lumière brute
@@ -712,7 +731,7 @@ export const TUNE = {
 	tileFake: 60,                     // pixels pour accuser une texture
 	tileChroma: 0.3, tileLum: 1,      // écart de teinte, de clarté (ombres : large), d'une texture à la lumière des autres
 	fakeShare: 0.02,                  // part des pixels de kubes couverte par des textures qui ne suivent pas la lumière
-	light: [[-0.2, 0.2], [-0.25, 0.2]],   // teinte possible de la lumière restante (log r/g, log g/b) : blanche
+	light: [[-0.1, 0.1], [-0.1, 0.1]],    // teinte possible de la lumière restante (log r/g, log g/b) : blanche (brouillard retiré : ±0,05 au plus sur les vraies photos)
 	chroma: 0.3, lum: 1.6, dark: 60,  // tolérances d'un pixel de kube (en regardant ses 8 voisins) : teinte, clarté, sombre
 	alphaPix: 1,                      // teinte d'un pixel de feuillage : tolérance multipliée (Montre : voir plus bas)
 	// ciel et eau, par rapport à leur ligne : nettement plus sombre (un encadré collé), ou d'une autre teinte (aller vers le gris
@@ -1031,15 +1050,8 @@ function compareModel(t, P, tune, M) {
 		M.display(k, lin3, out3);
 		X[k * 3] = out3[0]; X[k * 3 + 1] = out3[1]; X[k * 3 + 2] = out3[2];
 	}
-	// ciel, ligne par ligne (il est en dégradé) ; brouillard : la couleur vers laquelle tirent les kubes lointains de la photo
-	const skyAll = [[], [], []], skyRow = [];
-	for (let y = 0; y < H; y++) {
-		const row = [[], [], []];
-		for (let x = 0; x < W; x++) { const k = y * W + x; if (kind[k] === 0) for (let c = 0; c < 3; c++) { row[c].push(Q[k * 3 + c]); skyAll[c].push(Q[k * 3 + c]); } }
-		skyRow.push(row[0].length >= 4 ? row.map(median) : null);
-	}
-	const skyMed = skyAll[0].length >= 20 ? skyAll.map(median) : [153, 191, 229];
-	for (let y = 0; y < H; y++) if (!skyRow[y]) skyRow[y] = skyMed;
+	// ciel ; brouillard : la couleur vers laquelle tirent les kubes lointains de la photo
+	const { rows: skyRow, med: skyMed } = skyRows(W, H, kind, Q);
 	const fogS = [[], [], []];
 	for (let k = 0; k < n; k++) if (kind[k] === 1 && fog[k] > 0.05 && fog[k] < 0.6) for (let c = 0; c < 3; c++) fogS[c].push((P[k * 3 + c] - fog[k] * X[k * 3 + c]) / (1 - fog[k]));
 	const fogC = fogS[0].length >= 30 ? fogS.map(v => Math.max(0, Math.min(255, median(v)))) : skyMed;
