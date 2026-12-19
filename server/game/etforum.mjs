@@ -238,6 +238,7 @@ async function storePost(db, threadId, post, who, own = null) {
 
 // relit un sujet entier chez Eternaltwin et met sa copie à jour ; rend l'identifiant de la copie (null : sujet disparu)
 async function syncThread(E, db, etId) {
+	if (await db.val('SELECT 1 FROM forum_threads WHERE etwin_pending = ?', [etId])) return null;   // ancien sujet en cours de recopie
 	const all = [];
 	let meta = null;
 	for (let offset = 0; offset < 5000;) {
@@ -289,11 +290,15 @@ async function syncThread(E, db, etId) {
 // la section entière : sujets nouveaux ou changés relus, sujets disparus cachés
 async function syncSection(E, db) {
 	const seen = [], changed = [];
+	// anciens sujets à moitié recopiés (recopie coupée par un redémarrage, à reprendre) : déjà créés là-bas, mais pas encore reliés
+	// ici. Copiés à part, ils feraient un sujet en double qui empêcherait ensuite de relier l'ancien.
+	const pending = new Set((await db.all('SELECT etwin_pending FROM forum_threads WHERE etwin_pending IS NOT NULL')).map(r => uuid(r.etwin_pending)));
 	let complete = false;
 	for (let offset = 0; offset < 1000;) {
 		const s = await call(E, 'GET', `sections/${E.forum}?offset=${offset}&limit=50`);
 		const got = items(s.threads);
 		for (const t of got) {
+			if (pending.has(uuid(t.id))) continue;
 			const r = await threadMeta(db, t);
 			if (!r) continue;
 			seen.push(r.id);
@@ -456,6 +461,13 @@ async function importRun(E, db, me) {
 			await db.q('UPDATE forum_posts SET etwin_id = ?, etwin_rev = ?, etwin_src = 1, etwin_import = 1 WHERE id = ?', [uuid(post.id), uuid(rev?.id), p.id]);
 			imp.messages++;
 			await sleep(PACE);
+		}
+		// copie en double du même sujet, faite par une relecture de la section (versions d'avant la garde ci-dessus) : ses messages
+		// éventuels (réponses écrites là-bas entre-temps) passent dans l'ancien sujet, puis elle est effacée
+		for (const d of await db.all('SELECT id FROM forum_threads WHERE etwin_id = ? AND id <> ?', [etId, t.id])) {
+			await db.q('UPDATE forum_posts SET thread_id = ? WHERE thread_id = ?', [t.id, d.id]);
+			await db.q('DELETE FROM forum_reads WHERE thread_id = ?', [d.id]);
+			await db.q('DELETE FROM forum_threads WHERE id = ?', [d.id]);
 		}
 		// sujet fini : relié (plus une archive) ; relu à la prochaine relecture (etwin_posts NULL)
 		await db.q('UPDATE forum_threads SET etwin_id = ?, etwin_pending = NULL, etwin_import = 1, etwin_posts = NULL WHERE id = ?', [etId, t.id]);
