@@ -233,10 +233,12 @@ export function notifInGame(ui) {
 		}
 		if (!nf.game || !nf.last || nf.top <= prev.top) return;
 		const it = nf.last, html = notifText(it);
+		// ouverte depuis le bandeau ou depuis le lien du panneau (« Voir ») : marquée lue, la pastille de l'en-tête suit
+		const read = () => api('notif_read', { ids: it.ids }).then(r => notifApply(r.nf), () => { });
 		toast(ICON[it.kind] || '', html.replace(/<a [^>]*>([^<]*)<\/a>/g, '<b>$1</b>'), nf.n - 1, () => {
-			api('notif_read', { ids: it.ids }).then(r => notifApply(r.nf), () => { });
+			read();
 			window.open(notifHref(it), '_blank', 'noopener');
 		});
-		ui.noticeLink(plain(html.replace(/ <a [^>]*>Prolonger<\/a>/, '')), it.kind === 'rent' ? 'Prolonger' : 'Voir', notifHref(it));
+		ui.noticeLink(plain(html.replace(/ <a [^>]*>Prolonger<\/a>/, '')), it.kind === 'rent' ? 'Prolonger' : 'Voir', notifHref(it), false, read);
 	});
 }

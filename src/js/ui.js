@@ -202,9 +202,10 @@ export class UI {
 	}
 
 	// message vert avec un lien (ouvert dans un autre onglet pour ne pas quitter la partie) ; br : le lien sur la ligne suivante
-	noticeLink(text, label, href, br) {
+	// onClick : appelé aussi au clic sur le lien (notification marquée lue : notifs.js)
+	noticeLink(text, label, href, br, onClick) {
 		this.info.innerHTML = `<div class="notice">${esc(text)}${br ? '<br>' : ' '}<a href="${href}" target="_blank" rel="noopener">${esc(label)}</a></div>`;
-		this.info.querySelector('a').onclick = () => { this.game.save(); };
+		this.info.querySelector('a').onclick = () => { this.game.save(); onClick?.(); };
 		this.infoTimer = 8;
 	}
 
