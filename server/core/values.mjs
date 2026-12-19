@@ -107,3 +107,5 @@ export const parisDay = (sec = time()) => PARIS.format(new Date(sec * 1000));   
 export const parisTz = (sec = time()) => Math.round((Date.parse(new Date(sec * 1000).toLocaleString('en-US', { timeZone: 'Europe/Paris' }) + ' UTC') - Math.floor(sec) * 1000) / -60000);
 // « 2026-12-03 10:00:00 » (UTC)
 export const ymdhis = sec => new Date(sec * 1000).toISOString().slice(0, 19).replace('T', ' ');
+// minuit heure de Paris du jour de sec, en « AAAA-MM-JJ HH:MM:SS » UTC (comme les dates de la base) : début du jour du jeu
+export const parisDayStart = (sec = time()) => { const d0 = Date.parse(parisDay(sec) + 'T00:00:00Z') / 1000; return ymdhis(d0 + parisTz(d0) * 60); };

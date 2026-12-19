@@ -1,6 +1,6 @@
 // Jetons et boutique : bonus du jour, achats, Dématérialisateur, Garde-robe, kubes rachetés, récompenses.
 import { fail } from '../core/context.mjs';
-import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, time, ts } from '../core/values.mjs';
+import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, parisDayStart, time, ts } from '../core/values.mjs';
 import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '../game/constants.mjs';
 import { gameCfg, shopPrices, rareShop, rareSell, sellCap, rewardsList } from '../game/settings.mjs';
 import { dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
@@ -153,7 +153,8 @@ export async function chatColorSet(ctx) {
 }
 
 // kubes rachetés : prix et nombre dans l'inventaire (tout kube de l'inventaire se vend, quelle que soit son origine)
-const SOLD_TODAY = "SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%' AND created_at >= CURRENT_DATE";
+// (jetons gagnés en vente depuis minuit heure de Paris, comme les autres limites du jour)
+const soldToday = (ctx, pid) => ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%' AND created_at >= ?", [pid, parisDayStart()]);
 const adminInv = p => { const s = jdec(p.state, {}); return isObj(s) && isObj(s.inv) ? s.inv : {}; };
 export async function rare(ctx) {
 	const me = await needMe(ctx);
@@ -162,7 +163,7 @@ export async function rare(ctx) {
 		const id = int(r.id), n = int(inv[id] ?? 0);
 		return { id, price: int(r.price), desc: typeof r.desc === 'string' ? r.desc : String(r.desc ?? ''), have: n, sellable: n };
 	});
-	return { list, cap: await sellCap(ctx), today: int(await ctx.db.val(SOLD_TODAY, [me.id])) };
+	return { list, cap: await sellCap(ctx), today: int(await soldToday(ctx, me.id)) };
 }
 // vendre des kubes rares contre des jetons
 export async function sell(ctx) {
@@ -175,7 +176,7 @@ export async function sell(ctx) {
 	const have = int(inv[id] ?? 0);
 	if (have < n) fail('Vous n\'avez pas assez de ces kubes dans votre inventaire.');
 	const gain = n * RS.get(id);
-	const done = int(await ctx.db.val(SOLD_TODAY, [me.id]));
+	const done = int(await soldToday(ctx, me.id));
 	if (cap > 0 && done + gain > cap) fail(`Vous ne pouvez pas gagner plus de ${cap} jetons par jour en vendant des kubes (encore ${Math.max(0, cap - done)} aujourd'hui).`);
 	inv[id] = have - n;
 	if (!me.is_admin) await invPut(ctx, me, inv);
