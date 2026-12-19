@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { BASE, etwinCfg } from '../config.mjs';
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, ts, trim, mbSubstr, time, parisTz } from '../core/values.mjs';
-import { REWARDS, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
+import { REWARDS, rewardKey, COLLECTION, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
 import { rewardsList, gameCfg } from './settings.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
@@ -262,7 +262,7 @@ export async function rewardsPay(ctx, p) {
 	const count = v => vals(v).length;
 	const v = {
 		discovered: p.is_admin ? count(s.discovered) : discoveredGet(p).length,   // zones : liste du serveur
-		found: Math.min(75, p.is_admin ? count(s.found) : (await foundGet(ctx, p)).length),   // kubes découverts : liste du serveur
+		found: Math.min(COLLECTION, p.is_admin ? count(s.found) : (await foundGet(ctx, p)).length),   // kubes découverts : liste du serveur
 		edits: p.kubes_taken + p.kubes_placed, chests: p.chests_total, megakubes: p.mk_total,
 		photos: await ctx.db.val('SELECT COUNT(*) FROM photos WHERE player_id = ?', [p.id]),
 		rentDays: int(st.rentDays ?? 0), drowned: int(st.drowned ?? 0), teleports: int(st.teleports ?? 0), distance: int(st.distance ?? 0), waters: int(st.waters ?? 0),
@@ -275,8 +275,8 @@ export async function rewardsPay(ctx, p) {
 	const paid = vals(jdec(p.rewards_paid ?? null, []));
 	const tokens = Object.fromEntries((await rewardsList(ctx)).map(r => [r.key, r.tokens]));
 	const add = [];
-	for (const [k, n, , label] of REWARDS) {
-		const key = `${k}:${n}`;
+	for (const r of REWARDS) {
+		const [k, n, , label] = r, key = rewardKey(r);
 		if (paid.includes(key) || v[k] < n) continue;
 		paid.push(key); add.push([label, int(tokens[key])]);
 	}
@@ -287,7 +287,7 @@ export async function rewardsPay(ctx, p) {
 }
 
 // points de récompenses : 1 point pour 10 jetons (prévus) de chaque récompense obtenue
-const REWARD_PTS = Object.fromEntries(REWARDS.map(([k, n, tok]) => [`${k}:${n}`, rewardPts(tok)]));
+const REWARD_PTS = Object.fromEntries(REWARDS.map(r => [rewardKey(r), rewardPts(r[2])]));
 export const rewardPoints = p => vals(jdec(p.rewards_paid ?? null, [])).reduce((a, k) => a + (REWARD_PTS[k] ?? 0), 0);
 // couleur du pseudo dans le chat : celle choisie, si le joueur a (toujours) assez de points ; null = jaune, par défaut. Les admins gardent la leur
 export function chatColorOf(p) {   // [clé, points, couleur, nom] ou null (blanc, par défaut)

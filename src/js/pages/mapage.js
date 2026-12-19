@@ -1,7 +1,7 @@
 // Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, RENT_SOON } from '../save.js';
-import { buildBlockTable } from '../blocks.js';
+import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON } from '../save.js';
+import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
 import { esc, kubeColor, fmtPts, dateTime } from '../text.js';
@@ -48,7 +48,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	document.getElementById('stats').innerHTML = '<tr style="display:none"><td>Points</td><td><b class="ptsline" id="ptsline"></b></td></tr>' + [
 		['Temps de jeu', (t => t >= 3600 ? Math.floor(t / 3600) + ' h ' + String(Math.floor(t / 60) % 60).padStart(2, '0') : Math.floor(t / 60) + ' min')(st.playTime || 0)],
 		['Distance', Math.floor(st.distance) + ' kubes'], ['Record d’éloignement', Math.floor((st.farthest || 0) / 32) + ' zones'],
-		['Kubes découverts', s.found.filter(k => !NOT_COLLECTABLE.includes(k)).length + ' / ' + COLLECTION], ['Zones découvertes', s.discovered.length],
+		['Kubes découverts', collected(s.found).length + ' / ' + COLLECTION], ['Zones découvertes', s.discovered.length],
 		['Kubes pris', st.taken], ['Kubes posés', st.placed], ['Coffres ouverts', st.chests], ['Morts par noyade', st.drowned || 0],
 		['Eau Vitale bue', st.waters || 0],
 		['Jours de location', st.rentDays], ['Téléportations', st.teleports], ['Mégakubes', st.megakubes],
@@ -205,10 +205,10 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	const blocks = buildBlockTable(meta);
 	const list = document.getElementById('kubes');
 	// le Coffre et le Dolmen ne se ramassent pas (ils s'activent) : hors collection, cités en dessous
-	document.getElementById('count').textContent = `(${s.found.filter(k => !NOT_COLLECTABLE.includes(k)).length} / ${COLLECTION})`;
+	document.getElementById('count').textContent = `(${collected(s.found).length} / ${COLLECTION})`;
 	document.getElementById('kubenote').textContent = `Le ${NOT_COLLECTABLE.map(id => blocks[id] && blocks[id].label).reverse().join(' et le ')} ne se ramassent pas : ils ne comptent pas dans la collection.`;
-	for (const b of blocks) {
-		if (!b || NOT_COLLECTABLE.includes(b.id)) continue;
+	for (const b of blocks.filter(Boolean).sort((x, y) => kubeRank(x.id) - kubeRank(y.id))) {   // Super Ressort après le Ressort
+		if (NOT_COLLECTABLE.includes(b.id)) continue;
 		const known = s.found.includes(b.id);
 		const d = document.createElement('div');
 		if (!known) d.className = 'unknown';

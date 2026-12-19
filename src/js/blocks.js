@@ -88,6 +88,9 @@ export const NAMES = [
 export const B = {};
 NAMES.forEach((n, i) => { if (n) B[n] = i; });
 export const COUNT = NAMES.length;
+// rang d'un kube dans l'inventaire et la collection : l'ordre des numéros, sauf le Super Ressort (ajouté en fin de liste) rangé
+// juste après le Ressort
+export const kubeRank = id => id === B.BSuperJump ? B.BJump + 0.5 : id;
 
 // noms officiels (Twinpedia, inventaire des kubes) ; l'identifiant est celui du jeu d'origine
 export const LABELS = {

@@ -3,13 +3,13 @@
 // tiré à nouveau ; en modifiant un message, on ne garde que les résultats qui y étaient déjà.
 // Codes et résultats d'après MyHordes (reprise de Hordes par Eternaltwin) ; l'affichage est dans src/js/save.js (formatPost).
 import { randomInt } from 'node:crypto';
-import { REWARDS } from './constants.mjs';
+import { REWARDS, rewardKey } from './constants.mjs';
 import { jdec, vals } from '../core/values.mjs';
 
 // Récompenses montrées dans un message : {r=chests:500} (forums, forums de zone, commentaires de photos). On ne garde que celles
 // que l'auteur a débloquées (players.rewards_paid) et qui existent encore, 20 au plus ; l'affichage est dans src/js/save.js.
 // Photos du site montrées en miniature : {photo=123}, 10 au plus.
-const REWARD_KEYS = new Set(REWARDS.map(([k, n]) => `${k}:${n}`));
+const REWARD_KEYS = new Set(REWARDS.map(rewardKey));
 export function rewardCodes(text, author) {
 	const paid = new Set(vals(jdec(author?.rewards_paid ?? null, [])));
 	let n = 0;

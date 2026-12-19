@@ -3,7 +3,7 @@
 import { api } from './net.js';
 import { NAMES, LABELS, B as BLK, buildBlockTable, blockMapColors } from './blocks.js';
 import { loadAtlas } from './site.js';
-import { REWARDS, SHOP, formatPost } from './save.js';
+import { REWARDS, SHOP, formatPost, COLLECTION } from './save.js';
 import { snapshot } from './avatar3d.js';
 import { esc } from './text.js';
 import { formatTools, bindFormatTools, announceHtml } from './site.js';
@@ -321,7 +321,7 @@ async function openPlayer(id, onChange) {
 			<dt>Jetons</dt><dd>${nf(p.tokens)}</dd>
 			<dt>Énergie</dt><dd>${Math.round(p.power / 100)} %</dd>
 			<dt>Kubes pris / posés</dt><dd>${nf(p.taken)} / ${nf(p.placed)} (${nf(p.edits)} modifications du monde)</dd>
-			<dt>Collection</dt><dd>${p.found} / 75 kubes · ${nf(p.discovered)} zones découvertes</dd>
+			<dt>Collection</dt><dd>${p.found} / ${COLLECTION} kubes · ${nf(p.discovered)} zones découvertes</dd>
 			<dt>Statistiques</dt><dd>${nf(st.chests || 0)} Coffres · ${nf(st.megakubes || 0)} mégakubes · ${nf(st.teleports || 0)} téléportations · ${nf(st.drowned || 0)} noyades · ${nf(Math.floor(st.distance || 0))} kubes parcourus</dd>
 			<dt>Objets</dt><dd>${Object.entries(p.items || {}).filter(([, v]) => v).map(([k, v]) => esc((ITEMS.find(i => i[0] === k) || [k, k])[1]) + (v === true ? '' : ' niv. ' + v)).join(', ') || '—'}</dd>
 			<dt>Inventaire</dt><dd>${inv.length ? inv.map(([b, n]) => `${esc(kubeName(+b))} × ${n}`).join(', ') : '—'}</dd>

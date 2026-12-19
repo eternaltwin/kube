@@ -37,10 +37,12 @@ export const GAME_DEFAULTS = {
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 
 // ------------------------------------------------------------------ récompenses payées en jetons (mêmes que REWARDS dans src/js/save.js)
-// [statistique, seuil, jetons, libellé], rangées par série, du palier le plus facile au plus difficile
+// [statistique, seuil, jetons, libellé, clé], rangées par série, du palier le plus facile au plus difficile. Clé : « statistique:seuil »,
+// sauf si elle est donnée (Collection complète : passée de 75 à 76 kubes avec le Super Ressort, elle garde sa clé found:75, déjà payée
+// à certains joueurs : pas payée deux fois, et ses points restent)
 export const REWARDS = [
 	['discovered', 25, 20, 'Zones découvertes x25'], ['discovered', 250, 100, 'Zones découvertes x250'], ['discovered', 2500, 500, 'Zones découvertes x2500'], ['discovered', 25000, 1000, 'Zones découvertes x25000'],
-	['found', 20, 50, 'Kubes découverts x20'], ['found', 40, 200, 'Kubes découverts x40'], ['found', 60, 400, 'Kubes découverts x60'], ['found', 75, 1000, 'Collection complète (75 kubes)'],
+	['found', 20, 50, 'Kubes découverts x20'], ['found', 40, 200, 'Kubes découverts x40'], ['found', 60, 400, 'Kubes découverts x60'], ['found', 76, 1000, 'Collection complète (76 kubes)', 'found:75'],
 	['edits', 500, 20, 'Kubes pris/posés x500'], ['edits', 5000, 100, 'Kubes pris/posés x5000'], ['edits', 50000, 500, 'Kubes pris/posés x50000'], ['edits', 500000, 2000, 'Kubes pris/posés x500000'],
 	['chests', 20, 100, 'Coffres ouverts x20'], ['chests', 500, 300, 'Coffres ouverts x500'], ['chests', 5000, 800, 'Coffres ouverts x5000'],
 	['megakubes', 10, 200, 'Mégakubes transmutés x10'], ['megakubes', 250, 500, 'Mégakubes transmutés x250'], ['megakubes', 2500, 1000, 'Mégakubes transmutés x2500'],
@@ -56,6 +58,7 @@ export const REWARDS = [
 	['exiles', 1, 200, 'Exils x1'], ['exiles', 10, 1000, 'Exils x10'],
 	['beton', 100, 100, 'Bâtisseur : kubes béton posés x100'],
 ];
+export const rewardKey = r => r[4] ?? `${r[0]}:${r[1]}`;
 
 // ------------------------------------------------------------------ couleur du pseudo dans le chat, débloquée par les points de récompenses
 // 1 point pour 10 jetons d'une récompense obtenue (jetons prévus, pas ceux réglés par l'admin) ; [clé, points, couleur, nom].
@@ -137,9 +140,10 @@ export const AIR_LEAP = 3;           // secondes
 export const CHEAT_WEIGHT = { vitesse: 3, vol: 4, plafond: 5, portee: 2, cadence: 2, energie: 1, kofre: 3, megakube: 3, depart: 3, sauvegarde: 2, nage: 3, flottant: 2, beton: 2, mur: 3 };
 // kubes des filons (Améthyste, Émeraude, Rubis, Saphir, Or, Fragment de Dolmen), cachés dans ce que reçoit le jeu
 export const VEIN_KUBES = new Set([62, 63, 64, 65, 69, 55]);
-// le Coffre et le Dolmen ne se ramassent jamais (ils s'activent) : hors collection, qui compte donc 75 kubes
+// collection : les kubes 1 à 78 (Super Ressort compris), sauf le Coffre et le Dolmen, qui ne se ramassent jamais (ils s'activent) :
+// 76 kubes
 export const NOT_COLLECTABLE = [56, 73];
-export const COLLECTION = 75;
+export const COLLECTION = 76;
 
 // ------------------------------------------------------------------ cadeaux semés par l'admin (Kubes de Noël)
 export const GIFT_LAVA = 54, GIFT_RMAX = 100, GIFT_NMAX = 3000, GIFT_KEEP = 20000;

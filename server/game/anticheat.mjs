@@ -349,7 +349,7 @@ export function invOut(inv) {
 
 // Kubes découverts (collection, récompenses, accès à Shinsekai) : tenus par le serveur. Première fois (NULL) : reconstitués à partir
 // de ce que le serveur sait vraiment (inventaire + kubes que le joueur a posés). Le Coffre et le Dolmen ne comptent pas.
-const collectable = k => Number.isInteger(k) && k > 0 && k <= 77 && !NOT_COLLECTABLE.includes(k);
+const collectable = k => Number.isInteger(k) && k > 0 && k <= B_SUPERJUMP && !NOT_COLLECTABLE.includes(k);
 export async function foundGet(ctx, me) {
 	if ((me.found ?? null) !== null) return vals(jdec(me.found, [])).map(int).filter(k => !NOT_COLLECTABLE.includes(k));
 	const f = new Set();

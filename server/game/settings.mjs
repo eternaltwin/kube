@@ -1,7 +1,7 @@
 // Réglages modifiables dans l'admin (table settings, valeurs JSON) : règles du jeu, prix de la boutique, jetons des récompenses,
 // kubes rachetés. Gardés en mémoire (une minute au plus, effacés dès que l'admin les change) : la plupart des actions en lisent.
 import { jdec, jenc, int, isObj } from '../core/values.mjs';
-import { GAME_DEFAULTS, REWARDS, SHOP, RARE_SELL_LIST, SELL_DAY_CAP, RENT_OFFERS } from './constants.mjs';
+import { GAME_DEFAULTS, REWARDS, rewardKey, SHOP, RARE_SELL_LIST, SELL_DAY_CAP, RENT_OFFERS } from './constants.mjs';
 
 const TTL = 60000;
 const cache = new Map();   // clé -> { raw (texte JSON ou null), at }
@@ -67,8 +67,8 @@ export async function shopPrices(ctx) {
 // récompenses avec les jetons réglés dans l'admin ("stat:seuil" -> jetons)
 export async function rewardsList(ctx) {
 	const set = await setting(ctx, 'rewards', {});
-	return REWARDS.map(([k, n, tok, label]) => {
-		const key = `${k}:${n}`, v = isObj(set) ? set[key] : undefined;
+	return REWARDS.map(r => {
+		const [, , tok, label] = r, key = rewardKey(r), v = isObj(set) ? set[key] : undefined;
 		return { key, label, tokens: v !== undefined && v !== null ? int(v) : tok, default: tok };
 	});
 }

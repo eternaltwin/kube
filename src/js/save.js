@@ -156,9 +156,10 @@ export function applySync(r) {
 	for (const fn of syncListeners) fn(r);
 }
 
-// collection : le Coffre (73) et le Dolmen (56) ne se ramassent jamais (ils s'activent), elle compte donc 75 kubes
+// collection : le Coffre (73) et le Dolmen (56) ne se ramassent jamais (ils s'activent), elle compte donc 76 kubes (Super Ressort compris)
 export const NOT_COLLECTABLE = [56, 73];
-export const COLLECTION = 75;
+export const COLLECTION = 76;
+export const collected = found => found.filter(k => !NOT_COLLECTABLE.includes(k));
 
 // nouvelle journée : énergie pleine, et la machine de télétransportation attend un choix de zone
 export function newDay(s) {
@@ -366,7 +367,7 @@ export const REWARDS = [
 	{ k: 'found:20', icon: 'img/icons/decouverte1.png', label: 'Kubes découverts x20', tokens: 50, stat: s => s.found.length, n: 20 },
 	{ k: 'found:40', icon: 'img/icons/decouverte2.png', label: 'Kubes découverts x40', tokens: 200, stat: s => s.found.length, n: 40 },
 	{ k: 'found:60', icon: 'img/icons/r_found60.png?v=3', label: 'Kubes découverts x60', tokens: 400, stat: s => s.found.length, n: 60 },
-	{ k: 'found:75', icon: 'img/icons/r_found77.png?v=3', label: 'Collection complète (75 kubes)', tokens: 1000, stat: s => s.found.filter(k => !NOT_COLLECTABLE.includes(k)).length, n: COLLECTION },
+	{ k: 'found:75', icon: 'img/icons/r_found77.png?v=3', label: 'Collection complète (76 kubes)', tokens: 1000, stat: s => collected(s.found).length, n: COLLECTION },
 	{ k: 'edits:500', icon: 'img/icons/pose1.png', label: 'Kubes pris/posés x500', tokens: 20, stat: s => s.stats.taken + s.stats.placed, n: 500 },
 	{ k: 'edits:5000', icon: 'img/icons/pose2.png', label: 'Kubes pris/posés x5000', tokens: 100, stat: s => s.stats.taken + s.stats.placed, n: 5000 },
 	{ k: 'edits:50000', icon: 'img/icons/pose3.png', label: 'Kubes pris/posés x50000', tokens: 500, stat: s => s.stats.taken + s.stats.placed, n: 50000 },
