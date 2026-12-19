@@ -14,5 +14,7 @@ Vous pouvez le copier, le modifier et le redistribuer, à condition :
 
 Les petites images de la barre Muxxu (src/public/img/muxxu/) ne font pas partie de l'archive publiée par Motion Twin :
 elles viennent du site d'origine via web.archive.org et restent la propriété de Motion Twin.
+L'icône de Twinoid (src/public/img/icons/twinoid.png) vient d'Eternaltwin (bouton de connexion par Twinoid) et reste la propriété
+de Motion Twin.
 De même, la police src/public/img/pf_tempesta_five_condensed.ttf (PF Tempesta Five, de Yuji Oshimoto), utilisée par les styles du site
 d'origine, vient du site d'origine et reste soumise aux conditions de son auteur.

@@ -4,7 +4,9 @@ import { fail } from '../core/context.mjs';
 import { jdec, int, float, obj, vals, ts } from '../core/values.mjs';
 import { foundGet, discoveredGet } from '../game/anticheat.mjs';
 import { rentalsAll } from '../game/zones.mjs';
-import { avatarUrl, me as meOf, rewardPoints, chatColorOf } from '../game/players.mjs';
+import { avatarUrl, me as meOf, needMember, rewardPoints, chatColorOf } from '../game/players.mjs';
+import { twinoidOut, twinoidFetch, TwinoidError } from '../game/twinoid.mjs';
+import { etwinCfg } from '../config.mjs';
 
 // Le joueur est donné par son numéro (id), le seul repère qui ne change jamais ; ou par son compte Eternaltwin (etwin : lien depuis
 // le profil Eternaltwin, où les noms ne sont pas uniques) ; ou par son pseudo (u : anciens liens, @pseudo du forum). Les pseudos de
@@ -51,12 +53,40 @@ export async function playerPage(ctx) {
 		rewards: jdec(p.rewards_paid ?? null, []),
 		// zones « secrètes » : jamais
 		rentals: rentals.filter(r => r.ownerId === p.id && !r.secret).map(r => ({ zx: r.zx, zy: r.zy, name: r.name ?? '' })),
+		twinoid: twinoidOut(p.twinoid),
 		// photos privées : sans leurs coordonnées (comme photo_list)
 		photos: photos.map(r => ({
 			id: r.id, title: r.title, zx: r.private ? null : r.zx, zy: r.private ? null : r.zy,
 			date: ts(r.created_at), thumb: `uploads/photos/${r.id}_t.jpg`, likes: r.likes, comments: r.comments,
 		})),
 	};
+}
+
+// ------------------------------------------------------------------ ancien Kube de Twinoid (game/twinoid.mjs)
+const TW_WAIT = 15000, twAt = new Map();   // une lecture chez Eternaltwin par joueur toutes les 15 s au plus
+export async function twinoidMine(ctx) {
+	const p = await needMember(ctx, 'montrer vos stats de Twinoid.');
+	const E = etwinCfg();
+	return { twinoid: twinoidOut(p.twinoid), etwin: !!(E && p.etwin_id), ...(E ? { settings: E.uri + 'settings' } : {}) };
+}
+export async function twinoidImport(ctx) {
+	const p = await needMember(ctx, 'montrer vos stats de Twinoid.');
+	if (!p.etwin_id) fail('Connectez-vous par Eternaltwin pour retrouver vos stats de Twinoid.');
+	if (Date.now() - (twAt.get(p.id) ?? 0) < TW_WAIT) fail('Patientez quelques secondes avant de recommencer.', 429);
+	twAt.set(p.id, Date.now());
+	if (twAt.size > 5000) twAt.clear();
+	let data;
+	try { data = await twinoidFetch(p.etwin_id.trim()); } catch (e) {
+		if (e instanceof TwinoidError) fail(e.message, e.code === 'down' ? 503 : 400, { code: e.code });
+		throw e;
+	}
+	await ctx.db.q('UPDATE players SET twinoid = ? WHERE id = ?', [data, p.id]);
+	return { twinoid: twinoidOut(data) };
+}
+export async function twinoidRemove(ctx) {
+	const p = await needMember(ctx, 'montrer vos stats de Twinoid.');
+	await ctx.db.q('UPDATE players SET twinoid = NULL WHERE id = ?', [p.id]);
+	return { ok: true };
 }
 
 // ------------------------------------------------------------------ classement (classement.html)

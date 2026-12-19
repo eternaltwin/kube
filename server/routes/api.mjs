@@ -71,6 +71,7 @@ const ACTIONS = {
 	photo_like: photos.photoLike, photo_comment: photos.photoComment, photo_uncomment: photos.photoUncomment,
 	photo_rename: photos.photoRename, photo_delete: photos.photoDelete,
 	player_page: profile.playerPage, ranking: profile.ranking,
+	twinoid: profile.twinoidMine, twinoid_import: profile.twinoidImport, twinoid_remove: profile.twinoidRemove,
 	// notifications (enveloppe de la barre du haut)
 	notifs: notifs.notifs, notif_read: notifs.notifReadAction, notif_prefs: notifs.notifPrefsAction,
 	// patchnotes (page nouveautes)

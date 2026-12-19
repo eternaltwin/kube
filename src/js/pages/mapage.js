@@ -178,6 +178,37 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 			}], ['Annuler', null]]);
 		};
 	}
+	// ancien Kube de Twinoid : icône et points à côté du pseudo, détail dans une fenêtre ; grisée sur sa page tant qu'ils ne sont pas récupérés
+	const twEl = document.getElementById('twbadge'), nfr = n => Number(n).toLocaleString('fr-FR');
+	let tw = null, twOwn = false, twSettings = '';
+	const twNote = '<p class="twnote">Statistiques de l\'ancien Kube de Twinoid, gardées par Eternaltwin : un souvenir, sans effet sur ce jeu.</p>';
+	const twCard = t => `<div class="twcard"><p class="twhead"><b>${nfr(t.points)} points</b>${t.name ? ` <span>· compte Twinoid ${esc(t.name)}</span>` : ''}</p>
+		<table class="twstats">${t.stats.map(x => `<tr><td>${x.icon ? `<img src="img/icons/${x.icon}" alt="">` : ''}</td><td>${esc(x.label)}</td>
+			<td><small>x</small>${nfr(x.n)}</td></tr>`).join('')}</table>
+		${t.gains.length ? `<div class="twgains">${t.gains.map(g => g.icon ? `<img src="img/icons/${g.icon}" title="${esc(g.label)}" alt="">`
+			: `<span title="${esc(g.label)}">${esc(g.title)}</span>`).join('')}</div>` : ''}</div>`;
+	const drawTw = () => {
+		twEl.innerHTML = tw ? `<a href="#" class="twbadge" title="Ancien Kube de Twinoid : ${nfr(tw.points)} points"><img src="img/icons/twinoid.png" alt="Twinoid">${nfr(tw.points)}</a>`
+			: twOwn ? '<a href="#" class="twbadge none" title="Vous jouiez à Kube sur Twinoid ?"><img src="img/icons/twinoid.png" alt="Twinoid"></a>' : '';
+	};
+	const twImport = () => api('twinoid_import').then(r => { tw = r.twinoid; drawTw(); twOpen(); }, err => sitePopup(`<p>${esc(err.message)}</p>${err.code === 'no_link' && twSettings
+		? `<p><a href="${esc(twSettings)}" target="_blank" rel="noopener">Ouvrir mes réglages sur eternaltwin.org</a></p>` : ''}`));
+	const twOpen = () => {
+		const title = '<h2 class="twtitle"><img src="img/icons/twinoid.png" alt=""> Ancien Kube <small>(Twinoid)</small></h2>';
+		if (!tw) {
+			sitePopup(`${title}<p>Vous jouiez déjà à Kube sur Twinoid ? Eternaltwin a gardé vos anciennes statistiques : montrez-les sur votre page,
+				en souvenir (sans effet sur le jeu).</p>`, [['Récupérer mes stats', twImport], ['Fermer', null]]);
+			return;
+		}
+		sitePopup(title + twCard(tw) + twNote, twOwn ? [['Relire', twImport], ['Retirer de ma page', () => {
+			sitePopup('<p>Retirer vos stats de Twinoid de votre page ?</p>', [['Retirer', () => {
+				api('twinoid_remove').then(() => { tw = null; drawTw(); }, err => sitePopup(`<p>${esc(err.message)}</p>`));
+			}], ['Annuler', null]]);
+		}], ['Fermer', null]] : [['Fermer', null]]);
+	};
+	twEl.onclick = e => { if (e.target.closest('a.twbadge')) { e.preventDefault(); twOpen(); } };
+	if (P) { tw = P.twinoid; drawTw(); }
+	else if (net.logged && !w.guest) api('twinoid').then(r => { tw = r.twinoid; twOwn = r.etwin; twSettings = r.settings || ''; drawTw(); }).catch(() => {});
 	// en ligne, le compte est sur le serveur : pas d'effacement depuis le navigateur
 	if (net.logged) document.getElementById('reset').style.display = 'none';
 	document.getElementById('reset').onclick = e => {

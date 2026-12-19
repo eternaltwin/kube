@@ -400,6 +400,8 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS gfx SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS start_day VARCHAR(10) NULL;
 -- repères de la carte du joueur (JSON) : death = dernière noyade / brûlure, left = dernière position avant un DTC ou minuit
 ALTER TABLE players ADD COLUMN IF NOT EXISTS marks TEXT NULL;
+-- ancien Kube de Twinoid, en souvenir sur la fiche (game/twinoid.mjs)
+ALTER TABLE players ADD COLUMN IF NOT EXISTS twinoid TEXT NULL;
 
 -- messagerie entre joueurs (voir server/game/messages.mjs) ; admin = 1 : discussion de l'administration
 CREATE TABLE IF NOT EXISTS msg_threads (
