@@ -103,7 +103,7 @@ export function siteChrome({ active } = {}) {
 		</div></div></div>
 	</div>
 	<div class="mxbottom">
-		<a href="nouveautes">Nouveautés</a> · <a href="https://github.com/motion-twin/WebGamesArchives" target="_blank" rel="noopener">Sources</a>
+		<a href="nouveautes">Nouveautés</a> · <a href="https://github.com/eternaltwin/kube" target="_blank" rel="noopener">Sources</a>
 		· &copy; 2010 <a href="https://motion-twin.com" target="_blank" rel="noopener"><img src="img/muxxu/basic/logo_mt.gif" alt="Motion Twin"></a>
 		<div class="portnote">Portage HTML5 non officiel et non commercial de Kube.${net.online ? '' : ' Votre partie est enregistrée dans ce navigateur.'}</div>
 	</div>`;
