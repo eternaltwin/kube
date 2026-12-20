@@ -32,7 +32,7 @@ export function setControl(k, v) {
 	try { localStorage.setItem(CONTROLS[k].key, String(v)); } catch (e) { }
 }
 // ------------------------------------------------------------------ raccourcis sous le jeu
-// [id, nom sous le jeu, nom sur la page Réglages, en ligne seulement] ; kube.bar : ceux choisis, dans l'ordre
+// [id, nom sous le jeu, nom sur la page Réglages] ; kube.bar : ceux choisis, dans l'ordre
 export const BAR_KEY = 'kube.bar';
 export const BAR_ITEMS = [
 	['fs', 'Plein écran', 'Plein écran'],
@@ -40,9 +40,9 @@ export const BAR_ITEMS = [
 	['light', 'Lumière', 'Lumière'],
 	['hd', 'Mode HD', 'Mode HD'],
 	['mouse', 'Contrôles modernes', 'Contrôles modernes'],
-	['players', 'Joueurs', 'Afficher les autres joueurs', 1],
+	['players', 'Joueurs', 'Afficher les autres joueurs'],
 	['fov', 'Vue', 'Champ de vision'],
-	['names', 'Pseudos', 'Pseudos au-dessus des joueurs', 1],
+	['names', 'Pseudos', 'Pseudos au-dessus des joueurs'],
 	['fps', 'Images par seconde', 'Images par seconde'],
 	['sens', 'Souris', 'Sensibilité de la souris'],
 	['invert', 'Haut et bas inversés', 'Inverser le haut et le bas'],

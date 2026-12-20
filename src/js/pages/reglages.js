@@ -144,8 +144,8 @@ const saveBar = on => {
 };
 function showBar() {
 	const on = barItems();
-	$('bar').innerHTML = BAR_ITEMS.map(([id, , label, online]) => `<li><label class="scheck"><input type="checkbox" data-bar="${id}"`
-		+ `${on.includes(id) ? ' checked' : ''}> ${label}${online ? ' <small>(en ligne)</small>' : ''}</label></li>`).join('');
+	$('bar').innerHTML = BAR_ITEMS.map(([id, , label]) => `<li><label class="scheck"><input type="checkbox" data-bar="${id}"`
+		+ `${on.includes(id) ? ' checked' : ''}> ${label}</label></li>`).join('');
 	$('bar-prev').innerHTML = on.length ? on.map(id => `<span data-id="${id}" title="Glissez pour changer sa place">${barPreview(id)}</span>`).join('') : '<small>Aucun raccourci sous le jeu.</small>';
 }
 $('bar').onchange = e => {
