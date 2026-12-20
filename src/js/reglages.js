@@ -31,6 +31,30 @@ export function museumPrefs() {
 export function setControl(k, v) {
 	try { localStorage.setItem(CONTROLS[k].key, String(v)); } catch (e) { }
 }
+// ------------------------------------------------------------------ raccourcis sous le jeu
+// [id, nom sous le jeu, nom sur la page Réglages, en ligne seulement] ; kube.bar : ceux choisis, dans l'ordre
+export const BAR_KEY = 'kube.bar';
+export const BAR_ITEMS = [
+	['fs', 'Plein écran', 'Plein écran'],
+	['settings', 'Réglages', 'Réglages (cette page)'],
+	['light', 'Lumière', 'Lumière'],
+	['hd', 'Mode HD', 'Mode HD'],
+	['mouse', 'Contrôles modernes', 'Contrôles modernes'],
+	['players', 'Joueurs', 'Afficher les autres joueurs', 1],
+	['fov', 'Vue', 'Champ de vision'],
+	['names', 'Pseudos', 'Pseudos au-dessus des joueurs', 1],
+	['fps', 'Images par seconde', 'Images par seconde'],
+	['sens', 'Souris', 'Sensibilité de la souris'],
+	['invert', 'Haut et bas inversés', 'Inverser le haut et le bas'],
+	['runmax', 'Course', 'Vitesse max en courant'],
+];
+export const BAR_DEF = ['fs', 'settings', 'light', 'hd', 'mouse', 'players', 'fov'];
+export function barItems() {
+	let v = null;
+	try { v = JSON.parse(localStorage.getItem(BAR_KEY)); } catch (e) { }
+	if (!Array.isArray(v)) return BAR_DEF.slice();
+	return [...new Set(v)].filter(k => BAR_ITEMS.some(([id]) => id === k));
+}
 // ------------------------------------------------------------------ lumière de la Montre Kwatch
 // réglages de la lumière (panneau « Lumière » sous le jeu, page Réglages) : multiplicateurs, 1 = rendu prévu. exp : luminosité,
 // sun : soleil, amb : ombres, sat : couleurs ; sky : clarté du ciel et du brouillard, rendu d'origine seulement (sa distance ne

@@ -2,7 +2,7 @@
 // navigateur, sous les mêmes clés que les options sous le jeu (pages/jouer.js) ; le jeu ouvert dans un autre onglet les reprend
 // tout de suite (événement « storage »).
 import { siteChrome, siteReady, net, api } from '../site.js';
-import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey } from '../reglages.js';
+import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey, BAR_KEY, BAR_ITEMS, BAR_DEF, barItems } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
 await siteReady;
 siteChrome({ active: 'mapage' });   // ouverte depuis Ma page (bouton Réglages)
@@ -89,9 +89,9 @@ $('set-mspeed').onchange = () => { set(MUSEUM.speed, $('set-mspeed').value); sav
 $('set-reset').onclick = e => {
 	e.preventDefault();
 	// (pas l'heure de la Montre : c'est un choix de jeu, pas un réglage)
-	for (const k of [...Object.values(CONTROLS).map(c => c.key), ...CHECKS.map(c => c[1]), 'kube.fov', 'kube.viewdist', MUSEUM.speed, KEYS_KEY])
+	for (const k of [...Object.values(CONTROLS).map(c => c.key), ...CHECKS.map(c => c[1]), 'kube.fov', 'kube.viewdist', MUSEUM.speed, KEYS_KEY, BAR_KEY])
 		try { localStorage.removeItem(k); } catch (err) { }
-	show(); showKeys(); saved();
+	show(); showKeys(); showBar(); saved();
 };
 // Lumière : un jeu de curseurs par heure, mêmes clés que le panneau « Lumière » sous le jeu (kube.light, kube.light.prev)
 rebaseLight();   // anciens réglages convertis à la lumière de base actuelle (une seule fois par navigateur), avant de les lire
@@ -130,6 +130,67 @@ $('set-lundo').onclick = e => {
 	set('kube.light', JSON.stringify(all));   // remis dans les limites des curseurs à la lecture (loadLight)
 	showLight(); saved();
 };
+// Raccourcis sous le jeu : ceux cochés, dans l'ordre de la liste (kube.bar)
+const BAR_NAME = Object.fromEntries(BAR_ITEMS.map(([id, short]) => [id, short]));
+const barPreview = id => ({
+	fs: '<u>Plein écran (Entrée)</u>', settings: '<u>Réglages</u>', light: '<u>Lumière ▾</u>',
+	fov: 'Vue <select tabindex="-1"><option>Originale (60°)</option></select>', runmax: 'Course <select tabindex="-1"><option>Celle des Baskets</option></select>',
+	sens: 'Souris <input type="range" tabindex="-1">',
+})[id] || `<input type="checkbox" tabindex="-1"> ${BAR_NAME[id]}`;
+const saveBar = on => {
+	if (on.length === BAR_DEF.length && on.every((k, i) => k === BAR_DEF[i])) try { localStorage.removeItem(BAR_KEY); } catch (e) { }
+	else set(BAR_KEY, JSON.stringify(on));
+	showBar(); saved();
+};
+function showBar() {
+	const on = barItems();
+	const rows = [...on.map(id => BAR_ITEMS.find(b => b[0] === id)), ...BAR_ITEMS.filter(b => !on.includes(b[0]))];
+	$('bar').innerHTML = rows.map(([id, , label, online]) => {
+		const i = on.indexOf(id), last = i === on.length - 1;
+		const move = i < 0 ? '' : `<span class="smove"><a href="#" data-up="${id}" title="Plus à gauche"${i ? '' : ' class="shide"'}>▲</a>`
+			+ `<a href="#" data-down="${id}" title="Plus à droite"${last ? ' class="shide"' : ''}>▼</a></span>`;
+		return `<li><label class="scheck"><input type="checkbox" data-bar="${id}"${i < 0 ? '' : ' checked'}> ${label}`
+			+ `${online ? ' <small>(en ligne)</small>' : ''}</label>${move}</li>`;
+	}).join('');
+	$('bar-prev').innerHTML = on.length ? on.map(id => `<span data-id="${id}" title="Glissez pour changer sa place">${barPreview(id)}</span>`).join('') : '<small>Aucun raccourci sous le jeu.</small>';
+}
+$('bar').onchange = e => {
+	const id = e.target.dataset.bar, on = barItems().filter(k => k !== id);
+	if (e.target.checked) on.push(id);
+	saveBar(on);
+};
+$('bar').onclick = e => {
+	const t = e.target.closest('a'); if (!t) return;
+	e.preventDefault();
+	const on = barItems(), id = t.dataset.up || t.dataset.down, i = on.indexOf(id), j = i + (t.dataset.up ? -1 : 1);
+	if (i < 0 || j < 0 || j >= on.length) return;
+	[on[i], on[j]] = [on[j], on[i]];
+	saveBar(on);
+};
+// aperçu : glisser un raccourci pour changer sa place
+{
+	const prev = $('bar-prev');
+	let drag = null;
+	prev.onpointerdown = e => {
+		drag = e.target.closest('span[data-id]'); if (!drag) return;
+		e.preventDefault();
+		drag.classList.add('sdrag'); prev.setPointerCapture(e.pointerId);
+	};
+	prev.onpointermove = e => {
+		if (!drag) return;
+		const items = [...prev.children];
+		const over = items.find(el => { const r = el.getBoundingClientRect(); return el !== drag && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+		if (over) prev.insertBefore(drag, items.indexOf(drag) < items.indexOf(over) ? over.nextSibling : over);
+	};
+	prev.onpointerup = prev.onpointercancel = () => {
+		if (!drag) return;
+		drag.classList.remove('sdrag'); drag = null;
+		const on = [...prev.children].map(el => el.dataset.id);
+		if (on.join() !== barItems().join()) saveBar(on);
+	};
+}
+$('bar-reset').onclick = e => { e.preventDefault(); try { localStorage.removeItem(BAR_KEY); } catch (err) { } showBar(); saved(); };
+showBar();
 // Touches : seules les actions changées sont gardées (kube.keys)
 let waiting = null;
 const DEF = Object.fromEntries(KEY_ACTIONS.map(([a, , d]) => [a, d]));
@@ -178,6 +239,6 @@ $('keys-reset').onclick = e => { e.preventDefault(); waiting = null; try { local
 keyLayout(showKeys);
 showKeys();
 // changés dans un autre onglet (sous le jeu) : la page suit
-addEventListener('storage', () => { show(); showLight(); showKeys(); });
+addEventListener('storage', () => { show(); showLight(); showKeys(); showBar(); });
 show();
 showLight();

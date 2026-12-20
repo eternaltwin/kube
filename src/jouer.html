@@ -57,19 +57,34 @@
 		<div id="text"></div>
 		<div id="tip"></div>
 	</div>
-	<div class="portopts">
-		<a href="#" id="fsbtn">Plein écran (Entrée)</a>
-		<a href="reglages" target="_blank" title="Sensibilité de la souris, rotation au clavier... (s'ouvre dans un nouvel onglet ; le jeu les reprend tout de suite)">Réglages</a>
-		<a href="#" id="lightbtn" hidden title="Régler la lumière : luminosité et couleurs ; avec la Montre Kwatch (touche L), aussi le soleil et les ombres de chaque mode">Lumière ▾</a>
-		<label title="Pleine résolution et autant d'images par seconde que l'écran le permet. Décoché : l'image de 2010 (400 × 300, 40 images par seconde)"><input type="checkbox" id="opt-hd"> Mode HD</label>
-		<label title="Clic gauche : prendre le kube sous le curseur ; clic droit : y poser le kube choisi ; molette : changer de kube"><input type="checkbox" id="opt-mouse"> Contrôles modernes</label>
-		<label class="onlineonly" title="Afficher les autres joueurs dans le monde"><input type="checkbox" id="opt-players"> Joueurs</label>
-		<label title="Champ de vision. « Originale » reproduit le moteur de 2010 ; les vues larges montrent bien plus du décor, surtout en plein écran">Vue
+	<div class="portopts" id="bar">
+		<a href="#" id="fsbtn" data-bar="fs">Plein écran (Entrée)</a>
+		<a href="reglages" target="_blank" data-bar="settings" title="Sensibilité de la souris, rotation au clavier... (s'ouvre dans un nouvel onglet ; le jeu les reprend tout de suite)">Réglages</a>
+		<a href="#" id="lightbtn" data-bar="light" hidden title="Régler la lumière : luminosité et couleurs ; avec la Montre Kwatch (touche L), aussi le soleil et les ombres de chaque mode">Lumière ▾</a>
+		<label data-bar="hd" title="Pleine résolution et autant d'images par seconde que l'écran le permet. Décoché : l'image de 2010 (400 × 300, 40 images par seconde)"><input type="checkbox" id="opt-hd"> Mode HD</label>
+		<label data-bar="mouse" title="Clic gauche : prendre le kube sous le curseur ; clic droit : y poser le kube choisi ; molette : changer de kube"><input type="checkbox" id="opt-mouse"> Contrôles modernes</label>
+		<label class="onlineonly" data-bar="players" title="Afficher les autres joueurs dans le monde"><input type="checkbox" id="opt-players"> Joueurs</label>
+		<label data-bar="fov" title="Champ de vision. « Originale » reproduit le moteur de 2010 ; les vues larges montrent bien plus du décor, surtout en plein écran">Vue
 			<select id="opt-fov">
 				<option value="0">Originale (60°)</option>
 				<option value="70">Large</option>
 				<option value="90">Très large</option>
 				<option value="110">Extrême</option>
+			</select></label>
+		<label class="onlineonly" data-bar="names" title="Les pseudos au-dessus des autres joueurs"><input type="checkbox" id="opt-names"> Pseudos</label>
+		<label data-bar="fps" title="Le nombre d'images par seconde, en haut du jeu"><input type="checkbox" id="opt-fps"> Images par seconde</label>
+		<label data-bar="sens" title="Vitesse à laquelle la vue tourne quand on glisse la souris">Souris <input type="range" id="opt-sens" min="0.25" max="3" step="0.05"> <b id="opt-sens-val"></b></label>
+		<label data-bar="invert" title="Glisser vers le haut fait regarder vers le bas"><input type="checkbox" id="opt-invert"> Haut et bas inversés</label>
+		<label data-bar="runmax" title="Pour courir moins vite que vos Baskets ne le permettent">Course
+			<select id="opt-runmax">
+				<option value="0">Celle des Baskets</option>
+				<option value="1.5">× 1,5</option>
+				<option value="1.8">× 1,8</option>
+				<option value="2">× 2</option>
+				<option value="2.5">× 2,5</option>
+				<option value="3">× 3</option>
+				<option value="3.5">× 3,5</option>
+				<option value="4">× 4</option>
 			</select></label>
 	</div>
 	<div class="portopts lightpanel" id="lightpanel" hidden>

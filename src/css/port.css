@@ -116,6 +116,7 @@ a.button { text-align: center; text-decoration: none; }
 .portopts label, .portopts .give { white-space: nowrap; flex: none; }
 .portopts a { color: #0b376e; }
 .portopts + .portopts { margin-top: 8px; }
+.portopts .baroff { display: none !important; }
 .portopts label { display: flex; align-items: center; gap: 4px; }
 .portopts select, .portopts input[type=number] { font-size: 8pt; color: #0b376e; }
 .portopts input[type=range] { width: 110px; }
@@ -875,6 +876,19 @@ body.touchplay > .game { position: fixed; inset: 0; width: auto; height: auto; m
 .settings .skeyadd { padding: 0 6px; border: 1px dashed #454a6b; border-radius: 3px; text-decoration: none; color: #0b376e; font-weight: bold; }
 .settings .skeydef { font-size: 8pt; }
 .settings .soff { opacity: 0.55; }
+.settings #bar { margin: 0; padding: 4px 0 0; background: none; border: 0; }
+.settings #bar li { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+.settings #bar li label { width: 300px; }
+.settings .smove { display: flex; gap: 6px; }
+.settings .smove a { padding: 0 5px; border: 1px solid #454a6b; border-radius: 3px; background: #fff; color: #0b376e; text-decoration: none; font-size: 8pt; }
+.settings .smove a.shide { visibility: hidden; }
+.settings .sbarprev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-height: 20px; margin: 4px 0 8px; padding: 8px 12px; background: #aaa7d2; border: 1px dashed #454a6b; color: #0b376e; font-size: 8pt; }
+.settings .sbarprev span { display: flex; align-items: center; gap: 4px; padding: 2px 4px; white-space: nowrap; border: 1px dashed transparent; border-radius: 3px; cursor: grab; touch-action: none; user-select: none; }
+.settings .sbarprev span:hover { border-color: #454a6b; }
+.settings .sbarprev span > * { pointer-events: none; }
+.settings .sbarprev span.sdrag { background: #fff6c8; border-color: #454a6b; cursor: grabbing; }
+.settings .sbarprev select { font-size: 8pt; color: #0b376e; }
+.settings .sbarprev input[type=range] { width: 80px; }
 .settings .ssaved { margin-left: 12px; color: #1d6b2f; }
 .wchoices button { width: 92px; padding: 4px 2px; border: 2px solid transparent; border-radius: 5px; background: #44526f; color: #fff;
 	cursor: pointer; font: bold 8pt Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 3px; }

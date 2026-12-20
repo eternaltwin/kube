@@ -6,7 +6,7 @@ import { GLASSES, TUNE0 } from '../renderer.js';
 import { parisTime } from '../soleil.js';
 import { isTouch, touchLayout } from '../touch.js';
 import { setupMuseum } from './musee.js';
-import { MUSEUM, museumPrefs, rebaseLight, loadLight } from '../reglages.js';
+import { MUSEUM, museumPrefs, rebaseLight, loadLight, controlPrefs, setControl, BAR_KEY, barItems } from '../reglages.js';
 
 // téléphone ou tablette : le jeu occupe tout l'écran, avec des commandes tactiles
 const touch = isTouch();
@@ -200,12 +200,50 @@ if (requireRegistered()) {
 				fov.value = String(game.renderer.vfov = +pref('kube.fov', String(D.fov)));
 				if (fov.selectedIndex < 0) fov.value = String(game.renderer.vfov = 0);
 				fov.onchange = () => { game.renderer.vfov = +fov.value; localStorage.setItem('kube.fov', fov.value); fov.blur(); };
+				// raccourcis choisis sur la page Réglages : lesquels, dans quel ordre
+				const bar = document.getElementById('bar');
+				const barEls = [...bar.querySelectorAll(':scope > [data-bar]')];
+				const layoutBar = () => {
+					const on = barItems();
+					for (const el of barEls) el.classList.toggle('baroff', !on.includes(el.dataset.bar));
+					for (const k of on) { const el = barEls.find(x => x.dataset.bar === k); if (el) bar.append(el); }
+				};
+				layoutBar();
+				const optN = document.getElementById('opt-names');
+				optN.checked = game.showNames;
+				optN.onchange = () => { game.showNames = optN.checked; localStorage.setItem('kube.showNames', optN.checked ? '1' : '0'); optN.blur(); };
+				const optF = document.getElementById('opt-fps');
+				optF.checked = !!game.showFPS;
+				optF.onchange = () => { game.showFPS = optF.checked; localStorage.setItem('kube.showFPS', optF.checked ? '1' : '0'); optF.blur(); };
+				addEventListener('keyup', () => { optF.checked = !!game.showFPS; });   // aussi avec une touche (game.js)
+				const sens = document.getElementById('opt-sens'), sensV = document.getElementById('opt-sens-val');
+				const optI = document.getElementById('opt-invert'), runmax = document.getElementById('opt-runmax');
+				const showControls = () => {
+					const c = game.controls = controlPrefs();
+					sens.value = c.sens; sensV.textContent = Math.round(c.sens * 100) + ' %';
+					optI.checked = !!c.invertY;
+					runmax.value = String(c.runMax); if (runmax.selectedIndex < 0) runmax.value = '0';
+				};
+				showControls();
+				sens.oninput = () => { sensV.textContent = Math.round(sens.value * 100) + ' %'; };
+				sens.onchange = () => { setControl('sens', sens.value); showControls(); sens.blur(); };
+				optI.onchange = () => { setControl('invertY', optI.checked ? 1 : 0); showControls(); optI.blur(); };
+				runmax.onchange = () => { setControl('runMax', runmax.value); showControls(); runmax.blur(); };
+				{
+					const shoes = +(game.state.items || {}).baskets || 0, top = [0, 1.8, 3, 4][Math.min(3, shoes)];
+					runmax.disabled = !shoes;
+					if (!shoes) runmax.parentElement.title = 'Avec des Baskets, à acheter à la Boutique';
+					for (const o of runmax.options) o.disabled = +o.value > top;
+				}
 				// changées sur la page Réglages (autre onglet) : appliquées tout de suite, cases et listes ci-dessus remises à jour
 				addEventListener('storage', e => {
-					if (e.key === 'kube.hd') { hd.checked = pref('kube.hd', D.hd ? '1' : '0') === '1'; setHD(hd.checked); }
+					if (e.key === BAR_KEY) layoutBar();
+					else if (e.key === 'kube.showFPS') optF.checked = e.newValue === '1';
+					else if (e.key === 'kube.lookSens' || e.key === 'kube.invertY' || e.key === 'kube.runMax') showControls();
+					else if (e.key === 'kube.hd') { hd.checked = pref('kube.hd', D.hd ? '1' : '0') === '1'; setHD(hd.checked); }
 					else if (e.key === 'kube.clickMode') optM.checked = game.clickMode = pref('kube.clickMode', D.mouse ? '1' : '0') === '1';
 					else if (e.key === 'kube.showPlayers') optP.checked = game.showPlayers = pref('kube.showPlayers', D.players ? '1' : '0') !== '0';
-					else if (e.key === 'kube.showNames') game.showNames = pref('kube.showNames', '1') !== '0';
+					else if (e.key === 'kube.showNames') optN.checked = game.showNames = pref('kube.showNames', '1') !== '0';
 					else if (e.key === 'kube.viewdist' && (isAdmin || museum)) { view.value = e.newValue || String(D.viewdist); if (view.selectedIndex < 0) view.value = '96'; game.setViewDist(+view.value); }
 					else if (museum && e.key === MUSEUM.fly) { fly.checked = game.state.fly = e.newValue === '1'; if (!fly.checked) game.flying = false; }
 					else if (museum && e.key === MUSEUM.noCeiling) ceil.checked = game.state.noCeiling = e.newValue === '1';
