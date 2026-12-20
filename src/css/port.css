@@ -854,7 +854,6 @@ body.touchplay > .game { position: fixed; inset: 0; width: auto; height: auto; m
 .settings ul li { padding: 4px 0; margin: 0; background: none; border: 0; }
 .settings h2 { margin: 22px 0 8px; }
 .settings h2 small { font-size: 9pt; font-variant: normal; font-weight: normal; }
-.settings .ssub { margin-top: 8px; padding-top: 10px; border-top: 1px solid #7d7aab; }
 .settings label { display: flex; align-items: center; gap: 8px; }
 .settings .sname { width: 190px; flex: none; }
 .settings input[type=range] { width: 220px; }
@@ -862,6 +861,19 @@ body.touchplay > .game { position: fixed; inset: 0; width: auto; height: auto; m
 .settings small { color: #3d4170; }
 .settings .slinks { display: flex; gap: 18px; }
 .settings .sfoot { margin-top: 18px; }
+.settings .skeysbox { padding: 6px 12px 10px; background-color: #9693bf; border: 1px solid #454a6b; }
+.settings #keys { margin: 0; padding: 6px 0 0; background: none; border: 0; }
+.settings #keys li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.settings #keys .sname { width: 260px; }
+.settings .skeys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.settings .skey { display: inline-flex; align-items: center; gap: 5px; padding: 1px 4px 1px 7px; background: #fff; border: 1px solid #454a6b;
+	border-radius: 3px; font-size: 9pt; color: #0b376e; }
+.settings .skey a { color: #8a8db5; text-decoration: none; font-weight: bold; }
+.settings .skey a:hover { color: #b3261e; }
+.settings .skey.sclash { border-color: #b3261e; color: #b3261e; }
+.settings .skey.swait { padding-right: 7px; background: #fff6c8; }
+.settings .skeyadd { padding: 0 6px; border: 1px dashed #454a6b; border-radius: 3px; text-decoration: none; color: #0b376e; font-weight: bold; }
+.settings .skeydef { font-size: 8pt; }
 .settings .soff { opacity: 0.55; }
 .settings .ssaved { margin-left: 12px; color: #1d6b2f; }
 .wchoices button { width: 92px; padding: 4px 2px; border: 2px solid transparent; border-radius: 5px; background: #44526f; color: #fff;
@@ -1071,6 +1083,7 @@ ul.pseudoComplete li.hint { cursor: default; font-size: 7pt; color: #999; paddin
 /* réglages de la lumière (Montre Kwatch), sous le jeu */
 .lightpanel { background: #ffffff55; border-radius: 8px; padding: 6px 10px; }
 .lightpanel[hidden] { display: none; }   /* .portopts est en flex : sans cela, hidden ne cachait rien et le lien semblait sans effet */
+.lightpanel label[hidden] { display: none; }   /* rendu d'origine : ni soleil ni ombres */
 .lightpanel input[type=range] { width: 90px; }
 .lightpanel label span { min-width: 34px; display: inline-block; }
 .lightpanel input:disabled { opacity: 0.4; }

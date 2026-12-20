@@ -2,7 +2,7 @@
 // navigateur, sous les mêmes clés que les options sous le jeu (pages/jouer.js) ; le jeu ouvert dans un autre onglet les reprend
 // tout de suite (événement « storage »).
 import { siteChrome, siteReady, net, api } from '../site.js';
-import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight } from '../reglages.js';
+import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
 await siteReady;
 siteChrome({ active: 'mapage' });   // ouverte depuis Ma page (bouton Réglages)
@@ -28,19 +28,32 @@ if (!net.online) {
 	let watch = !net.online || !!loadWallet().admin;
 	try { watch = watch || !!(loadState().items || {}).kwatch; } catch (e) { }
 	if (!watch) {
-		document.querySelectorAll('ul.skwatch label').forEach(l => l.classList.add('soff'));
-		document.querySelectorAll('ul.skwatch input, ul.skwatch select').forEach(i => { i.disabled = true; });
-		document.querySelector('.slinks').hidden = true;
-		document.querySelector('h2.skwatch').insertAdjacentHTML('beforeend', ' <small>(à acheter à la <a href="boutique">Boutique</a>)</small>');
+		$('set-glasses').disabled = true;
+		$('watch-note').innerHTML = '— les autres heures avec la Montre Kwatch, à acheter à la <a href="boutique">Boutique</a>';
 	}
 }
 const x = v => '×' + String(v).replace('.', ',');
+// Baskets : vitesse maximale de celles du joueur (game.js : Konverse ×1,8, Kuma Turbo ×3, Kuma Éclair ×4)
+{
+	let shoes = 0;
+	try { shoes = +(loadState().items || {}).baskets || 0; } catch (e) { }
+	const top = [0, 1.8, 3, 4][Math.min(3, shoes)];
+	if (!shoes) {
+		$('set-runmax').disabled = true; $('set-runmax').closest('label').classList.add('soff');
+		$('run-note').innerHTML = '— avec des Baskets, à acheter à la <a href="boutique">Boutique</a>';
+	} else {
+		$('run-note').textContent = `(vos Baskets : jusqu'à ${x(top)})`;
+		[...$('set-runmax').options].forEach(o => { if (+o.value > top) o.disabled = true; });
+	}
+}
 
 function show() {
 	const c = controlPrefs();
 	$('set-sens').value = c.sens; $('val-sens').textContent = pct(c.sens);
 	$('set-keyturn').value = c.keyTurn; $('val-keyturn').textContent = pct(c.keyTurn);
 	$('set-invert').checked = !!c.invertY;
+	$('set-runmax').value = String(c.runMax);
+	if ($('set-runmax').selectedIndex < 0) $('set-runmax').value = '0';
 	$('set-mouse').checked = (get('kube.clickMode') ?? (D.mouse ? '1' : '0')) === '1';
 	$('set-hd').checked = (get('kube.hd') ?? (D.hd ? '1' : '0')) === '1';
 	$('set-players').checked = (get('kube.showPlayers') ?? (D.players ? '1' : '0')) !== '0';
@@ -51,7 +64,7 @@ function show() {
 	if ($('set-fov').selectedIndex < 0) $('set-fov').value = '0';
 	let gl = get('kube.glasses');
 	if (gl === null) try { gl = String(loadState().glasses || 0); } catch (e) { gl = '0'; }
-	$('set-glasses').value = gl; if ($('set-glasses').selectedIndex < 0) $('set-glasses').value = '0';
+	$('set-glasses').value = gl; if ($('set-glasses').selectedIndex < 0 || $('set-glasses').disabled) $('set-glasses').value = '0';
 	$('set-fps').checked = get('kube.showFPS') === '1';
 	const m = museumPrefs();
 	$('set-view').value = get('kube.viewdist') ?? String(D.viewdist);
@@ -64,6 +77,7 @@ for (const [id, k, lbl] of [['set-sens', 'sens', 'val-sens'], ['set-keyturn', 'k
 	$(id).onchange = () => { setControl(k, $(id).value); saved(); };
 }
 $('set-invert').onchange = () => { setControl('invertY', $('set-invert').checked ? 1 : 0); saved(); };
+$('set-runmax').onchange = () => { setControl('runMax', $('set-runmax').value); saved(); };
 const CHECKS = [['set-mouse', 'kube.clickMode'], ['set-hd', 'kube.hd'], ['set-players', 'kube.showPlayers'], ['set-names', 'kube.showNames'],
 	['set-chatsound', 'kube.chatSound'], ['set-chatnotif', 'kube.chatNotif'], ['set-fps', 'kube.showFPS'], ['set-mfly', MUSEUM.fly], ['set-mceil', MUSEUM.noCeiling]];
 const SELECTS = [['set-fov', 'kube.fov'], ['set-glasses', 'kube.glasses'], ['set-view', 'kube.viewdist']];
@@ -75,25 +89,25 @@ $('set-mspeed').onchange = () => { set(MUSEUM.speed, $('set-mspeed').value); sav
 $('set-reset').onclick = e => {
 	e.preventDefault();
 	// (pas l'heure de la Montre : c'est un choix de jeu, pas un réglage)
-	for (const k of [...Object.values(CONTROLS).map(c => c.key), ...CHECKS.map(c => c[1]), 'kube.fov', 'kube.viewdist', MUSEUM.speed])
+	for (const k of [...Object.values(CONTROLS).map(c => c.key), ...CHECKS.map(c => c[1]), 'kube.fov', 'kube.viewdist', MUSEUM.speed, KEYS_KEY])
 		try { localStorage.removeItem(k); } catch (err) { }
-	show(); saved();
+	show(); showKeys(); saved();
 };
-// Lumière de la Montre : un jeu de curseurs par heure (Jour, Crépuscule, Nuit, Temps réel), comme le panneau « Lumière » sous le
-// jeu (pages/jouer.js), mêmes clés : kube.light, et kube.light.prev pour « Mes anciens réglages » (gardés par « par défaut »)
+// Lumière : un jeu de curseurs par heure, mêmes clés que le panneau « Lumière » sous le jeu (kube.light, kube.light.prev)
 rebaseLight();   // anciens réglages convertis à la lumière de base actuelle (une seule fois par navigateur), avant de les lire
 const lInputs = [...document.querySelectorAll('input[data-l]')];
-const lmode = () => +$('set-lmode').value;
+const lmode = () => $('set-glasses').disabled ? 0 : +$('set-glasses').value;
 const readPrev = () => { try { return JSON.parse(localStorage.getItem('kube.light.prev')) || {}; } catch (e) { return {}; } };
 const sameL = (a, b) => Object.keys(TUNE0).every(k => +a?.[k] === +b?.[k]);
 function showLight() {
 	const t = loadLight()[lmode()];
 	for (const i of lInputs) { i.value = t[i.dataset.l]; i.nextElementSibling.textContent = pct(+i.value); }
+	document.querySelectorAll('li.sfx').forEach(l => { l.hidden = !lmode(); });
+	document.querySelectorAll('li.sorig').forEach(l => { l.hidden = !!lmode(); });
 	const p = readPrev()[lmode()];
 	$('set-lundo').hidden = !p || sameL(p, t);
 }
-$('set-lmode').onchange = showLight;
-$('set-glasses').addEventListener('change', () => { const g = +$('set-glasses').value; if (g >= 1) { $('set-lmode').value = String(g); showLight(); } });
+$('set-glasses').addEventListener('change', showLight);
 for (const i of lInputs) {
 	i.oninput = () => { i.nextElementSibling.textContent = pct(+i.value); };
 	i.onchange = () => {
@@ -116,9 +130,54 @@ $('set-lundo').onclick = e => {
 	set('kube.light', JSON.stringify(all));   // remis dans les limites des curseurs à la lecture (loadLight)
 	showLight(); saved();
 };
+// Touches : seules les actions changées sont gardées (kube.keys)
+let waiting = null;
+const DEF = Object.fromEntries(KEY_ACTIONS.map(([a, , d]) => [a, d]));
+const LABEL = Object.fromEntries(KEY_ACTIONS.map(([a, l]) => [a, l]));
+const sameKeys = (x, y) => x.length === y.length && x.every((k, i) => k === y[i]);
+function saveKeys(b) {
+	const mine = Object.fromEntries(Object.entries(b).filter(([a, l]) => !sameKeys(l, DEF[a])));
+	if (Object.keys(mine).length) set(KEYS_KEY, JSON.stringify(mine)); else try { localStorage.removeItem(KEYS_KEY); } catch (e) { }
+	saved();
+}
+function showKeys() {
+	const b = keyBindings();
+	// une touche prise par deux actions (sauf si c'est déjà le cas d'origine, comme Maj) : signalée
+	const clash = (a, code) => KEY_ACTIONS.map(([o]) => o).filter(o => o !== a && b[o].includes(code) && !(DEF[a].includes(code) && DEF[o].includes(code)));
+	$('keys').innerHTML = KEY_ACTIONS.map(([a, label]) => {
+		const chips = b[a].map(code => {
+			const other = clash(a, code);
+			const t = other.length ? ` title="Aussi utilisée pour : ${other.map(o => LABEL[o]).join(', ')}"` : '';
+			return `<span class="skey${other.length ? ' sclash' : ''}"${t}>${keyName(code)}<a href="#" data-rm="${a}|${code}" title="Retirer">×</a></span>`;
+		}).join('');
+		const add = waiting === a ? '<span class="skey swait">Appuyez sur une touche… (Échap : annuler)</span>'
+			: `<a href="#" class="skeyadd" data-add="${a}" title="Ajouter une touche">+</a>`;
+		const def = sameKeys(b[a], DEF[a]) ? '' : ` <a href="#" class="skeydef" data-def="${a}">par défaut</a>`;
+		return `<li><span class="sname">${label}</span><span class="skeys">${chips}${add}${def}</span></li>`;
+	}).join('');
+}
+$('keys').onclick = e => {
+	const t = e.target.closest('a'); if (!t) return;
+	e.preventDefault();
+	const b = keyBindings();
+	if (t.dataset.rm) { const [a, code] = t.dataset.rm.split('|'); b[a] = b[a].filter(k => k !== code); saveKeys(b); }
+	else if (t.dataset.def) { b[t.dataset.def] = DEF[t.dataset.def].slice(); saveKeys(b); }
+	else if (t.dataset.add) waiting = t.dataset.add;
+	showKeys();
+};
+addEventListener('keydown', e => {
+	learnKey(e);
+	if (!waiting) return;
+	e.preventDefault(); e.stopPropagation();
+	if (e.code === 'Escape' || !e.code) { waiting = null; showKeys(); return; }
+	const b = keyBindings();
+	if (!b[waiting].includes(e.code)) { b[waiting].push(e.code); saveKeys(b); }
+	waiting = null; showKeys();
+}, true);
+$('keys-reset').onclick = e => { e.preventDefault(); waiting = null; try { localStorage.removeItem(KEYS_KEY); } catch (err) { } showKeys(); saved(); };
+keyLayout(showKeys);
+showKeys();
 // changés dans un autre onglet (sous le jeu) : la page suit
-addEventListener('storage', () => { show(); showLight(); });
+addEventListener('storage', () => { show(); showLight(); showKeys(); });
 show();
-// l'heure dont on règle la lumière : d'abord celle choisie pour la Montre
-{ const g = +$('set-glasses').value; if (g >= 1) $('set-lmode').value = String(g); }
 showLight();

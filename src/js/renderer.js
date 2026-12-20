@@ -69,11 +69,13 @@ float hashU(vec2 p) {
 	v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u;
 	return float(v.x >> 8u) / 16777215.0;
 }`;
+// uSkyAdj : clarté du ciel et du brouillard choisie pour le rendu d'origine, moins 1
 const SKY_GLSL = `
-uniform vec3 uSkyCol; uniform vec3 uSkyCol2; uniform float uSkyDy; uniform vec2 uView;
+uniform vec3 uSkyCol; uniform vec3 uSkyCol2; uniform float uSkyDy; uniform vec2 uView; uniform float uSkyAdj;
 vec3 sky() {
 	float h = clamp(1.0 - (gl_FragCoord.y / uView.y) * 0.5 - uSkyDy, 0.0, 1.0);
-	return h < 0.4 ? uSkyCol2 * (1.0 - h * 2.5) + uSkyCol * h * 2.5 : uSkyCol * (1.0 - (h - 0.4) * 1.667) + vec3(1.0) * ((h - 0.4) * 1.667);
+	return (h < 0.4 ? uSkyCol2 * (1.0 - h * 2.5) + uSkyCol * h * 2.5 : uSkyCol * (1.0 - (h - 0.4) * 1.667) + vec3(1.0) * ((h - 0.4) * 1.667))
+		* (1.0 + uSkyAdj);
 }`;
 
 // feuillages et herbes qui ondulent (lunettes « shaders ») : même décalage pour l'image et pour la carte d'ombre
@@ -2037,7 +2039,14 @@ export class Renderer {
 		if (name) { const q = this.gl.createQuery(); this.gl.beginQuery(T.ext.TIME_ELAPSED_EXT, q); T.q.push([name, q]); }
 	}
 
+	// rendu d'origine : luminosité et couleurs choisies (tunes[0]), en filtre sur l'image affichée
+	_origFilter() {
+		const t = !this.fx && this.tunes && this.tunes[0];
+		const f = t && (t.exp !== 1 || t.sat !== 1) ? `brightness(${t.exp}) saturate(${t.sat})` : '';
+		if (f !== this._filter) { this._filter = f; this.canvas.style.filter = f; }
+	}
 	render(cam, opts) {
+		this._origFilter();
 		const auto = this.hd && this.res === 'auto' && !this.forceSize && !this._passT && this._autoOk(), now = performance.now();
 		const gl = this.gl;
 		const ext = auto ? this._gpuTimer() : null;
@@ -2169,11 +2178,14 @@ export class Renderer {
 		this.eye = eye;
 		this.lastPV = pv;
 		const sky = opts.sky;
+		const t0 = !this.fx && !this.forceSize && this.tunes && this.tunes[0];
+		const skyAdj = t0 ? t0.sky - 1 : 0;
 		const setSky = u => {
 			gl.uniform3fv(u.uSkyCol, sky.col);
 			gl.uniform3fv(u.uSkyCol2, sky.col2);
 			gl.uniform1f(u.uSkyDy, cam.angleZ / (Math.PI / 2));
 			gl.uniform2f(u.uView, vw, vh);
+			gl.uniform1f(u.uSkyAdj, skyAdj);
 		};
 
 		// ciel

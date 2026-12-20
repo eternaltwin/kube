@@ -14,7 +14,7 @@ import { Chat } from './chat.js';
 import { notifApply, notifInGame } from './notifs.js';
 import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
-import { controlPrefs, museumPrefs } from './reglages.js';
+import { controlPrefs, museumPrefs, keyBindings, keyName, keyLayout, learnKey, KEYS_KEY, KEY_ACTIONS } from './reglages.js';
 import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight, historyDaily, WATER_LABEL } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
 
@@ -235,8 +235,11 @@ export class Game {
 		this.mouse = null;
 		// réglages des contrôles (page Réglages) : repris s'ils changent dans un autre onglet
 		this.controls = controlPrefs();
+		this.bind = keyBindings();
+		keyLayout();
 		addEventListener('storage', e => {
 			this.controls = controlPrefs();
+			if (e.key === KEYS_KEY) this.bind = keyBindings();
 			if (e.key === 'kube.showFPS') this.showFPS = e.newValue === '1';
 			// heure de la Montre choisie sur la page Réglages
 			if (e.key === 'kube.glasses' && this.renderer) {
@@ -995,13 +998,15 @@ export class Game {
 		const c = this.canvas;
 		const gameKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight']);
 		const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ', 'KeyC']);
+		const DEF_KEYS = new Set(KEY_ACTIONS.flatMap(a => a[2]));
 		// AFK : dernière touche, clic, mouvement de souris ou d'un doigt (temps de jeu compté seulement en dessous de AFK_MS)
 		this.lastInput = performance.now();
 		for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'])
 			window.addEventListener(ev, () => { this.lastInput = performance.now(); }, { capture: true, passive: true });
 		window.addEventListener('keydown', e => {
+			learnKey(e);
 			if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-			if (e.code === 'KeyT' && this.chat && this.ready && !e.ctrlKey && !e.altKey && !e.metaKey) {
+			if (this.bind.chat.includes(e.code) && this.chat && this.ready && !e.ctrlKey && !e.altKey && !e.metaKey) {
 				e.preventDefault();
 				this.keys.clear();
 				this.chat.open();
@@ -1014,11 +1019,12 @@ export class Game {
 				this.chat.open('/');
 				return;
 			}
-			if (gameKeys.has(e.code)) e.preventDefault();
+			// touches choisies par le joueur : sans leur effet habituel dans le navigateur
+			if (gameKeys.has(e.code) || (!e.ctrlKey && !e.metaKey && !DEF_KEYS.has(e.code) && Object.values(this.bind).some(l => l.includes(e.code)))) e.preventDefault();
 			// Ctrl (saut, comme l'original) + une touche de déplacement : pas de raccourci du navigateur (Ctrl+S enregistrer, Ctrl+D favori...)
 			else if ((e.ctrlKey || e.metaKey) && MOVE_KEYS.has(e.code)) e.preventDefault();
 			this.press(e.code);
-			if (e.code === 'Enter' || e.code === 'Home') this.toggleFullScreen();
+			if (this.bind.fullscreen.includes(e.code)) this.toggleFullScreen();
 		});
 		window.addEventListener('keyup', e => this.keys.delete(e.code));
 		// Maj : lue aussi sur la souris et sur les lettres. Un Firefox protégé contre le pistage (privacy.resistFingerprinting, LibreWolf,
@@ -1130,14 +1136,14 @@ export class Game {
 		if (!this.keys.has(code)) {
 			this.toggled.add(code);
 			// Baskets Konverse : double appui sur « avancer » pour courir
-			if (['ArrowUp', 'KeyW', 'KeyZ', 'Numpad8'].includes(code)) {
+			if (code === '@forward' || this.bind.forward.includes(code)) {
 				const now = performance.now();
 				// une course en cours continue si l'on réappuie sur « avancer » sans s'être arrêté
 				this.running = !!this.state.items.baskets && (this.running || now - (this._lastForward || 0) < 300);
 				this._lastForward = now;
 			}
 			// vol : double appui sur Espace (si l'option est cochée)
-			if (code === 'Space' && this.state.fly && !this.noEscape()) {   // pas sans oxygène ni pendant une noyade / brûlure
+			if ((code === '@jump' || this.bind.jump.includes(code)) && this.state.fly && !this.noEscape()) {   // pas sans oxygène ni pendant une noyade / brûlure
 				const now = performance.now();
 				if (now - (this._lastSpace || 0) < 300) {
 					this.flying = !this.flying;
@@ -1150,9 +1156,11 @@ export class Game {
 	}
 
 	isDown(...codes) { return codes.some(k => this.keys.has(k)); }
+	// action enfoncée (touche ou bouton tactile « @action ») ; actOnce : appuyée depuis l'image précédente
+	act(a) { return this.keys.has('@' + a) || this.bind[a].some(k => this.keys.has(k)); }
+	actOnce(a) { return this.toggled.has('@' + a) || this.bind[a].some(k => this.toggled.has(k)); }
 	// Montre Kwatch : achetée (ou admin ; hors ligne, sans serveur, tout le monde)
 	hasWatch() { return !!(this.state.items && this.state.items.kwatch) || !net.online || !!(net.me && net.me.admin); }
-	isToggled(...codes) { return codes.some(k => this.toggled.has(k)); }
 
 	selectBlock(id) {
 		id = id | 0;
@@ -1966,27 +1974,28 @@ export class Game {
 			this.ui.setInfo('Marche auto arrêtée : plus que 60 % de votre oxygène !', 'warning');
 		}
 		if (!this.lock) {
-			if (this.isDown('ArrowRight', 'KeyD', 'Numpad6')) {
+			if (this.act('right')) {
 				if (dragging) strafe += 0.15; else this.angle += 0.04 * tmod * this.controls.keyTurn;
 				move = true;
 			}
-			if (this.isDown('ArrowLeft', 'KeyA', 'KeyQ', 'Numpad4')) {
+			if (this.act('left')) {
 				if (dragging) strafe -= 0.15; else this.angle -= 0.04 * tmod * this.controls.keyTurn;
 				move = true;
 			}
 			// marche auto : X (tactile : bouton Auto) avance tout seul jusqu'au prochain appui, ou jusqu'à ce qu'on recule
-			if (this.isToggled('KeyX')) {
+			if (this.actOnce('auto')) {
 				this.autoWalk = !this.autoWalk;
+				const k = a => this.bind[a].length ? keyName(this.bind[a][0]) : '';
 				this.ui.notice(!this.autoWalk ? 'Marche auto arrêtée.' : this.touchMode ? 'Marche auto : touchez Auto ou tirez le stick vers vous pour vous arrêter.'
-					: 'Marche auto : X ou flèche du bas pour vous arrêter.');
+					: `Marche auto : ${[k('auto'), k('back')].filter(Boolean).join(' ou ') || 'reculez'} pour vous arrêter.`);
 			}
-			if (this.autoWalk && (this.isDown('ArrowDown', 'KeyS', 'Numpad2') || (this.touch && this.touch.y < -0.5))) this.autoWalk = false;
-			if (this.autoWalk || this.isDown('ArrowUp', 'KeyW', 'KeyZ', 'Numpad8')) {
+			if (this.autoWalk && (this.act('back') || (this.touch && this.touch.y < -0.5))) this.autoWalk = false;
+			if (this.autoWalk || this.act('forward')) {
 				speed += 0.15;
 				move = true;
 				this.recalAngleZ = true;
 			} else if (!(this.touch && this.touch.y > 0.3)) this.pushPower = 0;
-			if (this.isDown('ArrowDown', 'KeyS', 'Numpad2')) {
+			if (this.act('back')) {
 				speed -= 0.15;
 				move = true;
 				this.recalAngleZ = true;
@@ -1996,20 +2005,19 @@ export class Game {
 				speed = Math.min(0.15, speed + 0.15 * this.touch.y); strafe += 0.15 * this.touch.x;   // pas deux fois plus vite avec la marche auto
 				move = true;
 			}
-			// descendre : Maj ou C (comme Minecraft) ; plus Ctrl, qui gardé enfoncé avec les touches de déplacement déclenchait les
-			// raccourcis du navigateur (Ctrl+W ferme même l'onglet, sans qu'une page puisse l'empêcher)
-			if (this.flying) this.flyVZ = (this.isDown('Space') ? 0.25 : 0) - (this.isDown('ShiftLeft', 'ShiftRight', 'KeyC') ? 0.25 : 0);
+			// en vol : monter avec les touches du saut, descendre avec Maj ou C par défaut (comme Minecraft)
+			if (this.flying) this.flyVZ = (this.act('jump') ? 0.25 : 0) - (this.act('down') ? 0.25 : 0);
 			// saut : touche gardée enfoncée = on resaute à chaque atterrissage, comme l'original
-			else if (this.isDown('Space', 'ControlLeft', 'ControlRight')) this.jumpReq = true;
-			if (this.isToggled('Escape', 'Tab')) this.selectBlock(0);
-			if (this.isToggled('KeyU')) this.cancelLastBlock();
-			if (this.isToggled('KeyF')) {
+			else if (this.act('jump')) this.jumpReq = true;
+			if (this.actOnce('deselect')) this.selectBlock(0);
+			if (this.actOnce('undo')) this.cancelLastBlock();
+			if (this.actOnce('fps')) {
 				this.showFPS = !this.showFPS;
 				try { localStorage.setItem('kube.showFPS', this.showFPS ? '1' : '0'); } catch (e) { }
 			}
 			// Montre Kwatch (boutique) : L fait défiler l'heure du monde : rendu d'origine, jour, crépuscule, nuit, temps réel (l'heure
 			// de Paris) ; choix gardé
-			if (this.isToggled('KeyL', 'KeyH')) {   // H : même effet (« heure »)
+			if (this.actOnce('watch')) {
 				if (this.hasWatch()) {
 					st.glasses = ((+st.glasses || 0) + 1) % GLASSES.length;
 					this.renderer.fx = st.glasses;
@@ -2019,7 +2027,7 @@ export class Game {
 						`Montre Kwatch : temps réel (heure de Paris : ${parisTime(Date.now())}).`][st.glasses]);
 				} else if (!this.museum) this.ui.notice('Il vous faut une Montre Kwatch (Boutique) !');
 			}
-			if (this.isToggled('KeyP')) {
+			if (this.actOnce('private')) {
 				if (st.items.camera === 3) {
 					st.privatePhoto = !st.privatePhoto;
 					this.ui.notice(st.privatePhoto ? 'Mode privé : les coordonnées ne figureront pas sur vos photos.' : 'Mode privé désactivé.');
@@ -2042,12 +2050,13 @@ export class Game {
 		// pas de course dans l'eau : en nageant, ce sont les palmes qui comptent
 		// course (baskets) : double appui sur « avancer », R (ou Verr. Maj) enfoncée, ou marche auto (X). Maj (ou Alt) reste toujours la marche lente,
 		// avec ou sans baskets
-		const shift = this.isDown('ShiftLeft', 'ShiftRight'), alt = this.isDown('AltLeft', 'AltRight') || !!(this.touch && this.touch.slow),
-			sprint = this.isDown('KeyR', 'CapsLock') || !!(this.touch && this.touch.run) || !!this.autoWalk;
+		const shift = this.act('slow'), alt = !!(this.touch && this.touch.slow),
+			sprint = this.act('run') || !!(this.touch && this.touch.run) || !!this.autoWalk;
 		const run = shoes > 0 && move && !this.lock && !this.swimming && !this.flying && (this.running || sprint) && !shift && !alt;
 		if (run && shoes >= 2) this.runBoost = Math.min(shoes >= 3 ? 2.5 : 1.5, (this.runBoost || 0) + dtSec);
 		else this.runBoost = Math.max(0, (this.runBoost || 0) - dtSec * 4.5);
-		const runMul = !run ? 1 : shoes >= 2 ? 1.5 + this.runBoost : 1.8;
+		const runCap = this.controls.runMax > 0 ? Math.max(1, this.controls.runMax) : Infinity;
+		const runMul = !run ? 1 : Math.min(runCap, shoes >= 2 ? 1.5 + this.runBoost : 1.8);
 		// vitesse de marche réglable (option du portage, 1 = vitesse d'origine) ; la course agit de la même façon,
 		// sur tous les déplacements (avant, arrière, de côté), comme un multiplicateur
 		const mul = (st.walkSpeed > 0 ? st.walkSpeed : 1) * runMul * (this.flying ? 2 : 1);

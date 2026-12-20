@@ -82,19 +82,19 @@ export class TouchControls {
 		// focus tout de suite, dans le geste : sinon l'iPhone n'ouvre pas le clavier
 		tap('chat', () => { if (game.chat.isOpen) game.chat.close(); else if (game.ready) { this.reset(true); game.chat.open(); game.chat.input.focus(); } });
 		tap('photo', () => game.takePhoto());
-		tap('watch', () => game.toggled.add('KeyL'));
-		tap('undo', () => game.toggled.add('KeyU'));
-		tap('auto', () => game.toggled.add('KeyX'));
+		tap('watch', () => game.toggled.add('@watch'));
+		tap('undo', () => game.toggled.add('@undo'));
+		tap('auto', () => game.toggled.add('@auto'));
 		tap('run', () => { this.run = !this.run; this.slow = false; });
 		tap('slow', () => { this.slow = !this.slow; this.run = false; });
-		// sauter / monter, descendre : comme les touches Espace et C, tant que le doigt reste posé
+		// sauter / monter, descendre : comme les touches de ces actions, tant que le doigt reste posé
 		const hold = (id, code) => {
 			const b = this.b[id], up = () => { game.keys.delete(code); b.classList.remove('on'); };
 			b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); game.press(code); });
 			for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
 		};
-		hold('jump', 'Space');
-		hold('down', 'KeyC');
+		hold('jump', '@jump');
+		hold('down', '@down');
 		this.bindStick(el.querySelector('.tc-stick'));
 		el.addEventListener('contextmenu', e => e.preventDefault());
 		window.addEventListener('blur', () => this.reset());

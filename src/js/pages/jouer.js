@@ -211,8 +211,8 @@ if (requireRegistered()) {
 					else if (museum && e.key === MUSEUM.noCeiling) ceil.checked = game.state.noCeiling = e.newValue === '1';
 					else if (e.key === 'kube.fov') { fov.value = String(game.renderer.vfov = +pref('kube.fov', String(D.fov))); if (fov.selectedIndex < 0) fov.value = String(game.renderer.vfov = 0); }
 				});
-				// Lumière : réglages des modes de la Montre Kwatch (Jour, Crépuscule, Nuit, Temps réel), un jeu de curseurs par mode, gardés par le
-				// navigateur ; le rendu d'origine n'en a pas. Le panneau suit le mode choisi avec la touche L.
+				// Lumière : un jeu de curseurs par mode (rendu d'origine, et les modes de la Montre Kwatch), gardés par le navigateur. Le
+				// panneau suit le mode choisi avec la touche L.
 				{
 					const btn = document.getElementById('lightbtn'), panel = document.getElementById('lightpanel');
 					let tunes = {};
@@ -222,7 +222,7 @@ if (requireRegistered()) {
 					const inputsAll = [...panel.querySelectorAll('input[data-k]')];
 					// seulement les réglages du panneau, dans les limites de ses curseurs (un ancien réglage ou une valeur écrite à la main
 					// dans le navigateur ne passe pas)
-					for (const k of [1, 2, 3, 4]) tunes[k] = Object.fromEntries(Object.keys(TUNE0).map(key => {
+					for (const k of [0, 1, 2, 3, 4]) tunes[k] = Object.fromEntries(Object.keys(TUNE0).map(key => {
 						const i = inputsAll.find(x => x.dataset.k === key), v = +(tunes[k] || {})[key];
 						return [key, Number.isFinite(v) && i ? Math.min(+i.max, Math.max(+i.min, v)) : TUNE0[key]];
 					}));
@@ -233,33 +233,35 @@ if (requireRegistered()) {
 					const storePrev = () => { try { localStorage.setItem('kube.light.prev', JSON.stringify(prev)); } catch (e) { } };
 					const same = (a, b) => Object.keys(TUNE0).every(key => +a?.[key] === +b?.[key]);
 					const undo = panel.querySelector('#light-undo');
-					const showUndo = () => { const fx = game.renderer.fx; undo.hidden = !fx || !prev[fx] || same(prev[fx], tunes[fx]); };
+					const showUndo = () => { const fx = game.renderer.fx; undo.hidden = !prev[fx] || same(prev[fx], tunes[fx]); };
 					const inputs = [...panel.querySelectorAll('input[data-k]')];
 					const pct = v => Math.round(v * 100) + ' %';
 					let shown = -1;
 					const refresh = () => {
-						btn.hidden = !game.hasWatch();
 						const fx = game.renderer.fx;
 						if (fx === shown) return;
 						shown = fx;
-						panel.querySelector('#light-mode').textContent = fx ? `Mode ${GLASSES[fx]} :` : 'Rendu d’origine : choisissez un mode avec la touche L pour régler sa lumière.';
-						for (const i of inputs) { i.disabled = !fx; i.value = fx ? tunes[fx][i.dataset.k] : 1; i.nextElementSibling.textContent = fx ? pct(i.value) : ''; }
-						panel.querySelector('#light-reset').hidden = !fx;
+						panel.querySelector('#light-mode').textContent = fx ? `Mode ${GLASSES[fx]} :` : 'Rendu d’origine :';
+						// rendu d'origine : ni soleil ni ombres calculés, mais le ciel et le brouillard ; Montre : son propre ciel
+						for (const i of inputs) {
+							i.closest('label').hidden = fx ? i.dataset.k === 'sky' : i.dataset.k === 'sun' || i.dataset.k === 'amb';
+							i.value = tunes[fx][i.dataset.k]; i.nextElementSibling.textContent = pct(i.value);
+						}
 						showUndo();
 					};
 					for (const i of inputs) {
-						i.oninput = () => { const fx = game.renderer.fx; if (!fx) return; tunes[fx][i.dataset.k] = +i.value; i.nextElementSibling.textContent = pct(i.value); };
+						i.oninput = () => { tunes[game.renderer.fx][i.dataset.k] = +i.value; i.nextElementSibling.textContent = pct(i.value); };
 						i.onchange = () => { store(); showUndo(); i.blur(); };
 					}
 					panel.querySelector('#light-reset').onclick = e => {
 						e.preventDefault();
-						const fx = game.renderer.fx; if (!fx) return;
+						const fx = game.renderer.fx;
 						if (!same(tunes[fx], TUNE0)) { prev[fx] = { ...tunes[fx] }; storePrev(); }   // gardés pour « Mes anciens réglages »
 						tunes[fx] = { ...TUNE0 }; game.renderer.tunes = tunes; store(); shown = -1; refresh();
 					};
 					undo.onclick = e => {
 						e.preventDefault();
-						const fx = game.renderer.fx; if (!fx || !prev[fx]) return;
+						const fx = game.renderer.fx; if (!prev[fx]) return;
 						tunes[fx] = Object.fromEntries(Object.keys(TUNE0).map(key => {
 							const i = inputsAll.find(x => x.dataset.k === key), v = +prev[fx][key];
 							return [key, Number.isFinite(v) && i ? Math.min(+i.max, Math.max(+i.min, v)) : TUNE0[key]];
@@ -280,7 +282,8 @@ if (requireRegistered()) {
 						shown = -1; refresh();
 					};
 					refresh();
-					setInterval(() => { if (!panel.hidden || btn.hidden === game.hasWatch()) refresh(); }, 400);   // touche L, montre achetée
+					btn.hidden = false;
+					setInterval(() => { if (!panel.hidden) refresh(); }, 400);   // touche L
 				}
 				// vitesse de marche (1 = vitesse d'origine)
 				const sp = document.getElementById('opt-speed'), spv = document.getElementById('opt-speed-val');
