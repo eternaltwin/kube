@@ -5,7 +5,6 @@ import { siteChrome, siteReady, net, api } from '../site.js';
 import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey, BAR_KEY, BAR_ITEMS, BAR_DEF, barItems } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
 await siteReady;
-siteChrome({ active: 'mapage' });   // ouverte depuis Ma page (bouton Réglages)
 // affichage par défaut choisi dans l'admin, pour les options que le joueur n'a jamais changées (comme pages/jouer.js)
 let D = { hd: false, players: true, mouse: false, fov: 0, viewdist: 96 };
 if (net.online) { try { D = { ...D, ...(await api('defaults')).display }; } catch (e) { } }
@@ -242,3 +241,4 @@ showKeys();
 addEventListener('storage', () => { show(); showLight(); showKeys(); showBar(); });
 show();
 showLight();
+siteChrome({ active: 'mapage' });   // page affichée une fois remplie (ouverte depuis Ma page, bouton Réglages)
