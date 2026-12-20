@@ -52,6 +52,14 @@ if (requireRegistered()) {
 	};
 
 	const COLORS = [['k', 'Peau'], ['e', 'Yeux'], ['h', 'Cheveux'], ['s', 'T-shirt'], ['p', 'Pantalon']];
+	// ordre d'affichage des couleurs (les numéros enregistrés ne changent pas)
+	const SWATCH_ORDER = {
+		k: [4, 0, 1, 2, 3, 5],
+		e: [3, 2, 5, 1, 4, 0, 6, 7, 8],
+		h: [1, 0, 2, 4, 3, 6, 5, 7, 8, 9],
+		s: [0, 6, 3, 13, 9, 2, 5, 14, 1, 7, 4, 8, 12, 15, 10, 11],
+		p: [9, 2, 6, 3, 8, 0, 5, 4, 1, 7],
+	};
 	const render = () => {
 		const it = items(), box = document.getElementById('opts');
 		let html = '';
@@ -63,7 +71,7 @@ if (requireRegistered()) {
 			const orig = k === 'e' ? defaultEye(cur.fem) : defaultColor(id, k);
 			html += `<h3>${label}</h3><div class="wswatches${free ? '' : ' off'}">`
 				+ `<button data-k="${k}" data-v="-1" class="${v < 0 ? 'on' : ''}" title="Couleur d'origine" style="background:${PALETTES[k][orig]}">↺</button>`
-				+ PALETTES[k].map((c, i) => `<button data-k="${k}" data-v="${i}" class="${v === i ? 'on' : ''}" style="background:${c}"></button>`).join('')
+				+ SWATCH_ORDER[k].map(i => `<button data-k="${k}" data-v="${i}" class="${v === i ? 'on' : ''}" style="background:${PALETTES[k][i]}"></button>`).join('')
 				+ '</div>';
 			if (k === 'h' && !it.dye) html += `<p class="wnote"><b>Teinturier Kubeton</b> : choisissez aussi la couleur du t-shirt et du pantalon.<br>
 				<a href="#" class="button wbuy" data-buy="dye">Acheter (${shopItem('dye').price} jetons)</a></p>`;
