@@ -54,7 +54,9 @@ if (requireRegistered()) {
 		t.querySelectorAll('tr.h').forEach(r => r.remove());
 		for (const h of list) {
 			const tr = document.createElement('tr'); tr.className = 'h';
-			tr.innerHTML = `<td>${new Date(h.date).toLocaleDateString('fr-FR')}</td><td>${h.n > 0 ? '+' : ''}${h.n}</td><td>${esc(h.label)}</td>`;
+			// préfixe « Kube : » gardé en base (statistiques des ventes), masqué ici
+			const label = String(h.label).replace(/^Kube : location/, 'Location').replace(/^Kube : /, '');
+			tr.innerHTML = `<td>${new Date(h.date).toLocaleDateString('fr-FR')}</td><td>${h.n > 0 ? '+' : ''}${h.n}</td><td>${esc(label)}</td>`;
 			t.appendChild(tr);
 		}
 		const [prev, num, next] = pager.children;

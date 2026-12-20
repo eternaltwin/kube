@@ -14,7 +14,7 @@ import { Chat } from './chat.js';
 import { notifApply, notifInGame } from './notifs.js';
 import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
-import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight } from './save.js';
+import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight, historyDaily, WATER_LABEL } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
 
 const DEF_AZ = -0.15;
@@ -809,7 +809,7 @@ export class Game {
 				w.tokens = r.tokens;
 			} else {
 				w.tokens -= price;
-				if (price) w.history.unshift({ date: Date.now(), n: -price, label: 'Kube : Eau Minérale Vital' });
+				if (price) historyDaily(w, -price, WATER_LABEL);
 			}
 			st.power = POWER;
 			st.stats.waters = (st.stats.waters || 0) + 1;

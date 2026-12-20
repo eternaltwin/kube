@@ -187,6 +187,16 @@ export function saveWallet(w) {
 	try { localStorage.setItem(WALLET, JSON.stringify(w)); } catch (e) { }
 	showTokens(w.tokens);
 }
+// achat d'Eau Minérale Vital, en solo : une seule ligne par jour dans l'historique, « libellé (×N) », mise à jour tant qu'elle est
+// parmi les 10 dernières (comme addTokensDaily du serveur, server/game/players.mjs)
+export const WATER_LABEL = 'Kube : Eau Minérale Vital';
+export function historyDaily(w, n, label) {
+	const day = new Date().toDateString();
+	const h = w.history.slice(0, 10).find(h => new Date(h.date).toDateString() === day && (h.label === label || h.label.startsWith(label + ' (×')));
+	if (!h) { w.history.unshift({ date: Date.now(), n, label }); return; }
+	h.n += n;
+	h.label = `${label} (×${(+(/\(×(\d+)\)$/.exec(h.label) || [])[1] || 1) + 1})`;
+}
 // jetons de la barre du haut (site.js) et du plein écran du jeu (jouer.js) : remis à jour à chaque changement du portefeuille
 // (récompense, Dolmen, achat...), sans attendre le prochain chargement de page
 function showTokens(n) {

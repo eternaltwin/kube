@@ -1,6 +1,6 @@
 // Page « Boutique » (boutique.html) : objets à acheter et kubes rares rachetés.
 import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, net, api, refreshAccount, loadAtlas, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, SHOP, POWER, today, applySync, dtcLocal, ZONE } from '../save.js';
+import { loadState, saveState, pushState, SHOP, POWER, today, applySync, dtcLocal, ZONE, historyDaily, WATER_LABEL } from '../save.js';
 import { buildBlockTable } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { esc } from '../text.js';
@@ -152,7 +152,8 @@ if (requireRegistered()) {
 			return;
 		}
 		w.tokens -= it.price;
-		if (it.price) w.history.unshift({ date: Date.now(), n: -it.price, label: 'Kube : ' + it.name });
+		if (it.price && it.id === 'water') historyDaily(w, -it.price, WATER_LABEL);   // une ligne par jour, comme les Dolmens
+		else if (it.price) w.history.unshift({ date: Date.now(), n: -it.price, label: 'Kube : ' + it.name });
 		let msg = `Vous avez acheté : <b>${it.name}</b> !`;
 		if (it.id === 'water') { s.power = POWER; s.stats.waters++; msg = 'Glou glou... Votre énergie est de nouveau au maximum !'; }
 		else if (it.level) s.items[it.id] = it.level;

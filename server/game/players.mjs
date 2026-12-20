@@ -245,7 +245,7 @@ export async function addTokens(ctx, pid, n, label) {
 	await ctx.db.q('UPDATE players SET tokens = tokens + ? WHERE id = ?', [n, pid]);
 	await ctx.db.q('INSERT INTO wallet_history (player_id, n, label) VALUES (?, ?, ?)', [pid, n, mbSubstr(label, 0, 120)]);
 }
-// jetons gagnés souvent (Dolmens) : une seule ligne par jour dans l'historique, « libellé (×N) », mise à jour à chaque fois
+// jetons gagnés ou dépensés souvent (Dolmens, Eau Vitale) : une seule ligne par jour dans l'historique, « libellé (×N) », mise à jour à chaque fois
 export async function addTokensDaily(ctx, pid, n, base) {
 	await ctx.db.q('UPDATE players SET tokens = tokens + ? WHERE id = ?', [n, pid]);
 	// tant qu'elle est sur la première page de l'historique (10 dernières lignes) : plus bas, on ne la verrait plus changer, une nouvelle ligne repart en haut

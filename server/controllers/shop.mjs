@@ -4,7 +4,7 @@ import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, parisDayStart
 import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '../game/constants.mjs';
 import { gameCfg, shopPrices, rareShop, rareSell, sellCap, rewardsList } from '../game/settings.mjs';
 import { dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
-import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
+import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, addTokensDaily, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
 import { publish } from '../realtime.mjs';
 
 export async function bonus(ctx) {
@@ -90,7 +90,9 @@ export async function buy(ctx) {
 	} else items[id] = level || true;
 	await ctx.db.q('UPDATE players SET items = ?, state = ?, power = ? WHERE id = ?',
 		[jenc(items), state ? jenc(fixState(state)) : me.state, int(state?.power ?? me.power), me.id]);
-	if (price) await addTokens(ctx, me.id, -price, 'Kube : ' + labelClean(ctx.str('name', 80)));
+	// Eau Vitale : une seule ligne par jour dans l'historique, « (×N) », comme les Dolmens
+	if (price && id === 'water') await addTokensDaily(ctx, me.id, -price, 'Kube : Eau Minérale Vital');
+	else if (price) await addTokens(ctx, me.id, -price, 'Kube : ' + labelClean(ctx.str('name', 80)));
 	if (id === 'beton') {   // béton du jour, tout de suite
 		await ctx.db.q('UPDATE players SET beton_day = NULL WHERE id = ?', [me.id]);
 		await invGet(ctx, await ctx.db.one('SELECT * FROM players WHERE id = ?', [me.id]));
