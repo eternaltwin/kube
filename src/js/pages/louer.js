@@ -129,7 +129,7 @@ if (requireRegistered()) {
 				<tr><th>Nom</th><td><input class="field" id="zname" maxlength="40" value="${esc(r.name || '')}"></td></tr>
 				<tr><th>Description</th><td><textarea id="zdesc" maxlength="300">${esc(r.desc || '')}</textarea>
 					<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div></td></tr>
-				${manager ? '' : `<tr><th>Confidentialité</th><td><label><input type="checkbox" id="zsecret"${r.secret ? ' checked' : ''}> Ne pas afficher cette zone sur ma fiche publique</label></td></tr>`}
+				${manager ? '' : `<tr><th>Confidentialité</th><td><label><input type="checkbox" id="zsecret"${r.secret ? ' checked' : ''}> Zone secrète : ni son nom ni le vôtre sur la carte des autres joueurs et sur votre fiche publique</label></td></tr>`}
 				<tr><th></th><td><a href="#" class="button" id="zsave">Enregistrer</a></td></tr></table>
 				<h2 class="zsec">Droits sur la zone</h2>
 				<table class="table" id="rights"><tr><th>Joueur</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>

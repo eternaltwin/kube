@@ -85,20 +85,55 @@ export function rentNear(me, zx, zy) {
 	if (me.is_admin) return true;
 	return me.px !== null && Math.max(Math.abs(Math.floor(me.px / 32) - zx), Math.abs(Math.floor(me.py / 32) - zy)) <= RENT_REACH;
 }
-// zones louées envoyées à un joueur : toutes, sauf les zones « secrètes » des autres, qu'il ne reçoit que s'il y a des droits ou
-// s'il est tout près (SECRET_SEE zones de sa dernière position)
+// Groupe d'exil : un exil et les locations qui lui sont reliées par adjacence, tant qu'aucune ne touche une zone publique.
+// Groupes et appartenance des joueurs sont mis en cache pour chaque liste de locations.
+const exileGroups = new WeakMap(), exileMembers = new WeakMap();
+function exileGroupOf(all, r) {
+	let groups = exileGroups.get(all);
+	if (!groups) {
+		const at = new Map(all.map(o => [`${o.zx},${o.zy}`, o]));
+		exileGroups.set(all, groups = new Map());
+		for (const e of all) {
+			if (!e.exile || groups.has(e)) continue;
+			const g = new Set([e]);
+			let pub = false;
+			for (const o of g) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+				const x = o.zx + dx, y = o.zy + dy, n = at.get(`${x},${y}`);
+				if (isPublicZone(x, y)) pub = true;
+				if (n) g.add(n);
+			}
+			for (const o of g) groups.set(o, pub ? null : g);
+		}
+	}
+	return groups.get(r) || null;
+}
+// Location masquée pour ce joueur : elle appartient à un groupe d'exil où il n'a ni location ni droits.
+export function exileHidden(all, r, me) {
+	const g = exileGroupOf(all, r);
+	if (!g) return false;
+	if (!me) return true;
+	if (me.is_admin) return false;
+	let m = exileMembers.get(g);
+	if (!m) exileMembers.set(g, m = new Map());
+	if (!m.has(me.id)) m.set(me.id, [...g].some(o => o.ownerId === me.id || invited(o, me)));
+	return !m.get(me.id);
+}
+// Locations envoyées à un joueur. Les locations secrètes des autres et les groupes d'exil masqués ne sont envoyés qu'à
+// SECRET_SEE zones de sa position, pour le jeu uniquement (marquées near, ignorées par la carte).
 export async function rentalsFor(ctx, me, fresh = false) {
 	const all = await rentalsAll(ctx, fresh);
 	if (me && me.is_admin) return all;
 	const zx = me && me.px !== null ? Math.floor(me.px / 32) : null, zy = zx === null ? null : Math.floor(me.py / 32);
 	const out = [];
 	for (const r of all) {
+		const near = zx !== null && Math.max(Math.abs(r.zx - zx), Math.abs(r.zy - zy)) <= SECRET_SEE;
+		if (exileHidden(all, r, me)) { if (near) out.push({ ...r, near: true }); continue; }
 		// friend : ses droits d'ami Eternaltwin du locataire (ligne « Mes amis »), pour le jeu et le site
 		const fr = me && r.ownerId !== me.id ? friendRights(r, me) : null;
 		const one = fr ? { ...r, friend: fr } : r;
 		if (!r.secret || (me && r.ownerId === me.id) || fr) out.push(one);
 		else if (me && r.rights.some(g => g && sameName(g.name ?? '', me.pseudo))) out.push(one);
-		else if (zx !== null && Math.max(Math.abs(r.zx - zx), Math.abs(r.zy - zy)) <= SECRET_SEE) out.push(one);
+		else if (near) out.push({ ...r, near: true });
 	}
 	return out;
 }

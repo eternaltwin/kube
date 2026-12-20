@@ -259,7 +259,7 @@ if (requireRegistered()) {
 				for (const z of START_ZONES) ctx.rect(X(z.zx), Y(z.zy), X(z.zx + 1) - X(z.zx), Y(z.zy + 1) - Y(z.zy));
 				ctx.strokeStyle = 'rgba(141,245,141,0.95)';
 				ctx.stroke();
-				if (showRent.checked) for (const [edges, color] of [[rentedEdges, 'rgba(255,210,63,0.85)'], [sleepEdges, 'rgba(255,140,30,0.95)'], [myEdges, 'rgba(255,79,216,0.9)']]) {
+				if (showRent.checked) for (const [edges, color] of [[rentedEdges, 'rgba(255,210,63,0.85)'], [exileEdges, 'rgba(150,170,40,0.95)'], [sleepEdges, 'rgba(255,140,30,0.95)'], [myEdges, 'rgba(255,79,216,0.9)']]) {
 					ctx.beginPath();
 					for (const [x1, y1, x2, y2] of edges) { ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); }
 					ctx.strokeStyle = color;
@@ -465,12 +465,12 @@ if (requireRegistered()) {
 			if (st) txt += ' — ' + st.name + ' (Zone Publique)';
 			else if (!visible.has(zx + ',' + zy) && rentShown(rentedAt.get(zx + ',' + zy))) {   // ma zone (ou une zone où j'ai des droits) pas encore connue
 				rent = rentedAt.get(zx + ',' + zy);
-				txt += ` — ${rent.name || 'Sans nom'} (louée par ${rent.owner || w.pseudo})`;
+				txt += ' — ' + rentTxt(rent);
 			} else if (visible.has(zx + ',' + zy)) {
 				const big = store.getZone(wx >> 8, wy >> 8);
 				const bio = big && big.biome ? big.biome[(wx & 255) + (wy & 255) * 256] : 0;
 				rent = rentedAt.get(zx + ',' + zy);
-				if (rent) txt += ` — ${rent.name || 'Sans nom'} (louée par ${rent.owner || w.pseudo})`;
+				if (rent) txt += ' — ' + rentTxt(rent);
 				else if (big) txt += ' — ' + (bio ? KIND_LABELS[bio - 1] : 'Océan');   // pas encore chargée (ou libérée) : rien   // le biome seulement si la zone n'est pas louée
 			} else txt += ' — zone inconnue';
 			const near = allMarks().find(m => { const dx = (m.x - cx) * scale + canvas.width / 2 - (e.clientX - r.left), dy = (m.y - cy) * scale + canvas.height / 2 - 27 * PIN_K - (e.clientY - r.top); return dx * dx + dy * dy < 11 * 11; });
@@ -512,28 +512,34 @@ if (requireRegistered()) {
 		const mk = places.filter(q => q.cls && q.cls.startsWith('mark ')).sort((a, b) => ORDER[a.cls.slice(5)] - ORDER[b.cls.slice(5)]);
 		places.splice(places.length - mk.length, mk.length, ...mk);
 		// coordonnées lues dans la clé « x,y » : hors ligne, les locations ne les ont pas
-		const rentals = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now())
+		const rentals = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now() && !r.near)
 			.map(([k, r]) => { const [zx, zy] = k.split(',').map(Number); return { ...r, zx, zy }; });
-		const mine = rentals.filter(r => !r.ownerId || r.ownerId === w.id);
+		const have = new Set(rentals.map(r => r.zx + ',' + r.zy));
+		for (const r of (mzr && mzr.rentals) || [])
+			if (r.until > Date.now() && !have.has(r.zx + ',' + r.zy)) rentals.push({ ...r, rights: [], anon: true });
+		const mine = rentals.filter(r => !r.anon && (!r.ownerId || r.ownerId === w.id));
 		// zones partagées : des droits à mon nom, ou à « Mes amis » si je suis un ami Eternaltwin du locataire (r.friend)
 		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && ((r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo) || r.friend));
+		const isMine = new Set(mine), isShared = new Set(shared);
 		// zones d'un autre joueur où j'ai le droit de dormir : en orange (contour, point, étiquette, bouton)
-		const sleepOk = r => shared.includes(r) && zoneRight(r, w, 'sleep');
-		// survol : nom et locataire, sauf les zones secrètes des autres (reçues quand on en est proche, pour le panneau du jeu)
-		const rentedAt = new Map(rentals.filter(r => !r.secret || w.admin || mine.includes(r) || shared.includes(r)).map(r => [r.zx + ',' + r.zy, r]));
+		const sleepOk = r => isShared.has(r) && zoneRight(r, w, 'sleep');
+		// locations secrètes des autres joueurs : affichées sans nom ni locataire
+		const anon = r => r.anon || (r.secret && !w.admin && !isMine.has(r) && !isShared.has(r));
+		const rentTxt = r => (anon(r) ? 'Zone louée' : `${r.name || 'Sans nom'} (louée par ${r.owner || w.pseudo})`) + (r.exile ? ' — exil' : '');
+		const rentedAt = new Map(rentals.map(r => [r.zx + ',' + r.zy, r]));
 		// côtés à tracer, en zones : ceux qui ne touchent pas une autre zone du même locataire (un seul contour par terrain) ;
 		// comme au survol, rien pour les zones inconnues du joueur
 		const myId = w.id || 'moi';
 		// zones louées montrées au zoom normal : les miennes et celles où j'ai des droits partout, les autres si je connais la zone
-		const rentShown = r => r && (mine.includes(r) || shared.includes(r) || visible.has(r.zx + ',' + r.zy));
-		// terrain : un locataire ; ses zones où je peux dormir forment un terrain à part (contour orange)
-		const tenant = (zx, zy) => { const r = rentedAt.get(zx + ',' + zy); return rentShown(r) ? (sleepOk(r) ? 'dodo:' + r.ownerId : r.ownerId || myId) : null; };
+		const rentShown = r => r && (isMine.has(r) || isShared.has(r) || visible.has(r.zx + ',' + r.zy));
+		// terrain : un locataire ; les zones où je peux dormir (orange) et les exils des autres (vert olive) forment des terrains à part
+		const tenant = (zx, zy) => { const r = rentedAt.get(zx + ',' + zy); return rentShown(r) ? (sleepOk(r) ? 'dodo:' + r.ownerId : r.exile && !isMine.has(r) ? 'exil' : anon(r) ? 'anon' : r.ownerId || myId) : null; };
 		const isSleep = t => typeof t === 'string' && t.startsWith('dodo:');
-		const rentedEdges = [], myEdges = [], sleepEdges = [];   // entre une zone du joueur et celle d'un voisin : le trait du joueur
+		const rentedEdges = [], myEdges = [], sleepEdges = [], exileEdges = [];   // entre une zone du joueur et celle d'un voisin : le trait du joueur
 		for (const { zx, zy } of rentedAt.values()) {
 			const t = tenant(zx, zy);
 			if (t === null) continue;
-			const side = (nx, ny, ...line) => { const n = tenant(nx, ny); if (n !== t && n !== myId && !(isSleep(n) && t !== myId && !isSleep(t))) (t === myId ? myEdges : isSleep(t) ? sleepEdges : rentedEdges).push(line); };
+			const side = (nx, ny, ...line) => { const n = tenant(nx, ny); if (n !== t && n !== myId && !(isSleep(n) && t !== myId && !isSleep(t))) (t === myId ? myEdges : isSleep(t) ? sleepEdges : t === 'exil' ? exileEdges : rentedEdges).push(line); };
 			side(zx, zy - 1, zx, zy, zx + 1, zy);
 			side(zx, zy + 1, zx, zy + 1, zx + 1, zy + 1);
 			side(zx - 1, zy, zx, zy, zx, zy + 1);

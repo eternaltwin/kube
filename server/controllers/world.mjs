@@ -5,7 +5,7 @@ import { fail, Binary } from '../core/context.mjs';
 import { int, vals, bool, sameName, jenc } from '../core/values.mjs';
 import { needMe, itemsOut, pinsOf, pinsColors, pinsAllowed, compassLvl, GPS_MAX, gpsOk, gpsOf, gpsList } from '../game/players.mjs';
 import { mapZones, acExempt, marksOf } from '../game/anticheat.mjs';
-import { canRent, rentNear, rentalsAll } from '../game/zones.mjs';
+import { canRent, rentNear, rentalsAll, invited, exileHidden } from '../game/zones.mjs';
 import { worldChunk, worldTile, worldTop, specialOk, generated } from '../game/world.mjs';
 import { visCenter, visRange, claimOf } from '../game/vision.mjs';
 import { rentOffers } from '../game/settings.mjs';
@@ -121,7 +121,12 @@ export async function mapZonesAction(ctx) {
 	const me = await needMe(ctx);
 	// positions passées (avant minuit, avant le DTC, dernière mort) : Boussole niveau 2, administrateurs compris
 	const items = itemsOut(me);
-	return { zones: me.is_admin ? null : [...(await mapZones(ctx, me))], marks: compassLvl(items) >= 2 ? marksOf(me) : {}, pins: pinsOf(me).slice(0, pinsAllowed(items)) };
+	const known = me.is_admin ? null : await mapZones(ctx, me);
+	// locations secrètes des autres joueurs situées dans les zones connues, sans nom ni locataire (groupes d'exil masqués exclus)
+	const all = me.is_admin ? [] : await rentalsAll(ctx);
+	const rentals = all.filter(r => r.secret && known.has(`${r.zx},${r.zy}`) && r.ownerId !== me.id && !invited(r, me) && !exileHidden(all, r, me))
+		.map(r => ({ zx: r.zx, zy: r.zy, until: r.until, exile: r.exile }));
+	return { zones: known && [...known], rentals, marks: compassLvl(items) >= 2 ? marksOf(me) : {}, pins: pinsOf(me).slice(0, pinsAllowed(items)) };
 }
 // repères de la Boussole : { pins: [{ x, y, t, c }] } remplace la liste (niveau 3 : 1, niveau 4 : 3 ; coordonnées en kubes)
 export async function pinsAction(ctx) {
