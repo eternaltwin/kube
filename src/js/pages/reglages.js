@@ -143,27 +143,13 @@ const saveBar = on => {
 };
 function showBar() {
 	const on = barItems();
-	const rows = [...on.map(id => BAR_ITEMS.find(b => b[0] === id)), ...BAR_ITEMS.filter(b => !on.includes(b[0]))];
-	$('bar').innerHTML = rows.map(([id, , label, online]) => {
-		const i = on.indexOf(id), last = i === on.length - 1;
-		const move = i < 0 ? '' : `<span class="smove"><a href="#" data-up="${id}" title="Plus à gauche"${i ? '' : ' class="shide"'}>▲</a>`
-			+ `<a href="#" data-down="${id}" title="Plus à droite"${last ? ' class="shide"' : ''}>▼</a></span>`;
-		return `<li><label class="scheck"><input type="checkbox" data-bar="${id}"${i < 0 ? '' : ' checked'}> ${label}`
-			+ `${online ? ' <small>(en ligne)</small>' : ''}</label>${move}</li>`;
-	}).join('');
+	$('bar').innerHTML = BAR_ITEMS.map(([id, , label, online]) => `<li><label class="scheck"><input type="checkbox" data-bar="${id}"`
+		+ `${on.includes(id) ? ' checked' : ''}> ${label}${online ? ' <small>(en ligne)</small>' : ''}</label></li>`).join('');
 	$('bar-prev').innerHTML = on.length ? on.map(id => `<span data-id="${id}" title="Glissez pour changer sa place">${barPreview(id)}</span>`).join('') : '<small>Aucun raccourci sous le jeu.</small>';
 }
 $('bar').onchange = e => {
 	const id = e.target.dataset.bar, on = barItems().filter(k => k !== id);
 	if (e.target.checked) on.push(id);
-	saveBar(on);
-};
-$('bar').onclick = e => {
-	const t = e.target.closest('a'); if (!t) return;
-	e.preventDefault();
-	const on = barItems(), id = t.dataset.up || t.dataset.down, i = on.indexOf(id), j = i + (t.dataset.up ? -1 : 1);
-	if (i < 0 || j < 0 || j >= on.length) return;
-	[on[i], on[j]] = [on[j], on[i]];
 	saveBar(on);
 };
 // aperçu : glisser un raccourci pour changer sa place
