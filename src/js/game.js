@@ -1190,6 +1190,13 @@ export class Game {
 		// (heure gardée dans le navigateur : connue aussi après un rechargement de la page)
 		const gap = net.logged && !(net.me && net.me.admin) ? Math.ceil(((+localStorage.getItem('kube.photoNext') || 0) - Date.now()) / 1000) : 0;
 		if (gap > 0) { this.ui.warning(`Patientez encore ${gap >= 60 ? Math.floor(gap / 60) + ' min' + (gap % 60 ? ' ' + String(gap % 60).padStart(2, '0') + ' s' : '') : gap + ' s'} avant la prochaine photo.`); return; }
+		// confirmation (page Réglages) : un second appui dans les 3 secondes déclenche la photo
+		if (localStorage.getItem('kube.photoConfirm') === '1' && !(this.photoArmed > performance.now())) {
+			this.photoArmed = performance.now() + 3000;
+			this.ui.ask('Appuyez de nouveau sur l\'appareil photo pour prendre la photo.');
+			return;
+		}
+		this.photoArmed = 0;
 		this.photoBusy = this.frozen = this.lock = true;
 		this.rtPos();   // les autres joueurs le voient sortir son appareil (état 64 : game.animOther)
 		const t0 = performance.now(), ui = this.ui, wait = ms => new Promise(r => setTimeout(r, ms));

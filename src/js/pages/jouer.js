@@ -216,6 +216,9 @@ if (requireRegistered()) {
 				optF.checked = !!game.showFPS;
 				optF.onchange = () => { game.showFPS = optF.checked; localStorage.setItem('kube.showFPS', optF.checked ? '1' : '0'); optF.blur(); };
 				addEventListener('keyup', () => { optF.checked = !!game.showFPS; });   // aussi avec une touche (game.js)
+				const optC = document.getElementById('opt-photook');
+				optC.checked = localStorage.getItem('kube.photoConfirm') === '1';
+				optC.onchange = () => { localStorage.setItem('kube.photoConfirm', optC.checked ? '1' : '0'); optC.blur(); };
 				const sens = document.getElementById('opt-sens'), sensV = document.getElementById('opt-sens-val');
 				const optI = document.getElementById('opt-invert'), runmax = document.getElementById('opt-runmax');
 				const showControls = () => {
@@ -239,6 +242,7 @@ if (requireRegistered()) {
 				addEventListener('storage', e => {
 					if (e.key === BAR_KEY) layoutBar();
 					else if (e.key === 'kube.showFPS') optF.checked = e.newValue === '1';
+					else if (e.key === 'kube.photoConfirm') optC.checked = e.newValue === '1';
 					else if (e.key === 'kube.lookSens' || e.key === 'kube.invertY' || e.key === 'kube.runMax') showControls();
 					else if (e.key === 'kube.hd') { hd.checked = pref('kube.hd', D.hd ? '1' : '0') === '1'; setHD(hd.checked); }
 					else if (e.key === 'kube.clickMode') optM.checked = game.clickMode = pref('kube.clickMode', D.mouse ? '1' : '0') === '1';

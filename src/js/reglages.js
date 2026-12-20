@@ -47,6 +47,7 @@ export const BAR_ITEMS = [
 	['sens', 'Souris', 'Sensibilité de la souris'],
 	['invert', 'Haut et bas inversés', 'Inverser le haut et le bas'],
 	['runmax', 'Course', 'Vitesse max en courant'],
+	['photook', 'Confirmer la photo', 'Confirmer la prise de photo'],
 ];
 export const BAR_DEF = ['fs', 'settings', 'light', 'hd', 'mouse', 'players', 'fov'];
 export function barItems() {
