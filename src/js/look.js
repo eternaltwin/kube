@@ -81,6 +81,8 @@ const HAT_BOXES = {
 // fille : une seule mèche, du côté où les cheveux tombent (raie à l'opposé), qui descend devant l'épaule : [taille x, y, z,
 // centre x, y, bas] en pixels du personnage, le bas compté depuis le cou ; elle suit la tête
 const FEM_LOCK = [1.8, 1.3, 8.5, 2.9, 4.65, -1.5];
+// et le volume des cheveux dans le dos, jusqu'au milieu du dos
+const FEM_BACK = [2.4, 8.6, 13.5, -3.2, 0, -6];
 // morceaux à ajouter au personnage p (avatarLook + p.swim), au format de renderer._drawAvatars
 export function lookParts(p) {
 	const out = [];
@@ -88,8 +90,8 @@ export function lookParts(p) {
 	// demi-épaisseur du corps et écart des jambes (fille : renderer.js, AVATAR_PARTS_F)
 	const bk = p.fem ? 1.95 : 2, ly = p.fem ? 1.925 * PX : LY;
 	if (p.fem) {
-		const [sx, sy, sz, ox, oy, z] = FEM_LOCK;
-		out.push({ part: 15, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
+		for (const [sx, sy, sz, ox, oy, z] of [FEM_LOCK, FEM_BACK])
+			out.push({ part: 15, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
 	}
 	for (const [part, sx, sy, sz, ox, z, oy = 0] of HAT_BOXES[p.hat] || [])
 		out.push({ part, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
