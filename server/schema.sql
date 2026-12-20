@@ -388,6 +388,21 @@ CREATE TABLE IF NOT EXISTS forum_reads (
 	PRIMARY KEY (player_id, thread_id)
 );
 ALTER TABLE players ADD COLUMN IF NOT EXISTS forum_from INTEGER NOT NULL DEFAULT 0;
+-- sondage d'un sujet du forum (options : liste JSON des réponses) et votes des joueurs (une ligne par réponse choisie)
+CREATE TABLE IF NOT EXISTS forum_polls (
+	thread_id INTEGER PRIMARY KEY,
+	question VARCHAR(120) NOT NULL,
+	options TEXT NOT NULL,
+	multi SMALLINT NOT NULL DEFAULT 0,          -- plusieurs réponses possibles
+	hide_results SMALLINT NOT NULL DEFAULT 0,   -- résultats visibles seulement après avoir voté (ou à la fin)
+	ends_at TIMESTAMP(0) NULL                   -- NULL : sans fin
+);
+CREATE TABLE IF NOT EXISTS forum_votes (
+	thread_id INTEGER NOT NULL,
+	player_id INTEGER NOT NULL,
+	choice SMALLINT NOT NULL,
+	PRIMARY KEY (thread_id, player_id, choice)
+);
 -- vision (server/game/vision.mjs) : dernière position d'où le joueur a reçu le monde (tuiles), mesurée depuis vis_at
 ALTER TABLE players
 	ADD COLUMN IF NOT EXISTS vis_x DOUBLE PRECISION NULL,

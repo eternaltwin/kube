@@ -65,7 +65,7 @@ const ACTIONS = {
 	// chat, locations, forums, photos, page publique d'un joueur
 	chat_send: chat.chatSend, chat_history: chat.chatHistory, chat_death: chat.chatDeath,
 	rent: rent.rent, rent_update: rent.rentUpdate, exile: rent.exile, etwin_friends: rent.etwinFriends,
-	forum_list: forum.forumList, forum_thread: forum.forumThread, forum_new: forum.forumNew, forum_reply: forum.forumReply, forum_read_all: forum.forumReadAll,
+	forum_list: forum.forumList, forum_thread: forum.forumThread, forum_new: forum.forumNew, forum_reply: forum.forumReply, forum_read_all: forum.forumReadAll, forum_vote: forum.forumVote,
 	forum_delete: forum.forumDelete, forum_edit: forum.forumEdit, player_search: forum.playerSearch, zforum: forum.zforum, zforum_post: forum.zforumPost, zforum_delete: forum.zforumDelete,
 	photo_add: photos.photoAdd, photo_gallery: photos.photoGallery, photo_list: photos.photoList, photo_get: photos.photoGet,
 	photo_like: photos.photoLike, photo_comment: photos.photoComment, photo_uncomment: photos.photoUncomment,

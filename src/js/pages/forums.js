@@ -158,7 +158,8 @@ const data = net.online ? {
 		try { const r = await api('forum_thread', { id }); Object.assign(mentionIds, r.mentionIds); return { ...r.thread, posts: r.posts, mentions: r.mentions }; } catch (e) { return null; }
 	},
 	reply: (id, text, mod) => api('forum_reply', { id, text, ...(mod ? { mod: 1 } : {}) }),
-	create: (title, text, mod) => api('forum_new', { title, text, ...(mod ? { mod: 1 } : {}) }).then(r => r.id),
+	create: (title, text, mod, poll) => api('forum_new', { title, text, ...(mod ? { mod: 1 } : {}), ...(poll ? { poll } : {}) }).then(r => r.id),
+	vote: (id, choices) => api('forum_vote', { id, choices }).then(r => r.poll),
 	del: (id, post) => api('forum_delete', { id: post.id }),
 	edit: (id, post, text, title) => api('forum_edit', { id: post.id, text, title }),
 } : {
@@ -286,6 +287,7 @@ async function thread(id, page = +q.get('p') || 0) {
 		${canReply ? `<li class="nright"><a href="#reply" class="buttongreen"><img src="img/muxxu/basic/fwrite.gif" alt=""> Répondre</a></li>` : (!me && !builtin && !t.sticky && !t.closed ? guestNote() : '')}
 		${etLine(t.etwin)}
 	</ul><div class="clear"></div>
+	${t.poll ? `<div class="fpoll" id="fpoll"></div>` : ''}
 	${pager(id, pg, nPages)}
 	<ul class="msg">${shown.map((p, j) => { const i = from + j; return `${i === firstNew && i > 0 ? '<li class="fnewsep" id="new"><span>Nouveaux messages</span></li>' : ''}<li class="${i % 2 ? 'even' : ''}${isNew(p) ? ' newpost' : ''}${i === target ? ' ftarget' : ''}" id="fp${i}"><div class="msgcont"><div class="separator">
 		<div class="header">
@@ -335,6 +337,7 @@ async function thread(id, page = +q.get('p') || 0) {
 			data.edit(id, p, text, ti ? ti.value.trim() : '').then(() => thread(id, pg), err => writeError(err, 'forums?t=' + id));
 		};
 	});
+	if (t.poll) showPoll(id, t.poll);
 	const send = document.getElementById('fsend');
 	let busy = false;
 	if (send) send.onclick = e => {
@@ -347,23 +350,97 @@ async function thread(id, page = +q.get('p') || 0) {
 	};
 }
 
-// nouveau sujet
+// sondage au-dessus du sujet : le formulaire de vote tant que le joueur n'a pas voté (ou qu'il change son vote), sinon les résultats
+const POLL_MAX = 10;
+function pollLeft(end) {
+	const m = Math.round((end - Date.now()) / 60000);
+	if (m < 60) return `${Math.max(1, m)} min`;
+	if (m < 48 * 60) return `${Math.round(m / 60)} h`;
+	return `${Math.round(m / 1440)} jours`;
+}
+function showPoll(id, poll, editing = false) {
+	const box = document.getElementById('fpoll');
+	const canVote = !!me && !poll.ended && (!poll.mine.length || editing);
+	const status = poll.ended ? 'sondage terminé' : poll.ends ? `se termine dans ${pollLeft(poll.ends)}` : 'sans date de fin';
+	const foot = `${poll.voters} votant${poll.voters > 1 ? 's' : ''} · ${status}`;
+	let body;
+	if (canVote) {
+		const type = poll.multi ? 'checkbox' : 'radio';
+		body = poll.options.map((o, i) => `<label><input type="${type}" name="fpv" value="${i}"${poll.mine.includes(i) ? ' checked' : ''}>${esc(o)}</label>`).join('')
+			+ (poll.final ? '<p class="fphidden">Vote définitif : les résultats s\'affichent après votre vote.</p>' : '')
+			+ `<div class="fpfoot"><a href="#" class="buttongreen" id="fpvote">Voter</a><span>${foot}${poll.multi ? ' · plusieurs réponses possibles' : ''}</span>`
+			+ `${editing ? '<a href="#" id="fpcancel">annuler</a>' : ''}</div>`;
+	} else if (poll.counts) {
+		body = poll.options.map((o, i) => {
+			const n = poll.counts[i], pc = poll.voters ? Math.round(n * 100 / poll.voters) : 0, mine = poll.mine.includes(i);
+			return `<div class="fbar${mine ? ' me' : ''}"><i style="width:${pc}%"></i><span><b>${esc(o)}${mine ? ' ✔ votre vote' : ''}</b><span>${pc} % · ${n}</span></span></div>`;
+		}).join('') + `<div class="fpfoot"><span>${foot}</span>${me && poll.mine.length && !poll.ended && !poll.final ? '<a href="#" id="fpchange">changer mon vote</a>' : ''}</div>`;
+	} else body = `<p class="fphidden">Les résultats s'afficheront à la fin du sondage.</p><div class="fpfoot"><span>${foot}</span></div>`;
+	box.innerHTML = `<h3>Sondage : ${esc(poll.question)}</h3>${body}`
+		+ (!me && !poll.ended ? '<p class="fphidden">Connectez-vous pour voter.</p>' : '');
+	const vote = document.getElementById('fpvote');
+	if (vote) vote.onclick = e => {
+		e.preventDefault();
+		const choices = [...box.querySelectorAll('input[name=fpv]:checked')].map(c => +c.value);
+		if (!choices.length) { sitePopup('<p>Choisissez une réponse.</p>'); return; }
+		data.vote(id, choices).then(p => showPoll(id, p), err => sitePopup(`<p>${esc(err.message)}</p>`));
+	};
+	const change = document.getElementById('fpchange');
+	if (change) change.onclick = e => { e.preventDefault(); showPoll(id, poll, true); };
+	const cancel = document.getElementById('fpcancel');
+	if (cancel) cancel.onclick = e => { e.preventDefault(); showPoll(id, poll); };
+}
+const pollForm = () => `<tr class="fpollnew"><th>Sondage</th><td>
+	<label><input type="checkbox" id="fpon"> Ajouter un sondage</label>
+	<div id="fpbox" hidden>
+		<input class="field" id="fpq" maxlength="120" placeholder="Question">
+		<div id="fpopts">${[1, 2, 3].map(i => `<input class="field" maxlength="80" placeholder="Réponse ${i}">`).join('')}</div>
+		<a href="#" id="fpadd">+ ajouter une réponse</a> <small>(${POLL_MAX} au plus)</small>
+		<p class="fpopts"><label><input type="checkbox" id="fpmulti"> Plusieurs choix possibles</label>
+			<label>Fin : <select id="fpdays"><option value="7">dans 7 jours</option><option value="1">dans 1 jour</option><option value="30">dans 30 jours</option><option value="0">jamais</option></select></label>
+			<label><input type="checkbox" id="fphide"> Résultats après avoir voté</label></p>
+	</div></td></tr>`;
+function pollRead() {
+	if (!document.getElementById('fpon')?.checked) return null;
+	return {
+		question: document.getElementById('fpq').value.trim(),
+		options: [...document.querySelectorAll('#fpopts input')].map(i => i.value.trim()).filter(Boolean),
+		multi: document.getElementById('fpmulti').checked, hide: document.getElementById('fphide').checked, days: +document.getElementById('fpdays').value,
+	};
+}
+
+// nouveau sujet (sondage : en ligne seulement)
 function newThread() {
 	if (!writer) { list(); return; }
 	root.innerHTML = head('Nouveau sujet') + `
 	<table class="maininfo forumreply"><tr><th>Titre</th><td><input class="field" id="ftitle" maxlength="60" style="width:400px"></td></tr>
 		<tr><th>Message</th><td><textarea id="ftext" maxlength="2000"></textarea>${smileyBar('ftext')}</td></tr>
+		${net.online ? pollForm() : ''}
 		${modBox()}<tr><th></th><td><a href="#" class="buttongreen" id="fsend">Envoyer</a> <a href="forums" style="margin-left:100px">Annuler</a></td></tr></table>`;
 	bindSmileys();
 	pseudoComplete(document.getElementById('ftext'), 'mention');
+	const on = document.getElementById('fpon');
+	if (on) {
+		on.onchange = () => { document.getElementById('fpbox').hidden = !on.checked; if (on.checked) document.getElementById('fpq').focus(); };
+		document.getElementById('fpadd').onclick = e => {
+			e.preventDefault();
+			const opts = document.getElementById('fpopts'), n = opts.children.length;
+			if (n >= POLL_MAX) return;
+			opts.insertAdjacentHTML('beforeend', `<input class="field" maxlength="80" placeholder="Réponse ${n + 1}">`);
+			opts.lastElementChild.focus();
+			if (n + 1 >= POLL_MAX) e.target.hidden = true;
+		};
+	}
 	let busy = false;
 	document.getElementById('fsend').onclick = e => {
 		e.preventDefault();
-		const title = document.getElementById('ftitle').value.trim(), text = document.getElementById('ftext').value.trim();
+		const title = document.getElementById('ftitle').value.trim(), text = document.getElementById('ftext').value.trim(), poll = pollRead();
 		if (!title || !text) { sitePopup('<p>Il faut un titre et un message.</p>'); return; }
+		if (poll && !poll.question) { sitePopup('<p>Il faut une question pour le sondage.</p>'); return; }
+		if (poll && poll.options.length < 2) { sitePopup('<p>Il faut au moins deux réponses pour le sondage.</p>'); return; }
 		if (busy) return;
 		busy = true;
-		data.create(title, text, modChecked()).then(id => { location.href = 'forums?t=' + id; }, err => { busy = false; writeError(err, 'forums'); });
+		data.create(title, text, modChecked(), poll).then(id => { location.href = 'forums?t=' + id; }, err => { busy = false; writeError(err, 'forums'); });
 	};
 }
 

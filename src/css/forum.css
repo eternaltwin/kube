@@ -98,3 +98,23 @@ a.buttongreen:hover, li.buttongreen:hover, input.buttongreen:hover { background 
 .forum img.gameforum { display: block; border-radius: 5px; }
 .forum ul.titlesforum { margin-top: 30px; top: 0; left: 0; z-index: 1; }
 .forum ul.titlesforum li a { color: #2d89c5; }
+.forum .fpoll { margin: 0 0 12px; padding: 10px 16px 12px; background: #eff4f9; border: 1px solid #91c1e4; border-radius: 5px; }
+.forum .fpoll h3 { margin: 0 0 8px; font-size: 10pt; color: #0d5e93; }
+.forum .fpoll label { display: block; padding: 3px 0; font-size: 9pt; cursor: pointer; }
+.forum .fpoll label input { vertical-align: -2px; margin: 0 6px 0 0; }
+.forum .fpoll .fbar { position: relative; max-width: 560px; height: 20px; margin: 5px 0; background: #fff; border: 1px solid #c7dff0; border-radius: 3px; font-size: 8pt; }
+.forum .fpoll .fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: #91c1e4; border-radius: 2px; }
+.forum .fpoll .fbar.me i { background: #b6be79; }
+.forum .fpoll .fbar > span { position: absolute; left: 7px; right: 7px; top: 0; line-height: 20px; display: flex; justify-content: space-between; }
+.forum .fpoll .fbar.me b { color: #4f5a00; }
+.forum .fpoll .fpfoot { margin-top: 8px; font-size: 8pt; color: #5b7d99; display: flex; align-items: center; gap: 12px; }
+.forum .fpoll .fpfoot a.buttongreen { display: inline-block; margin: 0; }
+.forum .fpoll .fpfoot a:not(.buttongreen) { color: #0d5e93; text-decoration: underline; }
+.forum .fpoll .fphidden { margin: 4px 0 0; font-size: 8pt; color: #5b7d99; }
+.forum .fpollnew td { font-size: 9pt; }
+.forum .fpollnew .field { display: block; width: 300px; margin: 3px 0; }
+.forum .fpollnew #fpbox { margin-top: 4px; }
+.forum .fpollnew #fpadd { font-size: 8pt; color: #0d5e93; }
+.forum .fpollnew small { font-size: 8pt; color: #5b7d99; }
+.forum .fpollnew .fpopts { margin: 6px 0 0; }
+.forum .fpollnew .fpopts label { display: inline-block; margin-right: 14px; font-size: 8pt; }

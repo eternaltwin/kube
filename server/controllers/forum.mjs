@@ -3,7 +3,8 @@
 // recopiés ici, et on y écrit par Eternaltwin ; les anciens sujets du site (sans etwin_id) gardent ici leurs messages, figés,
 // et leur suite s'écrit là-bas (forumReply, etContinue).
 import { fail } from '../core/context.mjs';
-import { ts } from '../core/values.mjs';
+import { ts, str, trim, mbSubstr, jdec, jencDb } from '../core/values.mjs';
+import { cleanText } from '../game/insultes.mjs';
 import { B_MESSAGE } from '../game/constants.mjs';
 import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints } from '../game/players.mjs';
 import { rollGames, hasGames, rewardCodes } from '../game/jeux.mjs';
@@ -112,8 +113,9 @@ export async function forumThread(ctx) {
 	// recopié là-bas par un admin : il ne se modifie plus)
 	const etOf = p => p.etwin_id ? { et: 1, ...(p.id === lastId ? { last: true } : {}), ...(Number(p.etwin_src) === 1 ? {} : { nogames: true }),
 		...(Number(p.etwin_import) ? { imported: true } : {}) } : {};
+	const poll = await pollOut(ctx, t.id, r);
 	return {
-		thread: { id: t.id, title: t.title, sticky: !!t.sticky, ...(readUpTo !== undefined ? { readUpTo } : {}),
+		thread: { id: t.id, title: t.title, sticky: !!t.sticky, ...(readUpTo !== undefined ? { readUpTo } : {}), ...(poll ? { poll } : {}),
 			...(E && t.etwin_id ? { etwin: etThreadUrl(E, t.etwin_id.trim()) } : {}),   // le même sujet sur eternaltwin.org
 			...(E && !t.etwin_id ? { archive: true, ...(t.sticky ? { closed: true } : {}) } : t.locked || (!E && t.etwin_id) ? { closed: true } : {}) },
 		posts: posts.map(p => Number(p.as_mod) === 1 ? {
@@ -158,12 +160,14 @@ export async function forumNew(ctx) {
 	const mod = asMod(ctx, me), E = etForum();
 	const title = ctx.text('title', E ? 64 : 80), text = rollGames(rewardCodes(ctx.text('text', 4000), mod ? null : me));   // Modération : pas de récompenses
 	if (title === '' || text === '') fail('Il faut un titre et un message.');
+	const poll = pollIn(ctx.in.poll);
 	if (E) {
 		etWriter(E, me, ctx, mod);
 		if (title.length < 2) fail('Le titre doit faire au moins 2 caractères.');
 		await throttle(ctx, me, 'forum_posts');
 		const r = await etTry(E, ctx, me, () => etNewThread(E, ctx.db, me, title, text));
 		await notifyMentions(ctx, r.postId, me.id, text);
+		if (poll) await pollSave(ctx, r.tid, poll);
 		return { ok: true, id: r.tid };
 	}
 	await throttle(ctx, me, 'forum_posts');
@@ -171,9 +175,65 @@ export async function forumNew(ctx) {
 	const id = await ctx.transaction(async () => {
 		const id = await ctx.db.insertId('INSERT INTO forum_threads (title, player_id) VALUES (?, ?)', [title, me.id]);
 		await notifyMentions(ctx, await ctx.db.insertId('INSERT INTO forum_posts (thread_id, player_id, text, as_mod) VALUES (?, ?, ?, ?)', [id, me.id, text, mod ? 1 : 0]), me.id, text);
+		if (poll) await pollSave(ctx, id, poll);
 		return id;
 	});
 	return { ok: true, id };
+}
+
+// ------------------------------------------------------------------ sondages
+// Un sondage accompagne le premier message d'un sujet (aussi sur le forum relié : il est gardé ici, sous l'identifiant local
+// du sujet). Votes anonymes, modifiables jusqu'à la fin, sauf quand les résultats sont masqués avant le vote : le vote est alors
+// définitif (sinon on voterait au hasard pour voir les résultats, puis on changerait).
+const POLL_MAX = 10, POLL_DAYS = [0, 1, 7, 30];
+const pollText = (v, max) => cleanText(mbSubstr(trim(str(v)), 0, max));
+function pollIn(p) {
+	if (!p || typeof p !== 'object') return null;
+	const question = pollText(p.question, 120);
+	const options = [...new Set((Array.isArray(p.options) ? p.options : []).map(o => pollText(o, 80)).filter(Boolean))];
+	if (!question) fail('Il faut une question pour le sondage.');
+	if (options.length < 2) fail('Il faut au moins deux réponses différentes pour le sondage.');
+	if (options.length > POLL_MAX) fail(`${POLL_MAX} réponses au plus pour un sondage.`);
+	const days = POLL_DAYS.includes(Number(p.days)) ? Number(p.days) : 7;
+	return { question, options, multi: p.multi ? 1 : 0, hide: p.hide ? 1 : 0, days };
+}
+async function pollSave(ctx, tid, p) {
+	await ctx.db.q(`INSERT INTO forum_polls (thread_id, question, options, multi, hide_results, ends_at)
+		VALUES (?, ?, ?, ?, ?, ${p.days ? `(now() AT TIME ZONE 'utc') + INTERVAL '${p.days} days'` : 'NULL'})`, [tid, p.question, jencDb(p.options), p.multi, p.hide]);
+}
+// sondage du sujet pour ce joueur (null : pas de sondage) ; counts absent tant que les résultats sont masqués pour lui
+async function pollOut(ctx, tid, me) {
+	const p = await ctx.db.one(`SELECT question, options, multi, hide_results, ends_at, ends_at <= (now() AT TIME ZONE 'utc') AS ended FROM forum_polls WHERE thread_id = ?`, [tid]);
+	if (!p) return null;
+	const options = jdec(p.options), counts = options.map(() => 0);
+	for (const v of await ctx.db.all('SELECT choice, COUNT(*) AS n FROM forum_votes WHERE thread_id = ? GROUP BY choice', [tid]))
+		if (v.choice < counts.length) counts[v.choice] = Number(v.n);
+	const voters = Number(await ctx.db.val('SELECT COUNT(DISTINCT player_id) FROM forum_votes WHERE thread_id = ?', [tid]));
+	const mine = me ? (await ctx.db.all('SELECT choice FROM forum_votes WHERE thread_id = ? AND player_id = ? ORDER BY choice', [tid, me.id])).map(v => v.choice) : [];
+	const ended = !!p.ended && p.ended !== '0';
+	return {
+		question: p.question, options, voters, mine, multi: !!Number(p.multi), final: !!Number(p.hide_results), ended, ends: p.ends_at ? ts(p.ends_at) : null,
+		...(Number(p.hide_results) && !ended && !mine.length ? { hidden: true } : { counts }),
+	};
+}
+// vote (choices : numéros des réponses) ; une liste vide retire le vote
+export async function forumVote(ctx) {
+	const me = await needMember(ctx, 'voter.');
+	const tid = ctx.int('id');
+	const p = await ctx.db.one(`SELECT f.options, f.multi, f.hide_results, f.ends_at <= (now() AT TIME ZONE 'utc') AS ended FROM forum_polls f
+		JOIN forum_threads t ON t.id = f.thread_id AND t.hidden = 0 WHERE f.thread_id = ?`, [tid]);
+	if (!p) fail('Ce sondage n\'existe pas (ou plus).');
+	if (p.ended && p.ended !== '0') fail('Ce sondage est terminé.');
+	const n = jdec(p.options).length;
+	const choices = [...new Set((Array.isArray(ctx.in.choices) ? ctx.in.choices : []).map(Number))].filter(c => Number.isInteger(c) && c >= 0 && c < n);
+	if (choices.length > 1 && !Number(p.multi)) fail('Une seule réponse pour ce sondage.');
+	await ctx.transaction(async () => {
+		if (Number(p.hide_results) && await ctx.db.val('SELECT 1 FROM forum_votes WHERE thread_id = ? AND player_id = ? LIMIT 1 FOR UPDATE', [tid, me.id]))
+			fail('Votre vote est définitif pour ce sondage.');
+		await ctx.db.q('DELETE FROM forum_votes WHERE thread_id = ? AND player_id = ?', [tid, me.id]);
+		for (const c of choices) await ctx.db.q('INSERT INTO forum_votes (thread_id, player_id, choice) VALUES (?, ?, ?)', [tid, me.id, c]);
+	});
+	return { ok: true, poll: await pollOut(ctx, tid, me) };
 }
 
 export async function forumReply(ctx) {
