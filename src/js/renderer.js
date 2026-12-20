@@ -165,7 +165,7 @@ vec3 skyDir(vec3 d) {
 	float h = clamp(d.z, -0.2, 1.0);
 	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
 	float sd = max(dot(d, uSun), 0.0);
-	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+	return c + uSunCol * (pow(sd, 16.0) * (0.15 - uNight * 0.1) + pow(sd, 900.0 + uNight * 700.0) * (3.0 + uNight * 6.0));
 }
 // bruit lisse pour le fond marin, fixé au monde : uEyeW = position de la caméra modulo 4096, donc le motif doit se répéter
 // tous les 4096 kubes (cellules de 16 kubes, 256 cellules) pour ne pas sauter quand la caméra passe ce multiple
@@ -504,7 +504,7 @@ vec3 skyDir(vec3 d) {
 	float h = clamp(d.z, -0.2, 1.0);
 	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
 	float sd = max(dot(d, uSun), 0.0);
-	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+	return c + uSunCol * (pow(sd, 16.0) * (0.15 - uNight * 0.1) + pow(sd, 900.0 + uNight * 700.0) * (3.0 + uNight * 6.0));
 }
 vec3 SKYN(vec2 p) {
 	vec4 w = uInvPV * vec4(p / uSize * 2.0 - 1.0, 1.0, 1.0);
@@ -610,7 +610,7 @@ vec3 skyDir(vec3 d) {
 	float h = clamp(d.z, -0.2, 1.0);
 	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
 	float sd = max(dot(d, uSun), 0.0);
-	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+	return c + uSunCol * (pow(sd, 16.0) * (0.15 - uNight * 0.1) + pow(sd, 900.0 + uNight * 700.0) * (3.0 + uNight * 6.0));
 }
 float S;   // échelle : 1 pour une image de 300 lignes
 vec3 C(vec2 p) { return texelFetch(uSrc, ivec2(clamp(p, vec2(0.0), uSize - 1.0)), 0).rgb; }
@@ -771,7 +771,7 @@ vec3 skyDir(vec3 d) {
 	float h = clamp(d.z, -0.2, 1.0);
 	vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-0.02, 0.4, h));
 	float sd = max(dot(d, uSun), 0.0);
-	return c + uSunCol * (pow(sd, 12.0) * (0.25 - uNight * 0.2) + pow(sd, 400.0 + uNight * 1200.0) * (3.0 + uNight * 6.0));
+	return c + uSunCol * (pow(sd, 16.0) * (0.15 - uNight * 0.1) + pow(sd, 900.0 + uNight * 700.0) * (3.0 + uNight * 6.0));
 }
 float sunShadow(vec3 P) {
 	vec4 l = uLPV * vec4(P, 1.0);
