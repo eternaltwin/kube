@@ -32,7 +32,7 @@ export const PATS = [
 ];
 // silhouette du personnage : gratuite pour tous, comme la couleur de peau (look.fem : 0 garçon, 1 fille : la même, un peu plus
 // fine, cheveux longs avec la raie sur le côté, sourcils, lèvres)
-export const BODIES = [{ n: 0, name: 'Garçon' }, { n: 1, name: 'Fille' }];
+export const BODIES = [{ n: 0, name: 'Masculine' }, { n: 1, name: 'Féminine' }];
 // équipements de la Boutique visibles sur le personnage (le joueur peut les cacher dans la Garde-robe)
 export const EQUIP = [
 	{ key: 'bag', name: 'Sac à dos Bekatlon' }, { key: 'baskets', name: 'Baskets' }, { key: 'gloves', name: 'Gants de terrassier' },
