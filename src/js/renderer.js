@@ -5,6 +5,7 @@ import { CH, CHBITS, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL, FACES, Buf, region, buildC
 import { lookParts } from './look.js';
 import { GLASS_BONUS, VIS_PAD } from './vision.js';
 import { luxAt } from './soleil.js';
+import { TUNE0, TUNE_BASE } from './reglages.js';
 
 // (CH, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL : taille d'un tronçon et lumière des kubes, voir chunkbuild.js)
 // force de cette lumière sur les personnages (2,4 et 2 comme les kubes : délavés, presque blancs, entourés de lave)
@@ -705,15 +706,7 @@ void main() {
 	outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 export const GLASSES = [null, 'Jour', 'Crépuscule', 'Nuit', 'Temps réel'];   // 4 : l'heure réelle de Paris (soleil.js)
-// réglages de la lumière (panneau sous le jeu) : multiplicateurs, 1 = rendu prévu. exp : luminosité, sun : soleil, amb : ombres,
-// sat : couleurs (pas de réglage du brouillard : il cache le monde au loin, le réduire serait de la triche)
-export const TUNE0 = Object.freeze({ exp: 1, sun: 1, amb: 1, sat: 1 });   // Montre Kwatch : heure du monde (0 = rendu d'origine)
-// lumière de base de chaque mode, revue le 2026-12-11 : ce qui s'affichait avant à ces pourcentages s'affiche maintenant à 100 %
-// (Jour : luminosité 80 %, soleil 80 % ; Crépuscule : luminosité 80 %, soleil 50 % ; Nuit, le 2026-12-12 : soleil 50 %). Sert
-// aussi à convertir les réglages déjà enregistrés par les joueurs (pages/jouer.js, TUNE_BASE_V), pour qu'ils gardent la même image.
-export const TUNE_BASE = Object.freeze({ 1: { exp: 0.8, sun: 0.8 }, 2: { exp: 0.8, sun: 0.5 }, 3: { exp: 1, sun: 0.5 } });
-// version de chaque base (pages/jouer.js : un navigateur converti à une version ne l'est plus pour elle)
-export const TUNE_BASE_V = Object.freeze({ 1: 2, 2: 2, 3: 3 });
+export { TUNE0, TUNE_BASE, TUNE_BASE_V } from './reglages.js';
 
 // personnages des autres joueurs (monde partagé) : 6 morceaux articulés, texturés en pixel-art comme les kubes
 // (8 x 8 pixels par face, grain léger par pixel), tournés dans le sens du regard

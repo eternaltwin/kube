@@ -14,6 +14,7 @@ import { Chat } from './chat.js';
 import { notifApply, notifInGame } from './notifs.js';
 import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
+import { controlPrefs, museumPrefs } from './reglages.js';
 import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight, historyDaily, WATER_LABEL } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
 
@@ -100,6 +101,9 @@ function museumState() {
 	const ri = (real && real.items) || {};
 	s.items = { bag: 0, camera: 0, compass: true, kwatch: !!ri.kwatch, baskets: ri.baskets || 0, swimsuit: !!ri.swimsuit, fins: ri.fins || 0, lava: !!ri.lava };
 	s.glasses = glassesPref(real);
+	// vol, sans plafond, vitesse de marche : gardés d'une visite à l'autre (options du musée, page Réglages)
+	const mp = museumPrefs();
+	s.fly = mp.fly; s.noCeiling = mp.noCeiling; s.walkSpeed = mp.speed;
 	let pos = null;
 	try { pos = JSON.parse(localStorage.getItem(MUSEUM_KEY)); } catch (e) { }
 	if (pos && pos.px != null) Object.assign(s, pos);
@@ -229,13 +233,24 @@ export class Game {
 		this.recalAngleZ = false;
 		this.drag = null;
 		this.mouse = null;
+		// réglages des contrôles (page Réglages) : repris s'ils changent dans un autre onglet
+		this.controls = controlPrefs();
+		addEventListener('storage', e => {
+			this.controls = controlPrefs();
+			if (e.key === 'kube.showFPS') this.showFPS = e.newValue === '1';
+			// heure de la Montre choisie sur la page Réglages
+			if (e.key === 'kube.glasses' && this.renderer) {
+				this.state.glasses = (+e.newValue || 0) % GLASSES.length;
+				this.renderer.fx = this.hasWatch() ? this.state.glasses : 0;
+			}
+		});
 		this.keys = new Set();
 		this.toggled = new Set();
 		this.time = 0;
 		this.ready = false;
 		this.lock = false;
 		this.safe = null;
-		this.showFPS = false;
+		this.showFPS = localStorage.getItem('kube.showFPS') === '1';
 		this.fps = 0;
 		this.tutoState = {};
 		this.moving = false;
@@ -1045,10 +1060,12 @@ export class Game {
 			}
 			if (d.active) {
 				this.recalAngleZ = false;
-				this.angle += (e.clientX - d.x) / 100;
+				// réglages (page Réglages, js/reglages.js) : sensibilité, haut et bas inversés
+				const k = this.controls.sens / 100;
+				this.angle += (e.clientX - d.x) * k;
 				d.x = e.clientX;
 				const amax = Math.PI / 2.01;
-				this.angleZ = Math.max(-amax, Math.min(amax, d.az - (e.clientY - d.y0) / 100));
+				this.angleZ = Math.max(-amax, Math.min(amax, d.az - (e.clientY - d.y0) * k * (this.controls.invertY ? -1 : 1)));
 			}
 		};
 		window.addEventListener('mousemove', e => { point(e); look(e); });
@@ -1950,11 +1967,11 @@ export class Game {
 		}
 		if (!this.lock) {
 			if (this.isDown('ArrowRight', 'KeyD', 'Numpad6')) {
-				if (dragging) strafe += 0.15; else this.angle += 0.04 * tmod;
+				if (dragging) strafe += 0.15; else this.angle += 0.04 * tmod * this.controls.keyTurn;
 				move = true;
 			}
 			if (this.isDown('ArrowLeft', 'KeyA', 'KeyQ', 'Numpad4')) {
-				if (dragging) strafe -= 0.15; else this.angle -= 0.04 * tmod;
+				if (dragging) strafe -= 0.15; else this.angle -= 0.04 * tmod * this.controls.keyTurn;
 				move = true;
 			}
 			// marche auto : X (tactile : bouton Auto) avance tout seul jusqu'au prochain appui, ou jusqu'à ce qu'on recule
@@ -1986,7 +2003,10 @@ export class Game {
 			else if (this.isDown('Space', 'ControlLeft', 'ControlRight')) this.jumpReq = true;
 			if (this.isToggled('Escape', 'Tab')) this.selectBlock(0);
 			if (this.isToggled('KeyU')) this.cancelLastBlock();
-			if (this.isToggled('KeyF')) this.showFPS = !this.showFPS;
+			if (this.isToggled('KeyF')) {
+				this.showFPS = !this.showFPS;
+				try { localStorage.setItem('kube.showFPS', this.showFPS ? '1' : '0'); } catch (e) { }
+			}
 			// Montre Kwatch (boutique) : L fait défiler l'heure du monde : rendu d'origine, jour, crépuscule, nuit, temps réel (l'heure
 			// de Paris) ; choix gardé
 			if (this.isToggled('KeyL', 'KeyH')) {   // H : même effet (« heure »)

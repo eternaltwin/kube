@@ -33,6 +33,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		for (const id of ['avatarset', 'reset']) document.getElementById(id).closest('p').style.display = 'none';
 		// fiche d'un autre joueur : pas sa Garde-robe, mais un bouton pour lui écrire (joueur inscrit et connecté)
 		const wl = document.getElementById('wardrobelink');
+		document.getElementById('settingslink').style.display = 'none';   // ses réglages sont les siens
 		if (net.logged && net.me && !net.me.guest) { wl.textContent = 'Lui écrire'; wl.href = 'messages?ecrire=1&a=' + encodeURIComponent(P.player.pseudo); }
 		else wl.style.display = 'none';
 		document.getElementById('photostitle').firstChild.nodeValue = 'Photos ';

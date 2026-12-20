@@ -113,6 +113,13 @@ export class Chat {
 		sb.onmousedown = nb.onmousedown = e => e.preventDefault();
 		sb.onclick = e => { e.preventDefault(); this.sound = !this.sound; save(SOUND_KEY, this.sound); show(); if (this.sound && this.notif) { lastPop = 0; pop(); } };
 		nb.onclick = e => { e.preventDefault(); this.notif = !this.notif; save(NOTIF_KEY, this.notif); show(); };
+		// changés sur la page Réglages (autre onglet)
+		addEventListener('storage', e => {
+			if (e.key === SOUND_KEY) this.sound = e.newValue === '1';
+			else if (e.key === NOTIF_KEY) this.notif = e.newValue !== '0';
+			else return;
+			show();
+		});
 		el.querySelectorAll('[data-ch]').forEach(a => a.onclick = e => { e.preventDefault(); this.tab = a.dataset.ch; this.unread[this.tab] = 0; this.render(true); this.input.focus(); });
 		this.input.addEventListener('keydown', e => {
 			e.stopPropagation();

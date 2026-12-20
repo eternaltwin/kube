@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="darkreader-lock"><meta name="color-scheme" content="light only">
+<title>Kube - Réglages</title>
+<link rel="icon" href="favicon.ico">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/app/kube-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/muxxu.css">
+<link rel="stylesheet" href="css/kube.css">
+<link rel="stylesheet" href="css/port.css">
+</head>
+<body>
+<div id="page" style="display:none">
+<div class="guide settings">
+	<h1><img src="img/loc/fr/h1_settings.png?v=2" alt="Réglages"></h1>
+	<p class="text">Ces réglages sont gardés dans ce navigateur.<br>
+		Si le jeu est ouvert dans un autre onglet, il les prend tout de suite. <a href="mapage">Retour à Ma page</a></p>
+	<h2>Contrôles</h2>
+	<ul>
+		<li><label class="srange" title="Vitesse à laquelle la vue tourne quand on glisse la souris (ou le doigt sur un écran tactile)">
+			<span class="sname">Sensibilité de la souris</span>
+			<input type="range" id="set-sens" min="0.25" max="3" step="0.05"> <b id="val-sens"></b></label></li>
+		<li><label class="srange" title="Vitesse à laquelle la vue tourne avec les flèches ← → (ou Q et D)">
+			<span class="sname">Rotation au clavier</span>
+			<input type="range" id="set-keyturn" min="0.5" max="2.5" step="0.05"> <b id="val-keyturn"></b></label></li>
+		<li><label class="scheck"><input type="checkbox" id="set-invert"> Inverser le haut et le bas <small>(glisser vers le haut fait regarder vers le bas)</small></label></li>
+		<li><label class="scheck" title="Clic gauche : prendre le kube sous le curseur ; clic droit : y poser le kube choisi ; molette : changer de kube">
+			<input type="checkbox" id="set-mouse"> Contrôles modernes <small>(clic gauche prendre, clic droit poser, molette changer de kube)</small></label></li>
+	</ul>
+	<h2>Affichage</h2>
+	<ul>
+		<li><label class="scheck" title="Pleine résolution et autant d'images par seconde que l'écran le permet. Décoché : l'image de 2010 (400 × 300, 40 images par seconde)">
+			<input type="checkbox" id="set-hd"> Mode HD <small>(décoché : l'image de 2010, 400 × 300)</small></label></li>
+		<li><label class="srange" title="« Originale » reproduit le moteur de 2010 ; les vues larges montrent bien plus du décor, surtout en plein écran">
+			<span class="sname">Champ de vision</span>
+			<select id="set-fov">
+				<option value="0">Originale (60°)</option>
+				<option value="70">Large</option>
+				<option value="90">Très large</option>
+				<option value="110">Extrême</option>
+			</select></label></li>
+		<li><label class="scheck"><input type="checkbox" id="set-fps"> Images par seconde <small>(en haut du jeu ; aussi avec la touche F)</small></label></li>
+		<li><label class="scheck sonline"><input type="checkbox" id="set-players"> Afficher les autres joueurs <small>(masqués, ils ne vous voient plus non plus)</small></label></li>
+		<li><label class="scheck sonline"><input type="checkbox" id="set-names"> Pseudos au-dessus des joueurs</label></li>
+	</ul>
+	<h2 class="skwatch">Montre Kwatch</h2>
+	<ul class="skwatch">
+		<li><label class="srange" title="L'heure du monde (aussi avec la touche L dans le jeu)">
+			<span class="sname">Heure du monde</span>
+			<select id="set-glasses">
+				<option value="0">Rendu d'origine</option>
+				<option value="1">Jour</option>
+				<option value="2">Crépuscule</option>
+				<option value="3">Nuit</option>
+				<option value="4">Temps réel (heure de Paris)</option>
+			</select></label></li>
+		<li class="ssub"><b>Lumière</b> <small>(chaque heure a ses propres réglages ; aussi avec le bouton « Lumière » sous le jeu)</small></li>
+		<li><label class="srange"><span class="sname">Régler la lumière de</span>
+			<select id="set-lmode">
+				<option value="1">Jour</option>
+				<option value="2">Crépuscule</option>
+				<option value="3">Nuit</option>
+				<option value="4">Temps réel</option>
+			</select></label></li>
+		<li><label class="srange" title="L'image entière, plus sombre ou plus claire"><span class="sname">Luminosité</span>
+			<input type="range" data-l="exp" min="0.5" max="1.8" step="0.05"> <b></b></label></li>
+		<li><label class="srange" title="La force de la lumière directe du soleil (ou de la lune) : des ombres plus ou moins marquées"><span class="sname">Soleil</span>
+			<input type="range" data-l="sun" min="0" max="2" step="0.05"> <b></b></label></li>
+		<li><label class="srange" title="La clarté des endroits à l'ombre"><span class="sname">Ombres</span>
+			<input type="range" data-l="amb" min="0.3" max="2.5" step="0.05"> <b></b></label></li>
+		<li><label class="srange" title="Les couleurs, du terne au très vif"><span class="sname">Couleurs</span>
+			<input type="range" data-l="sat" min="0" max="2" step="0.05"> <b></b></label></li>
+		<li class="slinks"><a href="#" id="set-lreset">Lumière par défaut pour cette heure</a> <a href="#" id="set-lundo" hidden>Mes anciens réglages</a></li>
+	</ul>
+	<h2 class="sonline">Chat</h2>
+	<ul class="sonline">
+		<li><label class="scheck sonline"><input type="checkbox" id="set-chatsound"> Son des messages <small>(un « pop » quand un autre joueur parle)</small></label></li>
+		<li><label class="scheck sonline"><input type="checkbox" id="set-chatnotif"> Messages affichés sur le jeu <small>(chat fermé ; décoché : on lit tout en l'ouvrant avec T)</small></label></li>
+	</ul>
+	<h2>Musée <small>(Monde d'origine)</small></h2>
+	<ul>
+		<li><label class="srange" title="Jusqu'où porte la vue au musée (le brouillard recule avec elle)">
+			<span class="sname">Distance de vue</span>
+			<select id="set-view">
+				<option value="96">Normale</option>
+				<option value="160">Loin</option>
+				<option value="256">Très loin</option>
+				<option value="384">Extrême</option>
+				<option value="512">Maximale</option>
+			</select></label></li>
+		<li><label class="srange" title="Vitesse de marche au musée (×1 : la vitesse d'origine)">
+			<span class="sname">Vitesse de marche</span>
+			<input type="range" id="set-mspeed" min="1" max="10" step="0.5"> <b id="val-mspeed"></b></label></li>
+		<li><label class="scheck" title="Double appui sur Espace pour voler ; Espace pour monter, Maj ou C pour descendre"><input type="checkbox" id="set-mfly"> Vol <small>(double appui sur Espace)</small></label></li>
+		<li><label class="scheck" title="En volant, monter au-dessus du plafond du monde"><input type="checkbox" id="set-mceil"> Sans plafond <small>(en volant, monter au-dessus du monde)</small></label></li>
+	</ul>
+	<p class="sfoot"><a href="#" id="set-reset">Tout remettre par défaut</a> <b class="ssaved" id="set-saved"></b></p>
+	</div>
+</div>
+<script type="module" src="js/pages/reglages.js"></script>
+</body>
+</html>

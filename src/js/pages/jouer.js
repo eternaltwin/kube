@@ -2,37 +2,12 @@
 import { siteChrome, loadAtlas, fileProtocolWarning, requireRegistered, net, api, applyAccount, siteReady, prefetch, announceHtml } from '../site.js';
 import { loadState, today, loadWallet, saveWallet } from '../save.js';
 import { Game, TUTO } from '../game.js';
-import { GLASSES, TUNE0, TUNE_BASE, TUNE_BASE_V } from '../renderer.js';
+import { GLASSES, TUNE0 } from '../renderer.js';
 import { parisTime } from '../soleil.js';
 import { isTouch, touchLayout } from '../touch.js';
 import { setupMuseum } from './musee.js';
+import { MUSEUM, museumPrefs, rebaseLight, loadLight } from '../reglages.js';
 
-// Lumière de base revue le 2026-12-11 (TUNE_BASE, renderer.js) : une seule fois par navigateur, les réglages enregistrés sont
-// convertis pour garder la même image. Un curseur resté à 100 % prend la nouvelle base ; un curseur déplacé est divisé par elle
-// (luminosité 90 % en Jour devient 112,5 %, le rendu est identique). Les « anciens réglages » du bouton Par défaut aussi.
-// kube.light.base : version déjà faite. 2 : Jour et Crépuscule (2026-12-11) ; 3 : Nuit (2026-12-12), seule convertie pour un
-// navigateur déjà en version 2.
-function rebaseLight() {
-	try {
-		const done = +localStorage.getItem('kube.light.base') || 0;
-		if (done >= 3) return;
-		for (const key of ['kube.light', 'kube.light.prev']) {
-			const all = JSON.parse(localStorage.getItem(key) || 'null');
-			if (!all || typeof all !== 'object') continue;
-			for (const [fx, base] of Object.entries(TUNE_BASE)) {
-				if (TUNE_BASE_V[fx] <= done) continue;
-				const t = all[fx];
-				if (!t || typeof t !== 'object') continue;
-				for (const [k, b] of Object.entries(base)) {
-					const v = +t[k];
-					if (Number.isFinite(v) && v !== 1) t[k] = Math.round(v / b * 1000) / 1000;
-				}
-			}
-			localStorage.setItem(key, JSON.stringify(all));
-		}
-		localStorage.setItem('kube.light.base', '3');
-	} catch (e) { }
-}
 // téléphone ou tablette : le jeu occupe tout l'écran, avec des commandes tactiles
 const touch = isTouch();
 document.body.classList.toggle('touchplay', touch);
@@ -164,10 +139,10 @@ if (requireRegistered()) {
 					try { game.save(); } catch (e) { }
 					location.reload();
 				};
-				// autres joueurs : affichés ou non (choix gardé dans ce navigateur) ; leurs pseudos toujours, quand ils sont affichés
+				// autres joueurs : affichés ou non (choix gardé dans ce navigateur) ; leurs pseudos aussi, sauf si on les a cachés (page Réglages)
 				const optP = document.getElementById('opt-players');
 				optP.checked = game.showPlayers = pref('kube.showPlayers', D.players ? '1' : '0') !== '0';
-				game.showNames = true;
+				game.showNames = pref('kube.showNames', '1') !== '0';
 				optP.onchange = () => {
 					game.showPlayers = optP.checked; localStorage.setItem('kube.showPlayers', optP.checked ? '1' : '0'); optP.blur();
 					game.ui.notice(optP.checked ? 'Les autres joueurs sont de nouveau visibles, et ils vous voient.'
@@ -193,7 +168,7 @@ if (requireRegistered()) {
 				// sans plafond (option admin) : le joueur peut voler au-dessus du haut du monde
 				const ceil = document.getElementById('opt-ceiling');
 				ceil.checked = !!game.state.noCeiling;
-				ceil.onchange = () => { game.state.noCeiling = ceil.checked; game.save(); ceil.blur(); };
+				ceil.onchange = () => { game.state.noCeiling = ceil.checked; if (museum) localStorage.setItem(MUSEUM.noCeiling, ceil.checked ? '1' : '0'); game.save(); ceil.blur(); };
 				// distance de vue (option admin), normale par défaut
 				const view = document.getElementById('opt-view');
 				// au musée, chacun la règle (et la retrouve à la visite suivante) ; dans la partie, seulement les admins
@@ -204,7 +179,7 @@ if (requireRegistered()) {
 				// vol (mode créatif)
 				const fly = document.getElementById('opt-fly');
 				fly.checked = !!game.state.fly;
-				fly.onchange = () => { game.state.fly = fly.checked; if (!fly.checked) game.flying = false; game.save(); fly.blur(); };
+				fly.onchange = () => { game.state.fly = fly.checked; if (!fly.checked) game.flying = false; if (museum) localStorage.setItem(MUSEUM.fly, fly.checked ? '1' : '0'); game.save(); fly.blur(); };
 				// zoom du jeu dans la page (jamais plus large que la fenêtre)
 				const zoom = document.getElementById('opt-zoom');
 				zoom.value = (isAdmin && localStorage.getItem('kube.zoom')) || String(D.zoom);
@@ -225,6 +200,17 @@ if (requireRegistered()) {
 				fov.value = String(game.renderer.vfov = +pref('kube.fov', String(D.fov)));
 				if (fov.selectedIndex < 0) fov.value = String(game.renderer.vfov = 0);
 				fov.onchange = () => { game.renderer.vfov = +fov.value; localStorage.setItem('kube.fov', fov.value); fov.blur(); };
+				// changées sur la page Réglages (autre onglet) : appliquées tout de suite, cases et listes ci-dessus remises à jour
+				addEventListener('storage', e => {
+					if (e.key === 'kube.hd') { hd.checked = pref('kube.hd', D.hd ? '1' : '0') === '1'; setHD(hd.checked); }
+					else if (e.key === 'kube.clickMode') optM.checked = game.clickMode = pref('kube.clickMode', D.mouse ? '1' : '0') === '1';
+					else if (e.key === 'kube.showPlayers') optP.checked = game.showPlayers = pref('kube.showPlayers', D.players ? '1' : '0') !== '0';
+					else if (e.key === 'kube.showNames') game.showNames = pref('kube.showNames', '1') !== '0';
+					else if (e.key === 'kube.viewdist' && (isAdmin || museum)) { view.value = e.newValue || String(D.viewdist); if (view.selectedIndex < 0) view.value = '96'; game.setViewDist(+view.value); }
+					else if (museum && e.key === MUSEUM.fly) { fly.checked = game.state.fly = e.newValue === '1'; if (!fly.checked) game.flying = false; }
+					else if (museum && e.key === MUSEUM.noCeiling) ceil.checked = game.state.noCeiling = e.newValue === '1';
+					else if (e.key === 'kube.fov') { fov.value = String(game.renderer.vfov = +pref('kube.fov', String(D.fov))); if (fov.selectedIndex < 0) fov.value = String(game.renderer.vfov = 0); }
+				});
 				// Lumière : réglages des modes de la Montre Kwatch (Jour, Crépuscule, Nuit, Temps réel), un jeu de curseurs par mode, gardés par le
 				// navigateur ; le rendu d'origine n'en a pas. Le panneau suit le mode choisi avec la touche L.
 				{
@@ -280,6 +266,13 @@ if (requireRegistered()) {
 						}));
 						game.renderer.tunes = tunes; store(); shown = -1; refresh();
 					};
+					// lumière changée sur la page Réglages (autre onglet)
+					addEventListener('storage', e => {
+						if (e.key !== 'kube.light' && e.key !== 'kube.light.prev') return;
+						Object.assign(tunes, loadLight());
+						try { prev = JSON.parse(localStorage.getItem('kube.light.prev')) || {}; } catch (err) { }
+						game.renderer.tunes = tunes; shown = -1; refresh();
+					});
 					btn.onclick = e => {
 						e.preventDefault();
 						panel.hidden = !panel.hidden;
@@ -295,7 +288,9 @@ if (requireRegistered()) {
 				if ((game.state.walkSpeed || 1) < 1) game.state.walkSpeed = 1;   // ×1 minimum
 				sp.value = game.state.walkSpeed || 1; showSpeed();
 				sp.oninput = () => { game.state.walkSpeed = +sp.value; showSpeed(); };
-				sp.onchange = () => { game.save(); sp.blur(); };
+				sp.onchange = () => { if (museum) localStorage.setItem(MUSEUM.speed, sp.value); game.save(); sp.blur(); };
+				// musée : vitesse changée sur la page Réglages (autre onglet)
+				if (museum) addEventListener('storage', e => { if (e.key === MUSEUM.speed) { sp.value = game.state.walkSpeed = museumPrefs().speed; showSpeed(); } });
 				// heure accélérée (admin, essai de la Montre en mode Temps réel) : l'heure de Paris montrée défile plus vite
 				{
 					const rs = document.getElementById('opt-rtspeed'), rsv = document.getElementById('opt-rtspeed-val');
