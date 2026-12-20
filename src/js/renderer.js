@@ -752,7 +752,7 @@ uniform vec4 uFlat;                 // kube en main « spécial » (verre teint�
 uniform int uMirage;                // kube en main « mirage » : la couleur du ciel, comme dans le monde
 uniform int uLux;                   // Montre Kwatch : alpha 0 = « ciel », la passe finale (FX_FS) y repeint le ciel, les nuages et les étoiles
 ${SKY_GLSL}
-uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uHair; uniform vec3 uSkin; uniform float uFogD2;
+uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uHair; uniform vec3 uSkin; uniform vec3 uEye; uniform float uFogD2;
 uniform int uHat; uniform int uPat; uniform ivec4 uEq; uniform int uFins; uniform int uSide;   // Garde-robe, équipements (js/look.js)
 uniform int uFem;                   // silhouette « Fille » (js/look.js, BODIES) : cheveux longs, raie sur le côté, sourcils, lèvres
 uniform int uWink;                  // photo en cours : l'œil gauche fermé (l'appareil est sur le droit)
@@ -842,7 +842,7 @@ void main() {
 				else if (y == 5 && (x == 1 || x == 2 || x == 5 || x == 6) && fract(vUV.y * 8.0) >= 0.5) c = mix(uHair * 0.7, vec3(0.1, 0.07, 0.07), 0.3);
 				else if (uWink == 1 && y == 4 && (x == 1 || x == 2)) c = sk * 0.55;        // œil gauche fermé (photo)
 				else if (y == 4 && (x == 1 || x == 5)) c = vec3(0.96);                     // blanc des yeux (comme le garçon)
-				else if (y == 4 && (x == 2 || x == 6)) c = vec3(0.2, 0.48, 0.38);          // iris vert
+				else if (y == 4 && (x == 2 || x == 6)) c = uEye;                           // iris
 				else if (y == 2 && x >= 3 && x <= 4) c = mix(sk, vec3(0.82, 0.36, 0.42), 0.5);   // lèvres
 				else if (y == 3 && (x == 1 || x == 6)) c = mix(sk, vec3(1.0, 0.5, 0.52), 0.16);  // joues
 				else if (y == 3 && x == 7) c = sk * 0.92;
@@ -854,7 +854,7 @@ void main() {
 			if (y == 7 || (y == 6 && (x == 0 || x == 7 || x == 3))) c = uHair;          // frange
 			else if (uWink == 1 && y == 4 && (x == 1 || x == 2)) c = sk * 0.55;            // œil gauche fermé (photo)
 			else if (y == 4 && (x == 1 || x == 5)) c = vec3(0.96);                       // blanc des yeux
-			else if (y == 4 && (x == 2 || x == 6)) c = vec3(0.16, 0.22, 0.45);           // pupilles
+			else if (y == 4 && (x == 2 || x == 6)) c = uEye;                             // pupilles
 			else if (y == 2 && x >= 3 && x <= 4) c = sk * 0.72;                         // bouche
 			else if (y == 3 && (x == 0 || x == 7)) c = sk * 0.92;
 		}
@@ -1056,6 +1056,8 @@ export function drawAvatar(gl, u, p, origin, held = false, glass = false) {
 	f4('uTint', tint[0], tint[1], tint[2], tint[3]);
 	f3('uShirt', p.shirt[0], p.shirt[1], p.shirt[2]); f3('uPants', p.pants[0], p.pants[1], p.pants[2]);
 	f3('uHair', p.hair[0], p.hair[1], p.hair[2]); f3('uSkin', p.skin[0], p.skin[1], p.skin[2]);
+	const eye = p.eye || (p.fem ? [0.2, 0.48, 0.38] : [0.16, 0.22, 0.45]);
+	f3('uEye', eye[0], eye[1], eye[2]);
 	// Garde-robe et équipements visibles (js/look.js) : chapeau, motif, sac, baskets, gants, drapeaux, palmes
 	const eq = p.eq || [0, 0, 0, 0];
 	i1('uHat', p.hat || 0); i1('uPat', p.pat || 0); i4('uEq', eq[0], eq[1], eq[2], eq[3]);

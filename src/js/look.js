@@ -10,7 +10,10 @@ export const PALETTES = {
 	p: ['#2f3b5c', '#3a3a44', '#5a4632', '#2d4a3b', '#46394f', '#4a5560', '#d8d2c0', '#1f1f24', '#5b7fb5', '#8b2b2b'],
 	h: ['#3b2617', '#1d1a17', '#74461f', '#c9a052', '#8c3b1b', '#5c5650', '#e8d9a8', '#b0b0b0', '#3d6fae', '#c04aa0'],
 	k: ['#f0c8a3', '#e2ad82', '#c98e63', '#8f5c3c', '#f6d6ba', '#6b3f26'],
+	e: ['#283873', '#337a61', '#5a3a22', '#2a1d14', '#4f86c6', '#8a6a2a', '#6f7b86', '#7a3f9e', '#a8322d'],
 };
+// yeux d'origine : bleus pour le garçon, verts pour la fille
+export const defaultEye = fem => fem === 1 ? 1 : 0;
 const DEF_MUL = { s: 7, p: 5, h: 11, k: 13 }, DEF_LEN = { s: 10, p: 6, h: 6, k: 5 };
 // teinte d'origine d'un joueur (avant la Garde-robe, ou -1 : « couleur d'origine »)
 export const defaultColor = (id, k) => (id * DEF_MUL[k] + 3) % DEF_LEN[k];
@@ -41,20 +44,22 @@ export const EQUIP = [
 export function lookArray(items) {
 	items = items || {};
 	const l = items.look || {}, hide = new Set(l.hide || []);
-	const col = k => { const v = l[k] ?? -1; return v >= 0 && v < PALETTES[k].length && (k === 'k' || items.dye) ? v : -1; };
+	const col = k => { const v = l[k] ?? -1; return v >= 0 && v < PALETTES[k].length && (k === 'k' || k === 'e' || k === 'h' || items.dye) ? v : -1; };
 	const hat = HATS.find(h => h.n === l.hat && items[h.key]) ? l.hat : 0;
 	const pat = PATS.find(p => p.n === l.pat && items[p.key]) ? l.pat : 0;
 	const eq = k => hide.has(k) ? 0 : +(items[k] || 0) || (items[k] === true ? 1 : 0);
 	const flags = (eq('kwatch') ? 1 : 0) | (eq('camera') ? 2 : 0) | (eq('swimsuit') ? 4 : 0) | (eq('lava') ? 8 : 0);
-	return [col('s'), col('p'), col('h'), col('k'), hat, pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem === 1 ? 1 : 0];
+	return [col('s'), col('p'), col('h'), col('k'), hat, pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem === 1 ? 1 : 0, col('e')];
 }
 
 // tableau de look_out -> champs du personnage pour renderer._drawAvatars (couleurs 0..1, chapeau, motif, équipements)
 export function avatarLook(id, a) {
-	a = a || [-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0];
-	const c = (k, i) => hex(PALETTES[k][a[i] >= 0 && a[i] < PALETTES[k].length ? a[i] : defaultColor(id, k)]);
+	a = a || [-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1];
+	const ok = (k, v) => v >= 0 && v < PALETTES[k].length;
+	const c = (k, i) => hex(PALETTES[k][ok(k, a[i]) ? a[i] : defaultColor(id, k)]);
+	const fem = a[11] === 1 ? 1 : 0;
 	return { shirt: c('s', 0), pants: c('p', 1), hair: c('h', 2), skin: c('k', 3), hat: a[4] | 0, pat: a[5] | 0,
-		eq: [a[6] | 0, a[7] | 0, a[8] | 0, a[9] | 0], fins: a[10] | 0, fem: a[11] === 1 ? 1 : 0 };
+		eq: [a[6] | 0, a[7] | 0, a[8] | 0, a[9] | 0], fins: a[10] | 0, fem, eye: hex(PALETTES.e[ok('e', a[12]) ? a[12] : defaultEye(fem)]) };
 }
 
 // ------------------------------------------------------------------ morceaux en plus (mêmes mesures que renderer._drawAvatars)

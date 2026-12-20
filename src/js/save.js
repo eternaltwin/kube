@@ -305,7 +305,7 @@ export const SHOP = [
 		desc: 'On raconte qu\'ils ont bâti les premières îles du monde. Avec eux, vous prenez et posez 200 kubes par jour.' },
 	// Garde-robe (js/look.js, garderobe.html) : vignette dessinée par la Boutique (wardrobe : [champ, numéro] ; dye : Teinturier)
 	{ id: 'dye', name: 'Teinturier Kubeton', price: 300, use: 'Permanent', wardrobe: ['dye', 0], isNew: true,
-		desc: 'Choisissez la couleur de votre t-shirt, de votre pantalon et de vos cheveux, autant de fois que vous voulez, dans votre Garde-robe.' },
+		desc: 'Choisissez la couleur de votre t-shirt et de votre pantalon, autant de fois que vous voulez, dans votre Garde-robe.' },
 	{ id: 'hat_cap', name: 'Casquette', price: 150, use: 'Permanent', wardrobe: ['hat', 1], isNew: true,
 		desc: 'La casquette rouge des explorateurs du Monde de Kube. Visière vers l\'avant, s\'il vous plaît.' },
 	{ id: 'hat_straw', name: 'Chapeau de paille', price: 200, use: 'Permanent', wardrobe: ['hat', 2], isNew: true,

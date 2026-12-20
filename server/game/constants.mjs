@@ -83,7 +83,7 @@ export const SHOP = {
 	bag: { 1: 100, 2: 500, 3: 1000, 4: 3000, 5: 10000, 6: 25000 },
 	swimsuit: { 0: 200 }, fins: { 1: 150, 2: 450, 3: 1200 }, lava: { 0: 300 }, kwatch: { 0: 100 },
 	camera: { 1: 130, 2: 200, 3: 400 }, baskets: { 1: 250, 2: 700, 3: 2000 }, beton: { 1: 200, 2: 600, 3: 1500, 4: 4000, 5: 10000 }, gloves: { 1: 800, 2: 2500, 3: 6000 },
-	// Garde-robe (src/js/look.js) : Teinturier (couleurs du t-shirt, du pantalon, des cheveux), chapeaux, motifs de t-shirt
+	// Garde-robe (src/js/look.js) : Teinturier (couleurs du t-shirt et du pantalon), chapeaux, motifs de t-shirt
 	dye: { 0: 150 },
 	hat_cap: { 0: 150 }, hat_straw: { 0: 200 }, hat_beanie: { 0: 150 }, hat_hard: { 0: 300 }, hat_crown: { 0: 5000 },
 	hat_propeller: { 0: 400 }, hat_viking: { 0: 600 }, hat_top: { 0: 800 }, hat_wizard: { 0: 1500 },
@@ -94,7 +94,7 @@ export const shopHas = (id, lv) => Object.hasOwn(SHOP, id) && Object.hasOwn(SHOP
 // ------------------------------------------------------------------ apparence des personnages (mêmes listes que src/js/look.js)
 export const LOOK_HATS = { 1: 'hat_cap', 2: 'hat_straw', 3: 'hat_beanie', 4: 'hat_hard', 5: 'hat_crown', 6: 'hat_propeller', 7: 'hat_viking', 8: 'hat_top', 9: 'hat_wizard' };
 export const LOOK_PATS = { 1: 'pat_stripes', 2: 'pat_logo', 3: 'pat_check', 4: 'pat_tux', 5: 'pat_kube' };
-export const LOOK_COLORS = { s: 16, p: 10, h: 10, k: 6 };   // nombre de teintes : t-shirt, pantalon, cheveux, peau
+export const LOOK_COLORS = { s: 16, p: 10, h: 10, k: 6, e: 9 };   // nombre de teintes : t-shirt, pantalon, cheveux, peau, yeux
 export const LOOK_EQUIP = ['bag', 'baskets', 'gloves', 'kwatch', 'camera', 'swimsuit', 'fins', 'lava'];
 
 // ------------------------------------------------------------------ Dématérialisateur Tri-Chromé (action dtc)

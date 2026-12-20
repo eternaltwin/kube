@@ -304,7 +304,7 @@ export function lookClean(items, input) {
 	const l = {};
 	for (const [k, n] of Object.entries(LOOK_COLORS)) {
 		const v = i[k] !== undefined && i[k] !== null ? int(i[k]) : -1;
-		const free = k === 'k' || bool(items.dye);   // la peau est gratuite, le reste demande le Teinturier
+		const free = k === 'k' || k === 'e' || k === 'h' || bool(items.dye);   // t-shirt et pantalon : avec le Teinturier
 		l[k] = v >= 0 && v < n && free ? v : -1;
 	}
 	const hat = int(i.hat ?? 0); l.hat = LOOK_HATS[hat] && bool(items[LOOK_HATS[hat]]) ? hat : 0;
@@ -315,11 +315,11 @@ export function lookClean(items, input) {
 	l.hide = LOOK_EQUIP.filter(k => hide.has(k));
 	return l;
 }
-// ce que les autres voient : [t-shirt, pantalon, cheveux, peau, chapeau, motif, sac, baskets, gants, drapeaux, palmes, fille]
+// ce que les autres voient : [t-shirt, pantalon, cheveux, peau, chapeau, motif, sac, baskets, gants, drapeaux, palmes, fille, yeux]
 // (drapeaux : 1 Montre Kwatch, 2 appareil photo, 4 maillot, 8 Protection Kraft) ; équipements cachés par le joueur : 0
 export function lookOut(items) {
 	const l = lookClean(items, items.look ?? []);
 	const eq = k => l.hide.includes(k) ? 0 : int(items[k] ?? 0);
 	const flags = (eq('kwatch') ? 1 : 0) | (eq('camera') ? 2 : 0) | (eq('swimsuit') ? 4 : 0) | (eq('lava') ? 8 : 0);
-	return [l.s, l.p, l.h, l.k, l.hat, l.pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem];
+	return [l.s, l.p, l.h, l.k, l.hat, l.pat, eq('bag'), eq('baskets'), eq('gloves'), flags, eq('fins'), l.fem, l.e];
 }

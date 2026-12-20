@@ -3,7 +3,7 @@
 // La tenue est enregistrée sur le serveur (action look_set), qui ne garde que ce que le joueur possède.
 import { siteChrome, requireRegistered, loadWallet, saveWallet, sitePopup, net, api, siteReady, refreshAccount, prefetch } from '../site.js';
 import { loadState, saveState, pushState, SHOP } from '../save.js';
-import { PALETTES, HATS, PATS, EQUIP, BODIES, defaultColor, lookArray } from '../look.js';
+import { PALETTES, HATS, PATS, EQUIP, BODIES, defaultColor, defaultEye, lookArray } from '../look.js';
 import { AvatarView, snapshot } from '../avatar3d.js';
 import { esc } from '../text.js';
 prefetch('shop_prices');
@@ -51,7 +51,7 @@ if (requireRegistered()) {
 		}], ['Annuler', null]]);
 	};
 
-	const COLORS = [['k', 'Peau'], ['s', 'T-shirt'], ['h', 'Cheveux'], ['p', 'Pantalon']];
+	const COLORS = [['k', 'Peau'], ['e', 'Yeux'], ['h', 'Cheveux'], ['s', 'T-shirt'], ['p', 'Pantalon']];
 	const render = () => {
 		const it = items(), box = document.getElementById('opts');
 		let html = '';
@@ -59,12 +59,13 @@ if (requireRegistered()) {
 		html += '<h3>Silhouette</h3><div class="wchoices">' + BODIES.map(b =>
 			`<button data-f="fem" data-n="${b.n}" class="${(cur.fem === 1 ? 1 : 0) === b.n ? 'on' : ''}"><img data-thumb="fem:${b.n}" alt="">${esc(b.name)}</button>`).join('') + '</div>';
 		for (const [k, label] of COLORS) {
-			const free = k === 'k' || it.dye, v = cur[k] ?? -1;
+			const free = k === 'k' || k === 'e' || k === 'h' || it.dye, v = cur[k] ?? -1;
+			const orig = k === 'e' ? defaultEye(cur.fem) : defaultColor(id, k);
 			html += `<h3>${label}</h3><div class="wswatches${free ? '' : ' off'}">`
-				+ `<button data-k="${k}" data-v="-1" class="${v < 0 ? 'on' : ''}" title="Couleur d'origine" style="background:${PALETTES[k][defaultColor(id, k)]}">↺</button>`
+				+ `<button data-k="${k}" data-v="-1" class="${v < 0 ? 'on' : ''}" title="Couleur d'origine" style="background:${PALETTES[k][orig]}">↺</button>`
 				+ PALETTES[k].map((c, i) => `<button data-k="${k}" data-v="${i}" class="${v === i ? 'on' : ''}" style="background:${c}"></button>`).join('')
 				+ '</div>';
-			if (k === 'k' && !it.dye) html += `<p class="wnote"><b>Teinturier Kubeton</b> : choisissez aussi la couleur du t-shirt, des cheveux et du pantalon.
+			if (k === 'h' && !it.dye) html += `<p class="wnote"><b>Teinturier Kubeton</b> : choisissez aussi la couleur du t-shirt et du pantalon.<br>
 				<a href="#" class="button wbuy" data-buy="dye">Acheter (${shopItem('dye').price} jetons)</a></p>`;
 		}
 		const choice = (title, list, field) => {
