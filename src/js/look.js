@@ -27,8 +27,8 @@ export const PATS = [
 	{ n: 3, key: 'pat_check', name: 'Chemise à carreaux' }, { n: 4, key: 'pat_tux', name: 'Smoking' },
 	{ n: 5, key: 'pat_kube', name: 'T-shirt Kube' },
 ];
-// silhouette du personnage : gratuite pour tous, comme la couleur de peau (look.fem : 0 garçon, 1 fille : plus fine, cheveux longs
-// avec la raie sur le côté, cils, lèvres)
+// silhouette du personnage : gratuite pour tous, comme la couleur de peau (look.fem : 0 garçon, 1 fille : la même, un peu plus
+// fine, cheveux longs avec la raie sur le côté, sourcils, lèvres)
 export const BODIES = [{ n: 0, name: 'Garçon' }, { n: 1, name: 'Fille' }];
 // équipements de la Boutique visibles sur le personnage (le joueur peut les cacher dans la Garde-robe)
 export const EQUIP = [
@@ -73,17 +73,19 @@ const HAT_BOXES = {
 	8: [[9, 7.4, 7.4, 6.5, 0, 6.8], [12, 11.5, 11.5, 0.6, 0, 6.8]],
 	9: [[12, 13, 13, 0.6, 0, 6.4], [9, 8.4, 8.4, 3, 0, 6.6], [9, 6.2, 6.2, 3, -0.4, 9.6], [9, 4, 4, 3, -1, 12.6], [9, 2, 2, 2.4, -1.8, 15.6]],
 };
-// cheveux en relief de la fille : [morceau 15, taille x, y, z, centre x, y, bas] en pixels du personnage, le bas compté depuis le
-// cou ; ils suivent la tête. Du volume derrière la tête, et deux mèches de chaque côté du visage qui tombent devant les épaules
-const FEM_HAIR = [[15, 1.2, 8.6, 8, -4.4, 0, -0.2], [15, 1.6, 0.7, 9.5, 3.3, 4.3, -2.5], [15, 1.6, 0.7, 9.5, 3.3, -4.3, -2.5]];
+// fille : une seule mèche, du côté où les cheveux tombent (raie à l'opposé), qui descend devant l'épaule : [taille x, y, z,
+// centre x, y, bas] en pixels du personnage, le bas compté depuis le cou ; elle suit la tête
+const FEM_LOCK = [1.8, 1.3, 8.5, 2.9, 4.65, -1.5];
 // morceaux à ajouter au personnage p (avatarLook + p.swim), au format de renderer._drawAvatars
 export function lookParts(p) {
 	const out = [];
 	const eq = p.eq || [0, 0, 0, 0];
-	const bk = p.fem ? 1.9 : 2, ly = p.fem ? 1.85 * PX : LY;   // demi-épaisseur du corps et écart des jambes (fille : plus fine, renderer.js)
-	// silhouette « Fille » : cheveux en relief (FEM_HAIR) ; le reste est dessiné sur la tête et le dos (renderer.js, uFem)
-	if (p.fem) for (const [part, sx, sy, sz, ox, oy, z] of FEM_HAIR)
-		out.push({ part, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
+	// demi-épaisseur du corps et écart des jambes (fille : renderer.js, AVATAR_PARTS_F)
+	const bk = p.fem ? 1.95 : 2, ly = p.fem ? 1.925 * PX : LY;
+	if (p.fem) {
+		const [sx, sy, sz, ox, oy, z] = FEM_LOCK;
+		out.push({ part: 15, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
+	}
 	for (const [part, sx, sy, sz, ox, z, oy = 0] of HAT_BOXES[p.hat] || [])
 		out.push({ part, size: [sx * PX, sy * PX, sz * PX], off: [ox * PX, oy * PX, NECK + z * PX], pivot: [0, 0, NECK], ang: 'pitch', lean: 1, head: 1 });
 	if (eq[0]) {   // sac : plus gros à chaque niveau
