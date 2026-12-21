@@ -2,7 +2,7 @@
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, trim, str, mbSubstr, tsSec, time, ymdhis } from '../core/values.mjs';
 import { EXILE_REACH, B_TELEPORT } from '../game/constants.mjs';
-import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows, FRIENDS } from '../game/zones.mjs';
+import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows, myGroups, FRIENDS, GROUP_RE } from '../game/zones.mjs';
 import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mjs';
 import { playCheck, actPos } from '../game/anticheat.mjs';
 import { needMeLocked, needMember, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
@@ -60,6 +60,7 @@ export async function rent(ctx) {
 	// Un joueur qui a le droit « Gérer » prolonge aussi la location, avec ses jetons : la zone reste à son locataire.
 	const cur = await activeRental(ctx, zx, zy);
 	const mine = !!cur && cur.player_id === me.id;
+	if (cur && !mine) await myGroups(ctx, me, [cur]);   // « Gérer » peut venir d'un de ses groupes
 	const manager = !!cur && !mine && rentalRight(cur, me, 'manage');
 	if (!mine && !manager && !rentNear(me, zx, zy)) fail('Pour louer une zone, il faut être dessus dans le jeu, ou sur une zone juste à côté.');
 	if (!manager && !(await canRent(ctx, me.id, zx, zy))) fail('Cette zone ne peut pas être louée : elle doit toucher une zone publique ou une zone déjà louée.');
@@ -80,12 +81,16 @@ export async function rentUpdate(ctx) {
 	const me = await needMeLocked(ctx);
 	const zx = ctx.int('zx'), zy = ctx.int('zy'), r = await activeRental(ctx, zx, zy);
 	const owner = !!r && r.player_id === me.id;
+	if (r && !owner) await myGroups(ctx, me, [r]);   // « Gérer » peut venir d'un de ses groupes
 	if (!owner && !(r && rentalRight(r, me, 'manage'))) fail('Cette zone n\'est pas à vous.');
 	// Droits : poser, prendre, dormir, gérer. Un gérant change les trois premiers, mais seul le locataire donne ou retire « Gérer » :
 	// les gérants déjà nommés restent tels quels, et un gérant ne peut pas en nommer d'autres.
 	const managers = new Map();
 	if (!owner) for (const g of vals(jdec(r.rights))) if (isObj(g) && bool(g.manage)) managers.set(str(g.name).toLowerCase(), g);
 	const rights = [];
+	// lignes de groupes (« #id ») : seulement des groupes qui existent ; poser, prendre, dormir, et gérer (donné par le locataire seul)
+	const wantGroups = [...new Set(vals(ctx.in.rights).map(g => isObj(g) && GROUP_RE.exec(str(g.name))?.[1]).filter(Boolean).map(Number))].slice(0, 20);
+	const groupOk = new Set(wantGroups.length ? (await ctx.db.all('SELECT id FROM groupes WHERE id = ANY(?::int[])', [wantGroups])).map(x => x.id) : []);
 	for (const g of vals(ctx.in.rights).slice(0, 50)) {
 		if (!isObj(g)) continue;
 		const name = mbSubstr(trim(str(g.name)), 0, 20);
@@ -94,6 +99,11 @@ export async function rentUpdate(ctx) {
 		if (managers.has(key)) { rights.push(managers.get(key)); managers.delete(key); continue; }
 		if (name === '*') { if (!rights.some(x => x.name === '*')) rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: false, manage: false }); continue; }   // Tout le monde : poser et prendre seulement
 		if (name === FRIENDS) { if (!rights.some(x => x.name === FRIENDS)) rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: false }); continue; }   // Mes amis (Eternaltwin) : sans « Gérer »
+		const gm = GROUP_RE.exec(name);
+		if (gm || name.startsWith('#')) {   // un groupe (jamais un pseudo : un pseudo ne commence pas par #)
+			if (gm && groupOk.has(+gm[1]) && !rights.some(x => x.name === name)) rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: owner && bool(g.manage) });
+			continue;
+		}
 		rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: owner && bool(g.manage) });
 	}
 	const list = [...rights, ...managers.values()].slice(0, 60);

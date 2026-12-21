@@ -14,6 +14,28 @@ export const RENTAL_SELECT = `SELECT r.*, p.pseudo, ph.id AS photo_ok, p.etwin_f
 // Ligne « Mes amis » des droits (nom FRIENDS) : poser, prendre, dormir, pour les amis Eternaltwin du locataire qui jouent à Kube.
 // La liste d'amis du locataire est rangée sous une clé Symbol : jamais envoyée (JSON l'ignore), ni recopiée dans les droits.
 export const FRIENDS = '@amis';
+// Ligne d'un groupe (server/controllers/groupes.mjs) : nom « #<id du groupe> », poser, prendre, dormir, gérer pour tous ses membres.
+// Les groupes du joueur (me.gids, Set d'ids) sont lus par myGroups avant de regarder ses droits ; sans eux : aucun droit de groupe.
+export const GROUP_RE = /^#(\d{1,9})$/;
+// rights : texte JSON (ligne de rentals) ou liste (rentalOut) ; un « "# » dans le texte suffit à le savoir sans le lire
+const hasGroupLine = rights => typeof rights === 'string' ? rights.includes('"#') : Array.isArray(rights) && rights.some(g => g && GROUP_RE.test(g.name ?? ''));
+// rentals : les locations regardées ; aucune n'a de ligne de groupe -> pas de requête (me.gids reste à lire)
+export async function myGroups(ctx, me, rentals = null) {
+	if (!me || me.gids || (rentals && !rentals.some(r => r && hasGroupLine(r.rights)))) return;
+	me.gids = new Set((await ctx.db.all('SELECT groupe_id FROM groupe_membres WHERE player_id = ?', [me.id])).map(r => r.groupe_id));
+}
+// droits venus des lignes de ses groupes (OU de toutes), null s'il n'en a aucun
+export function groupRights(list, me) {
+	if (!me?.gids?.size) return null;
+	let out = null;
+	for (const g of list) {
+		const m = g && GROUP_RE.exec(g.name ?? '');
+		if (!m || !me.gids.has(+m[1])) continue;
+		out ??= { put: false, take: false, sleep: false, manage: false };
+		for (const k of ['put', 'take', 'sleep', 'manage']) out[k] ||= bool(g[k]);
+	}
+	return out && (out.put || out.take || out.sleep || out.manage) ? out : null;
+}
 const OWNER = Symbol('locataire');
 const ownerOf = r => r[OWNER] ??= { pid: r.player_id, ids: friendIds(r.owner_friends), token: !!Number(r.owner_token), at: r.owner_friends_at ?? null };
 // ce joueur est-il un ami Eternaltwin du locataire de la zone (r : ligne de rentals ou rentalOut) ?
@@ -37,8 +59,17 @@ const listOf = v => Array.isArray(v) ? v : v && typeof v === 'object' ? Object.v
 
 // zones louées : lues une fois par requête (fresh : après une location ou une modification)
 export async function rentalsAll(ctx, fresh = false) {
-	if (!ctx.cache.rentals || fresh) ctx.cache.rentals = (await ctx.db.all(RENTAL_SELECT + ' WHERE r.until > CURRENT_TIMESTAMP')).map(rentalOut);
+	if (!ctx.cache.rentals || fresh) ctx.cache.rentals = await groupNames(ctx, (await ctx.db.all(RENTAL_SELECT + ' WHERE r.until > CURRENT_TIMESTAMP')).map(rentalOut));
 	return ctx.cache.rentals;
+}
+// lignes des groupes : leur tag et leur nom pour la page Louer (tag null : groupe dissous)
+async function groupNames(ctx, list) {
+	const ids = new Set();
+	for (const r of list) for (const g of r.rights) { const m = g && GROUP_RE.exec(g.name ?? ''); if (m) ids.add(+m[1]); }
+	if (!ids.size) return list;
+	const at = new Map((await ctx.db.all('SELECT id, tag, name FROM groupes WHERE id = ANY(?::int[])', [[...ids]])).map(x => [x.id, x]));
+	for (const r of list) r.rights = r.rights.map(g => { const m = g && GROUP_RE.exec(g.name ?? ''); if (!m) return g; const x = at.get(+m[1]); return { ...g, tag: x?.tag ?? null, gname: x?.name ?? '' }; });
+	return list;
 }
 // location en cours d'une zone (ligne de rentals avec pseudo), lue une fois par zone et par requête
 export async function activeRental(ctx, zx, zy) {
@@ -47,11 +78,13 @@ export async function activeRental(ctx, zx, zy) {
 	return c.get(k);
 }
 // droit k (put, take, sleep, manage) donné à ce joueur par le locataire de la zone (r : ligne de rentals ou rentalOut)
-// La ligne d'un joueur nommé passe avant tout le reste ; sinon « Mes amis » (amis Eternaltwin du locataire : poser, prendre,
-// dormir) et « * » (Tout le monde : poser et prendre seulement) s'ajoutent. « Gérer » se donne joueur par joueur.
+// La ligne d'un joueur nommé passe avant tout le reste ; sinon ses groupes (me.gids, voir myGroups), « Mes amis » (amis
+// Eternaltwin du locataire : poser, prendre, dormir) et « * » (Tout le monde : poser et prendre seulement) s'ajoutent.
+// « Gérer » se donne à un joueur ou à un groupe (ses groupes : lus avant par myGroups).
 export function rentalRight(r, me, k) {
 	const list = Array.isArray(r.rights) ? r.rights : listOf(jdec(r.rights));
 	for (const g of list) if (g && sameName(g.name ?? '', me.pseudo)) return bool(g[k]);
+	if (groupRights(list, me)?.[k]) return true;
 	if (k !== 'manage') for (const g of list) if (g && g.name === FRIENDS && bool(g[k]) && ownerFriend(r, me)) return true;
 	if (k === 'put' || k === 'take') for (const g of list) if (g && g.name === '*') return bool(g[k]);
 	return false;
@@ -67,6 +100,7 @@ export async function zoneAllows(ctx, me, zx, zy, put) {
 	if (me.is_admin) return true;
 	const r = await activeRental(ctx, zx, zy);
 	if (!r || r.player_id === me.id) return true;
+	await myGroups(ctx, me, [r]);
 	return rentalRight(r, me, put ? 'put' : 'take');
 }
 // une zone se loue si elle touche une zone publique ou une zone louée (par n'importe qui)
@@ -123,15 +157,16 @@ export function exileHidden(all, r, me) {
 export async function rentalsFor(ctx, me, fresh = false) {
 	const all = await rentalsAll(ctx, fresh);
 	if (me && me.is_admin) return all;
+	await myGroups(ctx, me, all);
 	const zx = me && me.px !== null ? Math.floor(me.px / 32) : null, zy = zx === null ? null : Math.floor(me.py / 32);
 	const out = [];
 	for (const r of all) {
 		const near = zx !== null && Math.max(Math.abs(r.zx - zx), Math.abs(r.zy - zy)) <= SECRET_SEE;
 		if (exileHidden(all, r, me)) { if (near) out.push({ ...r, near: true }); continue; }
-		// friend : ses droits d'ami Eternaltwin du locataire (ligne « Mes amis »), pour le jeu et le site
-		const fr = me && r.ownerId !== me.id ? friendRights(r, me) : null;
-		const one = fr ? { ...r, friend: fr } : r;
-		if (!r.secret || (me && r.ownerId === me.id) || fr) out.push(one);
+		// friend : ses droits d'ami Eternaltwin du locataire (ligne « Mes amis ») ; grp : ceux de ses groupes ; pour le jeu et le site
+		const fr = me && r.ownerId !== me.id ? friendRights(r, me) : null, gr = me && r.ownerId !== me.id ? groupRights(r.rights, me) : null;
+		const one = fr || gr ? { ...r, ...(fr ? { friend: fr } : {}), ...(gr ? { grp: gr } : {}) } : r;
+		if (!r.secret || (me && r.ownerId === me.id) || fr || gr) out.push(one);
 		else if (me && r.rights.some(g => g && sameName(g.name ?? '', me.pseudo))) out.push(one);
 		else if (near) out.push({ ...r, near: true });
 	}
@@ -143,7 +178,8 @@ export async function exileReachOk(ctx, zx, zy) {
 	if (START_ZONES.some(([x, y]) => near(x, y))) return true;
 	return (await rentalsAll(ctx)).some(r => near(r.zx, r.zy));
 }
-// ce joueur est-il invité (droits donnés, à lui ou à « Mes amis » s'il est un ami du locataire) dans cette zone louée
-// (r : rentalOut) ? avec le droit k s'il est donné
+// ce joueur est-il invité (droits donnés, à lui, à un de ses groupes ou à « Mes amis » s'il est un ami du locataire) dans cette
+// zone louée (r : rentalOut) ? avec le droit k s'il est donné (ses groupes : lus avant par myGroups)
 export const invited = (r, me, k = null) => r.rights.some(g => g && sameName(g.name ?? '', me.pseudo) && (k === null || bool(g[k])))
+	|| (k === null ? !!groupRights(r.rights, me) : !!groupRights(r.rights, me)?.[k])
 	|| (k === null ? !!friendRights(r, me) : k !== 'manage' && !!friendRights(r, me)?.[k]);

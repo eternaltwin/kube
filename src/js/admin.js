@@ -1580,6 +1580,17 @@ async function settings() {
 			row('Zones à la fois (nouveau joueur)', num('rent_new_zones', 1, 1000), D.rent_new_zones, 'zones louées en même temps au plus'),
 			row('Jours d\'avance (tous)', num('rent_max_days', 7, 3650), D.rent_max_days, 'personne ne loue plus loin à l\'avance (365 : un an), sauf les admins'),
 		])}
+		${rules('Groupes', 'Les groupes de joueurs (page Groupes). Les places de départ valent pour tous les groupes, anciens compris ; baisser un nombre ne renvoie personne : le groupe est seulement complet.', [
+			row('Création de groupes', chk('grp_open'), yes(D.grp_open), 'décoché : plus personne ne crée de groupe (sauf les admins) ; les groupes existants restent'),
+			row('Prix de création', num('grp_create', 0, 1000000), D.grp_create, 'en jetons (0 : gratuit)'),
+			row('Âge du compte', num('grp_new_days', 0, 3650), D.grp_new_days, 'jours d\'ancienneté du compte pour créer un groupe (0 : dès l\'inscription)'),
+			row('Places de départ', num('grp_slots', 1, 100), D.grp_slots, 'membres d\'un groupe, chef compris, avant les places achetées'),
+			row('Prix d\'une place en plus', num('grp_slot_price', 0, 1000000), D.grp_slot_price, 'en jetons, payés par le chef'),
+			row('Places au plus', num('grp_max_slots', 1, 100), D.grp_max_slots, 'places de départ et achetées comprises'),
+			row('Pages d\'un groupe', num('grp_pages', 0, 1000), D.grp_pages, 'pages écrites par le chef, les adjoints et les membres, au plus'),
+			row('Pages d\'un membre', num('grp_pages_member', 0, 1000), D.grp_pages_member, 'pages qu\'un simple membre écrit au plus (le chef et les adjoints : sans limite à part celle du groupe)'),
+			row('Chat des groupes', chk('grp_chat'), yes(D.grp_chat), 'onglet « Groupe » du chat du jeu, lu par les seuls membres du groupe (décoché : l\'onglet disparaît)'),
+		])}
 		${rules('Photos', 'Anti-triche des photos : le serveur refait chaque photo en petit avec le vrai monde et les vraies textures, et la compare (photos truquées, captures collées).', [
 			row('Vérification des photos', chk('photo_verif'), yes(D.photo_verif), 'décoché : les photos sont publiées tout de suite, sans aucun contrôle'),
 			row('Contrôle de l\'empreinte', chk('photo_hash'), yes(D.photo_hash), 'le jeu envoie l\'empreinte des textures qu\'il a chargées : différente de celle du serveur, la photo est refusée sans être comparée (décoché : seule la comparaison compte)'),

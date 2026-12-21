@@ -54,10 +54,11 @@ export async function game(ctx) { return { cfg: await gameCfg(ctx), defaults: GA
 // réglages du jeu : affichage par défaut des joueurs, règles
 const LIMITS = { welcome: [0, 100000], bonus: [0, 100000], bonus5: [0, 100000], bonus5h: [1, 24], energy: [1, 10000], chests: [0, 10000], megakubes: [0, 10000], dolmen_mk: [0, 100000], dolmen_touch: [0, 100000],
 	rent_pts: [0, 100000], rent_new_days: [1, 3650], rent_new_zones: [1, 1000], rent_max_days: [7, 3650],
-	rent_special: [0, 1000000], rent_week: [0, 1000000], rent_month: [0, 1000000], rent_six: [0, 1000000], photo_gap: [0, 3600] };
+	rent_special: [0, 1000000], rent_week: [0, 1000000], rent_month: [0, 1000000], rent_six: [0, 1000000], photo_gap: [0, 3600],
+	grp_create: [0, 1000000], grp_slots: [1, 100], grp_slot_price: [0, 1000000], grp_max_slots: [1, 100], grp_new_days: [0, 3650], grp_pages: [0, 1000], grp_pages_member: [0, 1000] };
 export async function gameSet(ctx) {
 	const v = isObj(ctx.in.cfg) ? ctx.in.cfg : {}, c = {};
-	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask']) c[k] = bool(v[k]);
+	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;
@@ -67,6 +68,7 @@ export async function gameSet(ctx) {
 		if (n < lo || n > hi) fail(`Valeur invalide pour « ${k} » (${lo} à ${hi}).`);
 		c[k] = n;
 	}
+	if (c.grp_max_slots < c.grp_slots) fail('Groupes : le nombre de places au plus doit être au moins celui des places de départ.');
 	if (!BONUS5_HOURS.includes(c.bonus5h)) fail('Intervalle du bonus régulier : 1, 2, 3, 4, 6, 8, 12 ou 24 heures.');
 	await setSetting(ctx, 'game', c);
 	return { ok: true };

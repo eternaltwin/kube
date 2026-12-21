@@ -14,6 +14,9 @@ const ICON = {
 	rent: '<img class="ic" src="img/icons/gerer.gif" alt="">',
 	top: '<img class="ic" src="img/icons/r_photos50.png" alt="">',
 	patch: '<img class="ic" src="img/icons/tuto.gif" alt="">',
+	group: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
+	ginvite: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gask: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gok: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
+	gno: '<img class="ic" src="img/icons/locked.gif" alt="">',
 	msg: '<img class="ic ic17" src="img/icons/message.gif" alt="">',   // image de 17 px : à sa taille, sinon déformée
 };
 const PREFS = [
@@ -24,6 +27,7 @@ const PREFS = [
 	['rent', 'rent', 'ma location se termine bientôt'],
 	['top', 'top', 'ma photo entre dans les plus aimées'],
 	['patch', 'patch', 'un nouveau patchnote est publié'],
+	['group', 'group', 'invitation, demande ou réponse d\'un groupe'],
 	['game', null, 'rappel pendant que je joue'],
 ];
 
@@ -49,6 +53,7 @@ const who = it => {
 		: `<a href="${it.actorId ? 'joueur?id=' + it.actorId : 'joueur?u=' + encodeURIComponent(a[0] || '')}">${esc(a[0] || '?')}</a>`;
 	return a.length > 1 ? `${first} et <b>${a.length - 1} ${a.length > 2 ? 'autres' : 'autre'}</b>` : first;
 };
+const grp = it => `<b>[${esc(it.group.tag)}] ${esc(it.group.name)}</b>`;
 // texte d'une notification (HTML) et lien où elle mène
 export function notifText(it) {
 	switch (it.kind) {
@@ -63,10 +68,14 @@ export function notifText(it) {
 		case 'mention': return `${who(it)} vous a mentionné dans ${q(it.title)} : « ${esc(it.text)} »`;
 		case 'top': return `Votre photo ${q(it.title)} est dans les plus aimées de la semaine !`;
 		case 'patch': return `Nouveau patchnote : ${q(it.title)}`;
+		case 'ginvite': return `${who(it)} vous invite dans le groupe ${grp(it)}`;
+		case 'gask': return `${who(it)} demande à entrer dans votre groupe ${grp(it)}`;
+		case 'gok': return `Vous faites maintenant partie du groupe ${grp(it)} !`;
+		case 'gno': return `Votre demande pour entrer dans le groupe ${grp(it)} a été refusée.`;
 	}
 	return '';
 }
-export const notifHref = it => it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
+export const notifHref = it => it.group ? `groupe?t=${encodeURIComponent(it.group.tag)}${it.kind === 'gask' ? '&o=membres' : ''}` : it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
 const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 // ------------------------------------------------------------------ cloche et enveloppe

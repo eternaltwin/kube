@@ -19,7 +19,7 @@ import {
 	WALK, RUN, MOVE_BANK, MOVE_DEBT, SWIM_MAX, AIR_POLLS, AIR_LEAP, CHEAT_WEIGHT, NOT_COLLECTABLE, START_ZONES, DTC_FREE, DTC_PAID,
 } from './constants.mjs';
 import { gameCfg } from './settings.mjs';
-import { rentalsAll, rentalRight, invited } from './zones.mjs';
+import { rentalsAll, rentalRight, invited, myGroups } from './zones.mjs';
 import { worldBlocks, blockNear, blockNearWide } from './world.mjs';
 
 export { ENERGY_SLACK };
@@ -388,7 +388,9 @@ export async function mapZones(ctx, me) {
 		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) set.add(`${zx + dx},${zy + dy}`);
 	}
 	for (const [zx, zy] of START_ZONES) set.add(`${zx},${zy}`);
-	for (const r of await rentalsAll(ctx))
+	const all = await rentalsAll(ctx);
+	await myGroups(ctx, me, all);   // zones ouvertes à un de ses groupes
+	for (const r of all)
 		if (r.ownerId === me.id || invited(r, me)) set.add(`${r.zx},${r.zy}`);
 	return set;
 }
@@ -462,8 +464,10 @@ export async function startAllowed(ctx, me, x, y, startNear = null) {
 		if (dtc) ctx.flags.dtc_spent = true;   // checkMove retire l'autorisation quand la partie commence vraiment
 		return true;
 	}
-	for (const r of await rentalsAll(ctx)) {
-		const ok = r.ownerId === me.id || rentalRight(r, me, 'sleep');   // droit de dormir : donné à lui, ou à « Mes amis »
+	const all = await rentalsAll(ctx);
+	await myGroups(ctx, me, all);
+	for (const r of all) {
+		const ok = r.ownerId === me.id || rentalRight(r, me, 'sleep');   // droit de dormir : donné à lui, à un de ses groupes, ou à « Mes amis »
 		if (!ok || !near(r.zx * 32 + 16, r.zy * 32 + 16, rentNear)) continue;
 		if (!fresh && !dtc) { ctx.flags.start_needs_dtc = true; continue; }   // journée commencée, sans Dématérialisateur
 		if (dtc || from !== null) ctx.flags.dtc_spent = true;

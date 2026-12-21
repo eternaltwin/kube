@@ -54,6 +54,8 @@ export async function playerPage(ctx) {
 		// zones « secrètes » : jamais
 		rentals: rentals.filter(r => r.ownerId === p.id && !r.secret).map(r => ({ zx: r.zx, zy: r.zy, name: r.name ?? '' })),
 		twinoid: twinoidOut(p.twinoid),
+		group: await ctx.db.one(`SELECT g.tag, g.name, g.color FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id
+			WHERE m.player_id = ?`, [p.id]),
 		// photos privées : sans leurs coordonnées (comme photo_list)
 		photos: photos.map(r => ({
 			id: r.id, title: r.title, zx: r.private ? null : r.zx, zy: r.private ? null : r.zy,

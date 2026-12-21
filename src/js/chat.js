@@ -1,4 +1,5 @@
-// Chat du jeu (touche T) : un canal général, un de proximité (les joueurs à 50 zones au plus) et celui de la zone 32 x 32 où l'on se trouve.
+// Chat du jeu (touche T) : un canal général, un de proximité (les joueurs à 50 zones au plus), celui de la zone 32 x 32 où l'on se trouve,
+// et celui de son groupe (onglet « Groupe », seulement pour ses membres : le serveur le vérifie à chaque message).
 // Les messages passent par l'API (anti-spam, modération, historique) puis arrivent à tous par le relais temps réel.
 import { net, api } from './net.js';
 import { SMILEY_BAR, smileySrc, GAMES, formatPost, REWARDS } from './save.js';
@@ -39,15 +40,16 @@ export class Chat {
 		this.museum = !!opts.museum;
 		const help = game.touchMode ? 'Touchez le décor pour fermer' : 'Entrée : envoyer · Échap : fermer';
 		this.tab = opts.museum ? 'm' : 'g';
-		this.msgs = { g: [], p: [], z: [], m: [] };
-		this.unread = { g: 0, p: 0, z: 0, m: 0 };
+		this.msgs = { g: [], p: [], z: [], c: [], m: [] };
+		this.unread = { g: 0, p: 0, z: 0, c: 0, m: 0 };
 		this.zone = null;
+		this.grp = null;   // son groupe ({ tag }), donné par le serveur avec l'historique ; null : pas d'onglet « Groupe »
 		this.isOpen = false;
 		const el = this.el = document.createElement('div');
 		el.className = 'chat';
 		el.innerHTML = `<div class="chat-log"></div>
 			<div class="chat-bar">
-				<div class="chat-tabs"><a href="#" data-ch="g">Général</a><a href="#" data-ch="p" title="Les joueurs à ${PROX} zones de vous au plus (pour les expéditions)">Proximité</a><a href="#" data-ch="z" title="Les joueurs de votre zone, et ceux tout près de vous">Zone</a><span class="chat-help">${help}</span><a href="#" class="chat-tog chat-sound"></a><a href="#" class="chat-tog chat-notif"></a></div>
+				<div class="chat-tabs"><a href="#" data-ch="g">Général</a><a href="#" data-ch="c" title="Les membres de votre groupe, où qu'ils soient" style="display:none">Groupe</a><a href="#" data-ch="p" title="Les joueurs à ${PROX} zones de vous au plus (pour les expéditions)">Proximité</a><a href="#" data-ch="z" title="Les joueurs de votre zone, et ceux tout près de vous">Zone</a><span class="chat-help">${help}</span><a href="#" class="chat-tog chat-sound"></a><a href="#" class="chat-tog chat-notif"></a></div>
 				<div class="chat-picker">
 					<div class="chat-picker-row">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div>
 					<div class="chat-picker-row">${GAMES.map(([c, im, nm]) => `<img src="img/forum/${im}.png" title="${esc(nm)} : ${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}
@@ -163,6 +165,7 @@ export class Chat {
 			if (this.museum) this.merge('m', r.m || []);
 			else {
 				this.merge('g', r.g);
+				this.setGroup(r.grp, r.c);
 				this.zone ||= r.zone;
 				if (this.elsewhere(r.zone)) this.loadSoon();   // le serveur nous croit encore dans la zone d'avant : on redemande
 				else {
@@ -192,6 +195,14 @@ export class Chat {
 		this.msgs[ch] = list.slice(-100);
 	}
 
+	// son groupe, relu avec l'historique : un autre groupe (ou aucun, après l'avoir quitté) vide l'onglet ; aucun : l'onglet disparaît
+	setGroup(grp, hist) {
+		if ((grp && grp.tag) !== (this.grp && this.grp.tag)) { this.msgs.c = []; this.unread.c = 0; }
+		this.grp = grp || null;
+		if (this.grp) this.merge('c', hist || []);
+		else if (this.tab === 'c') this.tab = 'g';
+	}
+
 	// zone [zx, zy] autre que celle où l'on est
 	elsewhere(z) { return !!(z && this.zone) && (z[0] !== this.zone[0] || z[1] !== this.zone[1]); }
 
@@ -208,6 +219,7 @@ export class Chat {
 
 	receive(p) {
 		if (this.museum !== (p.ch === 'm')) return;   // le salon du musée et le chat du vrai monde ne se mélangent pas
+		if (p.ch === 'c' && !this.grp) return;
 		const m = { ...p.m, ch: p.ch, at: performance.now() };
 		if (p.ch === 'z' && p.zone) m.zone = p.zone;
 		const list = this.msgs[p.ch];
@@ -229,7 +241,7 @@ export class Chat {
 	}
 
 	remove(id) {
-		for (const ch of ['g', 'z', 'm']) this.msgs[ch] = this.msgs[ch].filter(m => m.id !== id);
+		for (const ch of Object.keys(this.msgs)) this.msgs[ch] = this.msgs[ch].filter(m => m.id !== id);
 		this.render();
 	}
 
@@ -294,6 +306,7 @@ export class Chat {
 			return;
 		} catch (e) {
 			this.input.value = text;
+			if (this.tab === 'c' && /aucun groupe/.test(e.message)) this.load();   // plus dans le groupe : l'onglet s'en va
 			this.system(e.message);
 		}
 		this.render();
@@ -308,7 +321,8 @@ export class Chat {
 		if (m.system) return `<div class="chat-line system" data-m="${m.id}">${esc(m.text)}</div>`;
 		// couleur du pseudo (débloquée par les points de récompenses, voir Ma page) : un code #rrggbb, « gold » (or, avec un halo) ou « rainbow » (arc-en-ciel)
 		const col = m.admin ? '' : m.color === 'rainbow' || m.color === 'gold' ? ' ' + m.color : /^#[0-9a-f]{6}$/i.test(m.color || '') ? `" style="color:${m.color}` : '';
-		const who = `<b class="${m.admin ? 'admin' : ''}${col}">${esc(m.author)}</b>`;
+		// tag du groupe principal devant le pseudo
+		const who = `${m.tag ? `<span class="gt">[${esc(m.tag)}]</span> ` : ''}<b class="${m.admin ? 'admin' : ''}${col}">${esc(m.author)}</b>`;
 		// mort : « /mort lava 123 » (écrit par le serveur seulement) -> une phrase de la liste, avec le pseudo
 		const d = /^\/mort (water|lava) (\d+)$/.exec(m.text);
 		if (d) {
@@ -319,7 +333,7 @@ export class Chat {
 		const sc = /^\/succes (\S+)$/.exec(m.text), rw = sc && REWARDS.find(r => r.k === sc[1]);
 		if (rw) return `<div class="chat-line succes" data-m="${m.id}"><img src="${rw.icon}" alt="" class="chat-rw">${who} a obtenu le succès <span class="chat-rwname">${esc(rw.label)}</span> !</div>`;
 		// zone voisine (le relais ne l'envoie que si l'auteur est tout près) ou zone que l'on vient de quitter : on indique laquelle
-		const zoneTag = this.elsewhere(m.zone) ? `<span class="chat-ch">[${m.zone[0]}][${m.zone[1]}]</span> ` : !this.isOpen && m.ch === 'z' ? '<span class="chat-ch">[Zone]</span> ' : !this.isOpen && m.ch === 'p' ? '<span class="chat-ch">[Proximité]</span> ' : '';
+		const zoneTag = this.elsewhere(m.zone) ? `<span class="chat-ch">[${m.zone[0]}][${m.zone[1]}]</span> ` : !this.isOpen && m.ch === 'z' ? '<span class="chat-ch">[Zone]</span> ' : !this.isOpen && m.ch === 'p' ? '<span class="chat-ch">[Proximité]</span> ' : !this.isOpen && m.ch === 'c' ? '<span class="chat-ch gch">[Groupe]</span> ' : '';
 		const text = t => { const h = formatPost(t, true, false); return this.shown.has(m.id) ? h.replaceAll('class="spoil"', 'class="spoil on"') : h; };
 		// jeu de rôle : « /me danse » -> « * Pseudo danse »
 		const me = /^\/me\s+(.+)$/.exec(m.text);
@@ -334,10 +348,13 @@ export class Chat {
 		const follow = toEnd || !this.isOpen || log.scrollHeight - log.scrollTop - log.clientHeight < 8;
 		const seen = follow ? [] : [...log.children].map(l => [l.dataset.m, l.getBoundingClientRect()]).filter(([, r]) => r.bottom > y0);
 		this.fit();
-		const tabs = this.el.querySelectorAll('[data-ch]');
-		tabs[0].textContent = this.museum ? 'Musée' : 'Général';
-		tabs[1].textContent = 'Proximité';
-		if (!this.museum) tabs[2].textContent = this.zone ? `Zone [${this.zone[0]}][${this.zone[1]}]` : 'Zone';
+		const tabs = this.el.querySelectorAll('[data-ch]'), tab = ch => this.el.querySelector(`[data-ch="${ch}"]`);
+		tab(this.museum ? 'm' : 'g').textContent = this.museum ? 'Musée' : 'Général';
+		tab('p').textContent = 'Proximité';
+		if (!this.museum) tab('z').textContent = this.zone ? `Zone [${this.zone[0]}][${this.zone[1]}]` : 'Zone';
+		const gtab = tab('c');   // seulement pour les membres d'un groupe (jamais au musée)
+		gtab.style.display = this.grp && !this.museum ? '' : 'none';
+		gtab.textContent = 'Groupe';
 		tabs.forEach(a => {
 			a.classList.toggle('on', a.dataset.ch === this.tab);
 			const n = this.unread[a.dataset.ch];
@@ -345,10 +362,10 @@ export class Chat {
 		});
 		if (this.isOpen) {
 			this.log.innerHTML = this.msgs[this.tab].slice(-50).map(m => this.line(m)).join('') ||
-				`<div class="chat-line system">${this.tab === 'g' ? 'Aucun message. Dites bonjour à tout le monde !' : this.tab === 'm' ? 'Aucun message. Dites bonjour aux visiteurs du musée !' : this.tab === 'p' ? `Aucun message à moins de ${PROX} zones.` : 'Aucun message dans cette zone.'}</div>`;
+				`<div class="chat-line system">${this.tab === 'g' ? 'Aucun message. Dites bonjour à tout le monde !' : this.tab === 'm' ? 'Aucun message. Dites bonjour aux visiteurs du musée !' : this.tab === 'p' ? `Aucun message à moins de ${PROX} zones.` : this.tab === 'c' ? 'Aucun message. Seuls les membres de votre groupe lisent ce salon.' : 'Aucun message dans cette zone.'}</div>`;
 		} else {
 			const now = performance.now();
-			const recent = !this.notif ? [] : [...this.msgs.g, ...this.msgs.p, ...this.msgs.z, ...this.msgs.m].filter(m => now - m.at < SHOW_MS).sort((a, b) => a.at - b.at).slice(-6);
+			const recent = !this.notif ? [] : [...this.msgs.g, ...this.msgs.p, ...this.msgs.z, ...this.msgs.c, ...this.msgs.m].filter(m => now - m.at < SHOW_MS).sort((a, b) => a.at - b.at).slice(-6);
 			this.log.innerHTML = recent.map(m => this.line(m).replace('class="chat-line', `style="opacity:${Math.min(1, (SHOW_MS - (now - m.at)) / 2000).toFixed(2)}" class="chat-line`)).join('');
 		}
 		for (const [id, r] of seen) {   // première ligne encore là : remise à la même hauteur

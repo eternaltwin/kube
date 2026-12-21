@@ -26,6 +26,8 @@ export function applyAccount(r) {
 	if (r.nf) net.nf = r.nf;   // notifications (enveloppe)
 	// admins : photos retenues à modérer (pastille jaune du lien Admin, mise à jour si la barre est déjà là)
 	net.modPhotos = r.logged && r.player.admin ? r.modPhotos || 0 : 0;
+	net.groupAsks = r.logged ? r.groupAsks || 0 : 0;   // demandes d'entrée dans son groupe (chef, adjoint)
+	net.group = r.logged ? r.group || null : null;   // son groupe { tag, name, color } : Ma page ; le lien « Groupes » y mène (réglage kube.groupDirect)
 	const al = document.querySelector('ul.mxlogged li.adminlink a');
 	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
@@ -72,6 +74,8 @@ const GUEST_MENU = [
 export function isRegistered() { return !!loadWallet().registered; }
 
 // enveloppe le contenu de <div id="page"> dans la mise en page Muxxu/Kube
+// lien « Groupes » : directement la page de son groupe si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
+export const groupsHref = () => { try { if (net.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(net.group.tag); } catch (e) { } return 'groupes'; };
 export function siteChrome({ active } = {}) {
 	const here = active || location.pathname.split('/').pop() || './';
 	const w = loadWallet();
@@ -84,7 +88,9 @@ export function siteChrome({ active } = {}) {
 		<a href="./" class="mxminilogo" title="Muxxu"><img src="img/pixel.gif" alt="Muxxu"></a>
 		<ul class="mxdirectnav">${w.registered ? `<li class="museumlink${location.search.includes('origine') ? ' on' : ''}"><a href="play?origine" title="Le Monde d'origine : le monde officiel de Kube, archivé, à visiter">Musée</a></li>
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
-			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>`
+			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>
+			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref()}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${net.groupAsks
+				? `<span class="modcount" title="${net.groupAsks} demande${net.groupAsks > 1 ? 's' : ''} pour entrer dans votre groupe">${net.groupAsks > 99 ? '99+' : net.groupAsks}</span>` : ''}</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
 			: net.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `

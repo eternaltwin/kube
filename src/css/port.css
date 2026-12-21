@@ -490,8 +490,9 @@ ul.mxlogged li.adminlink a, ul.mxlogged li.logout a {
 	padding : 0 10px;
 }
 /* photos à modérer (admins) : pastille jaune sur le lien Admin */
-ul.mxlogged li.adminlink a { position: relative; }
-ul.mxlogged li.adminlink .modcount { position: absolute; top: 2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+ul.mxlogged li.adminlink a, ul.mxdirectnav li.glink a { position: relative; }
+/* demandes d'entrée dans son groupe : la même pastille sur le lien Groupes */
+ul.mxlogged li.adminlink .modcount, ul.mxdirectnav li.glink .modcount { position: absolute; top: 2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
 	border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 9px/16px Verdana, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 ul.gallery li.held { cursor: default; opacity: .75; }
 ul.gallery li.held .photometa { color: #8a5a00; }
@@ -500,6 +501,7 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 
 /* pseudos des autres joueurs, au-dessus de leur tête */
 .game .names { position: absolute; pointer-events: none; overflow: hidden; }
+.game .names .name .gt { margin-right: .35em; }
 .game .names .name { position: absolute; left: 0; top: 0; padding: 1px 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); color: #fff;
 	font: bold 10px Verdana, sans-serif; white-space: nowrap; text-shadow: 0 1px 0 #000; }
 
@@ -524,8 +526,10 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 .game .chat-line { color: #fff; text-shadow: 0 1px 1px #000, 0 0 2px #000; padding: 1px 0; word-wrap: break-word; }
 .game .chat-line b { color: #ffe27a; }   /* pseudo : jaune d'origine par défaut (en blanc, il se confondait avec le message), ou la couleur débloquée (Ma page) */
 .game .chat-line b.admin { color: #ff8a7a; }
+.game .chat-line .gt, .game .names .name .gt { color: #9fd8ff; font-weight: bold; }   /* tag du groupe principal, devant le pseudo */
 .game .chat-line.system { color: #cfe0ff; font-style: italic; }
 .game .chat-line .chat-ch { color: #9fd8ff; }
+.game .chat-line .chat-ch.gch { color: #ffd27a; }   /* message du groupe, chat fermé */
 .game .chat-line img.smiley { vertical-align: -3px; }
 .game .chat-line.rp { color: #e6c8ff; font-style: italic; }
 .game .chat-line.death { font-style: italic; color: #ff4a3d; }
@@ -1132,3 +1136,118 @@ ul.pseudoComplete li.hint { cursor: default; font-size: 7pt; color: #999; paddin
 .pattable { font-size : 9pt; border-collapse : collapse; margin-top : 8px; }
 .pattable th { text-align : left; }
 .pattable td, .pattable th { padding : 2px 10px 2px 0; }
+
+/* ---- groupes de joueurs (groupes.html, groupe.html ; tag aussi sur la fiche et la page Louer) ---- */
+.gtag { display: inline-block; padding: 0 4px; border-radius: 3px; background: #0d5e93; color: #fff; font: bold 8pt Verdana, sans-serif; letter-spacing: .5px; vertical-align: 1px; }
+.fgroups { font-size: 9pt; margin: 4px 0; line-height: 1.8; }
+/* Ma page, fiche : son groupe, au-dessus de la position (des locations) */
+.plgroup { margin: 4px 0 12px; font-size: 10pt; }
+.plgroup a { color: inherit; text-decoration: none; }
+h2.plgrouph { margin-top: 14px; }   /* Ma page : sous le bouton « Réglages » */
+.plgroup a:hover { text-decoration: underline; }
+table.gtable a.gman { color: inherit; font-weight: bold; text-decoration: underline; }   /* Zones du groupe : la page de location de la zone */
+.ginvite { margin: 0 0 12px; padding: 9px 14px; background: #fff7d6; border: 1px solid #e3c96b; border-radius: 5px; font-size: 9pt; color: #4a3d0a; display: flex; align-items: center; gap: 10px; }
+.ginvite .grow { flex: 1; }
+.ginvite a { color: #0d5e93; }
+.ginvite a.button { margin: 0; width: 80px; color: #fff; }
+.gcount { font-size: 9pt; margin: 6px 0 8px; }
+.gnote { font-size: 8pt; opacity: .9; }
+table.gtable { width: 100%; }
+table.table td.gl { text-align: left; }
+table.table td.gl small { font-size: 8pt; }
+.grank { font-size: 8pt; padding: 1px 6px; border-radius: 8px; background: #eff4f9; border: 1px solid #c7dff0; color: #0d5e93; white-space: nowrap; }
+.grank.chef { background: #fbe9b7; border-color: #e3c96b; color: #7a5a00; }
+.grank.adj { background: #e3efc8; border-color: #b6be79; color: #4f5a00; }
+.gswatches { display: inline-flex; gap: 5px; vertical-align: middle; margin-right: 8px; }
+.gsw { width: 26px; height: 26px; border-radius: 4px; border: 2px solid #fff; box-shadow: 0 0 0 1px #454a6b; cursor: pointer; padding: 0; }
+.gsw.on { box-shadow: 0 0 0 3px #ffe27a; }
+.gth { width: 30px; height: 26px; border-radius: 4px; border: 2px solid; cursor: pointer; padding: 0; margin: 0 2px 4px 0; }
+.gth.on { box-shadow: 0 0 0 3px #ffe27a; }
+.gbanner { position: relative; height: 130px; border-radius: 6px; background: var(--gc) center 40% / cover no-repeat; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25); overflow: hidden; }
+.gbanner.gnob::before { content: ''; position: absolute; inset: 0; background: var(--gc); opacity: .55; }   /* sans bannière : une image du jeu, teintée */
+.gbanner .gb { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); color: #fff; }
+.gbanner .gb h1 { margin: 0; font: bold 18pt Verdana, sans-serif; font-variant: small-caps; color: #fff; text-shadow: 0 1px 2px #000; }
+.gbanner .gb small { font-size: 8pt; color: #e8f3fb; }
+.gtagbig { position: absolute; right: 14px; top: 12px; min-width: 52px; padding: 3px 7px; border-radius: 4px; background: var(--gc); color: #fff; font: bold 13pt Verdana, sans-serif; text-align: center; letter-spacing: 1px; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.gtabs { display: flex; gap: 4px; margin: 10px 0 12px; border-bottom: 2px solid var(--gc); align-items: flex-end; }
+/* page d'un groupe : la place de la barre de défilement toujours gardée, sinon tout glisse de côté quand on passe d'un onglet court
+   (sans barre) à un onglet long */
+html:has(.gwrap) { scrollbar-gutter: stable; }
+.gwrap { --gp: #9693bf; --gpd: #454a6b; --gpl: #7d7aa8; --gpx: #c9c6ef; --gpa: #8481b0; }   /* couleurs de la page : thème du groupe (THEMES, groupe.js) */
+.gtabs a { padding: 5px 14px; background: var(--gp); color: #fff; text-decoration: none; font-size: 9pt; border-radius: 5px 5px 0 0; }
+.gtabs a.on { background: var(--gc); font-weight: bold; }
+.gtabs a img { vertical-align: -3px; margin-right: 4px; }
+.gtabs a.gback { margin-left: auto; background: none; color: #fff; text-decoration: underline; font-size: 8pt; }
+.gcols { display: flex; gap: 14px; align-items: flex-start; }
+.gpages { width: 190px; flex: none; background: var(--gp); border: 1px solid var(--gpd); border-radius: 5px; overflow: hidden; }
+.gpages a { display: block; padding: 6px 10px; color: #fff; text-decoration: none; font-size: 9pt; border-bottom: 1px solid var(--gpl); }
+.gpages a:last-child { border-bottom: 0; }
+.gpages a.on { background: var(--gpx); color: #0b376e; font-weight: bold; }
+.gpages a.gadd { background: var(--gpa); font-size: 8pt; }
+.gpage { flex: 1; min-width: 0; background: var(--gpx); color: #1b2a4a; border: 1px solid var(--gpd); border-radius: 5px; padding: 12px 16px; font-size: 9pt; line-height: 1.5; }
+.gpage h2 { margin: 0 0 8px; font-size: 13pt; color: var(--gc); font-variant: small-caps; }
+.gpage .gby { font-size: 8pt; color: #5a6385; margin: -4px 0 10px; }
+.gpage a { color: #0d5e93; }
+.gpage a.button { color: #fff; }
+.gtext { overflow-wrap: anywhere; }
+.gtextarea { width: 100%; height: 260px; box-sizing: border-box; font: 9pt Verdana, sans-serif; }
+.gedit { margin: 12px 0 0; }
+.gedit a.button, .gjoin a.button, .gmembers a.button, .gedit select { display: inline-block; width: auto; padding: 0 14px; margin: 0 6px 0 0; }
+a.button.gdanger { background: #8e2a1e; }
+.gjoin { margin-top: 14px; padding: 10px 14px; background: #fff7d6; border: 1px solid #e3c96b; border-radius: 5px; color: #4a3d0a; font-size: 9pt; }
+.gjoin p { margin: 6px 0 0; }
+.gjoin textarea { width: 100%; height: 44px; box-sizing: border-box; margin: 6px 0; font: 9pt Verdana, sans-serif; }
+.gleave { font-size: 8pt; margin: 12px 0 0; text-align: right; }
+.gleave a, a.gred { color: #a00c0c !important; }
+td.gname { text-align: left !important; white-space: nowrap; }
+td.gname img.av { width: 30px; height: 30px; vertical-align: middle; margin-right: 8px; border: 1px solid #454a6b; background: #fff; object-fit: cover; }
+td.gtitre { font-style: italic; }
+td.gacts { font-size: 8pt; white-space: nowrap; }
+tr.gask td { background: #fff7d6 !important; color: #4a3d0a !important; }
+tr.gask td a:not(.button) { color: #0d5e93; }
+/* liste des groupes (groupes.html), comme celle de Muxxu : tableau à gauche, encadré vert (chercher, créer) à droite */
+.glist { display: flex; gap: 16px; align-items: flex-start; margin-top: 6px; }
+.gleft { flex: 1; min-width: 0; background: #fff; border-radius: 5px; padding: 8px 10px; color: #424242; }
+.glisttable { width: 100%; margin-bottom: 4px; }
+.glisttable td { color: #424242; }
+.glisttable td.title a { color: #0b376e; font-weight: bold; text-decoration: none; }
+.glisttable tr:hover td.title a { text-decoration: underline; }
+.glisttable .gtag { margin-right: 4px; }
+.gpager { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 6px 0 2px; font-size: 9pt; font-weight: bold; font-variant: small-caps; color: #0d3d63; }
+.gpager a { color: #0d3d63; text-decoration: none; }
+.gpager span:empty { width: 1em; }
+.gfound { font-size: 9pt; margin: 2px 0 8px; }
+.gfound a { color: #0b376e; }
+.gside { width: 250px; flex: none; box-sizing: border-box; background: #fff; border-radius: 5px; padding: 8px 14px 14px; color: #424242; font-size: 9pt; }
+.gside h2 { margin: 6px 0 4px; padding-bottom: 3px; border-bottom: 1px solid #c7dff0; font-size: 11pt; font-variant: small-caps; color: #0d5e93; }
+.gside p { margin: 0 0 8px; font-size: 9pt; line-height: 1.4; }
+.gside form { display: flex; gap: 6px; align-items: center; margin-bottom: 14px; }
+.gside .field { flex: 1; min-width: 0; }
+.gside a.button { display: inline-block; width: auto; padding: 0 12px; margin: 0; }
+/* mon groupe : une carte à la couleur du groupe */
+.gmine { display: flex; align-items: center; gap: 14px; margin: 6px 0 4px; padding: 10px 14px; background: #fff; border-radius: 5px; color: #424242; font-size: 9pt; }
+.gmine .gmimg { flex: none; width: 72px; height: 72px; border-radius: 6px; border: 1px solid #c7dff0; background: #eff4f9 center / cover no-repeat; }
+.gmine .gmbody .gtag { vertical-align: 2px; }
+.gmine .gmbody { flex: 1; min-width: 0; }
+.gmine .gmname { color: #0d5e93; font: bold 12pt Verdana, sans-serif; font-variant: small-caps; text-decoration: none; }
+.gmine .gmname:hover { text-decoration: underline; }
+.gmine .gmline { margin: 3px 0 6px; }
+.gmine .gmasks { color: #5a3b00; background: #ffd84a; border-radius: 8px; padding: 0 6px; font-weight: bold; text-decoration: none; }
+.gmine .gmshow { font-size: 8pt; }
+.gmine a.button { flex: none; display: inline-block; width: auto; padding: 0 14px; margin: 0; }
+a.button.gred2 { background: #a8382c; }
+@media (max-width: 700px) { .gcols, .glist, .gmine { flex-direction: column; } .gpages, .gside { width: 100%; } }
+/* forum d'un groupe (onglet Forum) : le forum de Kube sous la bannière ; titre du sujet à la place du bandeau */
+.gforum .headforum.gfcrumb { height: 40px; margin: 2px 0 8px; background-size: 100% 100%; }   /* fil « Sujets du groupe › sujet » (forum-view.js) */
+.gforum .gfcrumb ul.titlesforum { margin-top: 5px; right: 240px; }
+.gforum .gfcrumb ul.titlesforum li.last { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gforum .gfcrumb .gfpriv { position: absolute; right: 12px; top: 12px; font-size: 8pt; color: #5a7d99; }
+.forum ul.menuforum li.fclosed { color: #7a7a7a; font-size: 9pt; line-height: 30px; margin-right: 10px; }   /* forum du groupe : sujet verrouillé */
+.forum ul.menuforum li.fclosed img { vertical-align: -2px; }
+/* image du groupe sur sa bannière, à gauche du nom */
+.gbanner .gb .glogo { float: left; width: 52px; height: 52px; margin: 0 10px 0 0; border-radius: 5px; border: 2px solid var(--gc); object-fit: cover; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+.zphotos.zsquare button img { width: 75px; height: 75px; }
+/* page Gérer du groupe : « Toutes mes photos », et la fenêtre qui les montre toutes (défile, miniatures chargées en défilant) */
+.zphotos .zpall { width: 108px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #2f3a52; }
+.zphotos .zpall small { font-weight: normal; opacity: .8; }
+.sitePopup .zpopall { max-height: 55vh; overflow-y: auto; justify-content: center; margin: 0 8px 12px; padding: 4px; }

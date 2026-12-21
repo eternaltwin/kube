@@ -8,6 +8,7 @@ import { rewardsList, gameCfg } from './settings.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
 import { publish } from '../realtime.mjs';
+import { mainTag } from './groupes.mjs';
 
 // ------------------------------------------------------------------ session
 // joueur connecté (ou null) ; un joueur banni, ou dont le mot de passe a changé depuis (players.sess_ver), est déconnecté
@@ -307,7 +308,7 @@ export async function rewardsPay(ctx, p) {
 async function rewardAnnounce(ctx, p, r) {
 	const text = `/succes ${rewardKey(r)}`;
 	const id = await ctx.db.insertId('INSERT INTO chat_messages (channel, zx, zy, player_id, text) VALUES (?, ?, ?, ?, ?)', ['g', null, null, p.id, text]);
-	const m = { id, pid: p.id, author: p.pseudo, admin: false, color: chatColor(p), date: Math.floor(Date.now() / 1000) * 1000, text };
+	const m = { id, pid: p.id, author: p.pseudo, tag: await mainTag(ctx, p), admin: false, color: chatColor(p), date: Math.floor(Date.now() / 1000) * 1000, text };
 	publish({ t: 'chat', ch: 'g', zone: null, m, from: null });
 }
 

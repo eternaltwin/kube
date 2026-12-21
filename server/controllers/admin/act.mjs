@@ -7,6 +7,7 @@ import { lockMe, addTokens, hashPassword, itemsOut } from '../../game/players.mj
 import { invGet, invPut, invOut } from '../../game/anticheat.mjs';
 import { publish } from '../../realtime.mjs';
 import { msgCreate } from '../../game/messages.mjs';
+import { groupsForget } from '../../game/groupes.mjs';
 import { dropPhotoFiles, dropAvatarFile } from '../../game/photos.mjs';
 
 const PSEUDO_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
@@ -151,6 +152,7 @@ async function deletePlayer(ctx, pid) {
 		await ctx.db.q('UPDATE world_edits SET player_id = NULL WHERE player_id = ?', [pid]);
 		await ctx.db.q('UPDATE edit_log SET player_id = NULL WHERE player_id = ?', [pid]);
 		await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);
+		await groupsForget(ctx, pid);   // ses groupes passent à un autre membre
 		await ctx.db.q('DELETE FROM players WHERE id = ?', [pid]);
 	});
 	await dropPhotoFiles(photos);

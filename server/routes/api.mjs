@@ -17,6 +17,8 @@ import * as photos from '../controllers/photos.mjs';
 import * as profile from '../controllers/profile.mjs';
 import * as notifs from '../controllers/notifs.mjs';
 import * as messages from '../controllers/messages.mjs';
+import * as groupes from '../controllers/groupes.mjs';
+import * as groupeForum from '../controllers/groupe-forum.mjs';
 import { etwinAuth, etwinNew, etwinClaim, pendingConfigAdmin } from '../controllers/etwin.mjs';
 import { devLogin, devLoginOn } from '../controllers/devlogin.mjs';
 import * as dashboard from '../controllers/admin/dashboard.mjs';
@@ -79,6 +81,14 @@ const ACTIONS = {
 	// messagerie entre joueurs (enveloppe)
 	msg_list: messages.msgList, msg_thread: messages.msgThread, msg_new: messages.msgNew, msg_reply: messages.msgReply,
 	msg_delete: messages.msgDelete, msg_blocks: messages.msgBlocks, msg_report: messages.msgReport,
+	// groupes de joueurs (pages groupes et groupe, droits de la page Louer)
+	groups: groupes.groupsHome, groups_mine: groupes.groupsMine, group: groupes.groupGet, group_create: groupes.groupCreate,
+	group_join: groupes.groupJoin, group_decline: groupes.groupDecline, group_decide: groupes.groupDecide, group_invite: groupes.groupInvite,
+	group_member: groupes.groupMember, group_leave: groupes.groupLeave, group_pass: groupes.groupPass, group_dissolve: groupes.groupDissolve,
+	group_tag: groupes.groupTag, group_set: groupes.groupSet, group_image: groupes.groupImage, group_home: groupes.groupHome,
+	group_page_save: groupes.groupPageSave, group_page_delete: groupes.groupPageDelete,
+	group_slot: groupes.groupSlot, group_forum: groupeForum.groupForum, group_topic: groupeForum.groupTopic, group_topic_new: groupeForum.groupTopicNew,
+	group_post: groupeForum.groupPost, group_post_edit: groupeForum.groupPostEdit, group_post_delete: groupeForum.groupPostDelete, group_topic_pin: groupeForum.groupTopicPin, group_topic_lock: groupeForum.groupTopicLock, group_vote: groupeForum.groupVote,
 };
 // chaque action admin qui change quelque chose est notée dans le journal des admins (admin_log)
 // (jamais avec un jeton d'accès personnel : seulement connecté au site)

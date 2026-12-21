@@ -458,12 +458,13 @@ export function publish(m) {
 		for (const [ws, c] of clients)
 			if (c.w === 'main' && c.id !== m.by && (c.x === null ? c.adm : Math.hypot(c.x - x0, c.y - y0) < c.editNear)) send(ws, msg);
 	} else if (t === 'chat') {   // message du chat (général, ou d'une zone : seulement les joueurs qui s'y trouvent)
-		const zone = m.zone, src = m.from;
+		const zone = m.zone, src = m.from, to = Array.isArray(m.to) ? new Set(m.to) : null;
 		const msg = JSON.stringify({ t: 'chat', ch: m.ch, zone: zone ?? null, m: m.m ?? null });
 		for (const [ws, c] of clients) {
 			// salon du musée (m) : seulement les visiteurs du musée ; général et zone : seulement le vrai monde
 			if ((c.w === 'museum') !== (m.ch === 'm')) continue;
 			if (m.ch === 'm') { send(ws, msg); continue; }
+			if (m.ch === 'c') { if (to?.has(c.id)) send(ws, msg); continue; }   // groupe : ses membres seulement (m.to, lus par l'API)
 			if (m.ch === 'p') {   // proximité : à 50 zones au plus de la zone de l'auteur
 				if ((c.x !== null && zone && Math.abs(Math.floor(c.x / 32) - zone[0]) <= CHAT_PROX && Math.abs(Math.floor(c.y / 32) - zone[1]) <= CHAT_PROX)
 					|| c.id === (m.m || {}).pid) send(ws, msg);

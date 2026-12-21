@@ -518,8 +518,8 @@ if (requireRegistered()) {
 		for (const r of (mzr && mzr.rentals) || [])
 			if (r.until > Date.now() && !have.has(r.zx + ',' + r.zy)) rentals.push({ ...r, rights: [], anon: true });
 		const mine = rentals.filter(r => !r.anon && (!r.ownerId || r.ownerId === w.id));
-		// zones partagées : des droits à mon nom, ou à « Mes amis » si je suis un ami Eternaltwin du locataire (r.friend)
-		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && ((r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo) || r.friend));
+		// zones partagées : des droits à mon nom, à un de mes groupes (r.grp), ou à « Mes amis » si je suis un ami Eternaltwin du locataire (r.friend)
+		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && ((r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo) || r.friend || r.grp));
 		const isMine = new Set(mine), isShared = new Set(shared);
 		// zones d'un autre joueur où j'ai le droit de dormir : en orange (contour, point, étiquette, bouton)
 		const sleepOk = r => isShared.has(r) && zoneRight(r, w, 'sleep');

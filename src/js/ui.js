@@ -293,8 +293,7 @@ export class UI {
 			const left = Math.max(0, Math.floor((rent.until - Date.now()) / 1000));
 			const w = loadWallet(), owner = rent.owner || g.pseudo;
 			// bouton Gérer : pour le locataire, et pour les joueurs à qui il a donné le droit « Gérer »
-			const mine = !rent.ownerId || rent.ownerId === w.id
-				|| (rent.rights || []).some(r => r.manage && (r.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
+			const mine = !rent.ownerId || rent.ownerId === w.id || zoneRight(rent, w, 'manage');
 			// temps restant : pour le locataire et les joueurs qui ont le droit de gérer ou de dormir dans la zone, pas pour les visiteurs
 			const sees = mine || zoneRight(rent, w, 'sleep');
 			const time = rentTime(left);

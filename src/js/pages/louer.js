@@ -60,6 +60,10 @@ if (requireRegistered()) {
 	let myPhotos = null;   // mes photos prises dans cette zone (promesse, voir render)
 	// amis Eternaltwin (etwin_friends : { on, linked, friends }), demandés une fois quand la page montre les droits ; null avant
 	let friendsInfo = null, friendsAsked = false;
+	// mon groupe (groups_mine : liste d'un groupe au plus), pour lui donner des droits ; null avant la réponse
+	let myGroups = null;
+	const isGroup = p => /^#\d+$/.test(p.name || '');
+	const groupName = p => p.tag ? `<span class="gtag">${esc(p.tag)}</span> <b>${esc(p.gname)}</b>` : '<i>Groupe dissous</i> <small>(à retirer)</small>';
 	const friendsRow = (r, mine) => {
 		const g = (r.rights || []).find(x => x.name === FRIENDS);
 		if (!g && !(friendsInfo && friendsInfo.on)) return '';   // serveur sans amis Eternaltwin, et pas de ligne enregistrée
@@ -86,7 +90,7 @@ if (requireRegistered()) {
 		// Sa propre zone se gère (et se prolonge) de partout.
 		const mine = active && (!r.ownerId || r.ownerId === w.id);
 		// droit « Gérer » donné par le locataire : on gère et on prolonge la zone comme lui (sauf « Gérer » et la fiche publique)
-		const manager = active && !mine && (r.rights || []).some(g => g.manage && (g.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
+		const manager = active && !mine && zoneRight(r, w, 'manage');   // à son nom ou à un de ses groupes
 		const here = s.px === null ? null : [Math.floor(s.px / ZONE), Math.floor(s.py / ZONE)];
 		if (!mine && !manager && !w.admin && (!here || Math.max(Math.abs(here[0] - zx), Math.abs(here[1] - zy)) > 1)) {
 			box.innerHTML = `<p class="text">On ne loue pas une zone à distance : pour voir cette zone et la louer, il faut être <b>dessus</b> dans le jeu,
@@ -115,7 +119,9 @@ if (requireRegistered()) {
 		if (active && net.logged && !friendsAsked) {
 			friendsAsked = true;
 			api('etwin_friends').then(f => { friendsInfo = f; render(); }, () => { });
+			api('groups_mine').then(g => { myGroups = g.groups; render(); }, () => { });
 		}
+		const groupsFree = (myGroups || []).filter(g => !(r && (r.rights || []).some(x => x.name === g.line)));
 		const locked = (p, k) => manager && (k === 'manage' || !!p.manage);
 		if (active) {
 			const until = `jusqu'au <b>${dateTime(r.until)}</b>${r.exile ? ' — exil' : ''}`;
@@ -132,14 +138,20 @@ if (requireRegistered()) {
 				${manager ? '' : `<tr><th>Confidentialité</th><td><label><input type="checkbox" id="zsecret"${r.secret ? ' checked' : ''}> Zone secrète : ni son nom ni le vôtre sur la carte des autres joueurs et sur votre fiche publique</label></td></tr>`}
 				<tr><th></th><td><a href="#" class="button" id="zsave">Enregistrer</a></td></tr></table>
 				<h2 class="zsec">Droits sur la zone</h2>
-				<table class="table" id="rights"><tr><th>Joueur</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>
-				${(r.rights || []).map((p, i) => p.name === '*' || p.name === FRIENDS ? '' : `<tr><td>${esc(p.name)}</td>
+				<table class="table" id="rights"><tr><th>Joueur ou groupe</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>
+				${(r.rights || []).map((p, i) => p.name === '*' || p.name === FRIENDS || isGroup(p) ? '' : `<tr><td>${esc(p.name)}</td>
 					${RIGHTS.map(k => `<td><input type="checkbox" data-i="${i}" data-k="${k}"${p[k] ? ' checked' : ''}${locked(p, k) ? ' disabled' : ''}></td>`).join('')}
 					<td>${locked(p) ? '' : `<a href="#" data-del="${i}"><img src="img/icons/suppr.gif" alt="Retirer"></a>`}</td></tr>`).join('')}
 				<tr class="everyone" title="Tous les joueurs, sauf ceux de la liste au-dessus (leur ligne passe avant). Dormir et Gérer se donnent joueur par joueur."><td><i>Tout le monde</i></td>
 					${['put', 'take'].map(k => `<td><input type="checkbox" data-all="${k}"${(r.rights || []).some(g => g.name === '*' && g[k]) ? ' checked' : ''}></td>`).join('')}
 					<td>–</td><td>–</td><td></td></tr>
 				${net.logged ? friendsRow(r, !manager) : ''}
+				${(r.rights || []).map((p, i) => !isGroup(p) ? '' : `<tr class="grow" title="Tous les membres du groupe, même ceux qui entreront plus tard. La ligne d'un joueur passe avant celle de son groupe."><td>${groupName(p)}</td>
+					${RIGHTS.map(k => `<td><input type="checkbox" data-i="${i}" data-k="${k}"${p[k] ? ' checked' : ''}${locked(p, k) ? ' disabled' : ''}></td>`).join('')}
+					<td>${locked(p) ? '' : `<a href="#" data-del="${i}"><img src="img/icons/suppr.gif" alt="Retirer"></a>`}</td></tr>`).join('')}
+				${groupsFree.length ? `<tr class="grow"><td title="Mon groupe : ses ${groupsFree[0].n} membres reçoivent ces droits">${groupName({ tag: groupsFree[0].tag, gname: groupsFree[0].name })}</td>
+					<td><input type="checkbox" id="gput" checked></td><td><input type="checkbox" id="gtake" checked></td><td><input type="checkbox" id="gsleep"></td><td><input type="checkbox" id="gmanage"${manager ? ' disabled' : ''}></td>
+					<td><a href="#" class="button" id="gadd" style="width:70px">Ajouter</a></td></tr>` : ''}
 				<tr><td><input id="rname" maxlength="20" placeholder="Pseudo du joueur" style="width:130px" autocomplete="off"></td>
 					<td><input type="checkbox" id="rput" checked></td><td><input type="checkbox" id="rtake" checked></td><td><input type="checkbox" id="rsleep"></td>
 					<td><input type="checkbox" id="rmanage"${manager ? ' disabled' : ''}></td>
@@ -202,8 +214,14 @@ if (requireRegistered()) {
 		if (add) add.onclick = e => {
 			e.preventDefault();
 			const n = document.getElementById('rname').value.trim();
-			if (!n || n === '*' || n === FRIENDS) return;
+			if (!n || n === '*' || n === FRIENDS || n.startsWith('#')) return;
 			upd(list => list.push({ name: n.slice(0, 20), put: document.getElementById('rput').checked, take: document.getElementById('rtake').checked, sleep: document.getElementById('rsleep').checked, manage: !manager && document.getElementById('rmanage').checked }));
+		};
+		const gadd = document.getElementById('gadd');
+		if (gadd) gadd.onclick = e => {
+			e.preventDefault();
+			const g = groupsFree[0];
+			upd(list => list.push({ name: g.line, tag: g.tag, gname: g.name, put: document.getElementById('gput').checked, take: document.getElementById('gtake').checked, sleep: document.getElementById('gsleep').checked, manage: !manager && document.getElementById('gmanage').checked }));
 		};
 		const rname = document.getElementById('rname');
 		if (rname) {

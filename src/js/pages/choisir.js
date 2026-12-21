@@ -82,7 +82,7 @@ else if (requireRegistered()) {
 		if (r.ownerId && r.ownerId !== w.id && !zoneRight(r, w, 'sleep')) continue;
 		const [zx, zy] = k.split(',').map(Number);
 		const mine = !r.ownerId || r.ownerId === w.id;
-		const manager = mine || (r.rights || []).some(g => g.manage && (g.name || '').toLowerCase() === (w.pseudo || '').toLowerCase());
+		const manager = mine || zoneRight(r, w, 'manage');
 		// temps restant : « 20j 23h » (moins d'un jour : « 5h 03min »)
 		const ms = r.until - Date.now(), d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mn = Math.floor(ms / 60000) % 60;
 		const left = d ? `${d}j ${h}h` : `${h}h ${String(mn).padStart(2, '0')}min`;

@@ -481,7 +481,8 @@ export class Game {
 			this.others.set(id, o);
 		}
 		// le pseudo dans un span : la couleur (arc-en-ciel : dégradé dans les lettres) sans toucher au fond sombre de l'étiquette
-		if (o.pseudo !== pseudo) { o.pseudo = pseudo; o.tag.replaceChildren(Object.assign(document.createElement('span'), { textContent: pseudo })); o.nc = undefined; }
+		// (le tag du groupe, s'il y en a un, dans un autre span devant : voir paintName)
+		if (o.pseudo !== pseudo) { o.pseudo = pseudo; o.tag.replaceChildren(Object.assign(document.createElement('span'), { textContent: pseudo })); o.nc = undefined; o.gt = undefined; }
 		if (o.admin !== !!admin) { o.admin = !!admin; o.nc = undefined; }
 		o.tag.classList.toggle('admin', !!admin);   // pseudo des administrateurs en rouge
 		this.paintName(o);
@@ -507,10 +508,12 @@ export class Game {
 					const o = this.others.get(i);
 					if (o) Object.assign(o, avatarLook(i, a));
 				}
-				// couleur du pseudo (points de récompenses) : le nom au-dessus de chaque joueur demandé, blanc s'il n'en a pas
+				// couleur du pseudo (points de récompenses) : le nom au-dessus de chaque joueur demandé, blanc s'il n'en a pas ;
+				// tag de son groupe principal devant
 				for (const i of ids) {
 					const c = (r.colors || {})[i], o = this.others.get(i);
 					(this.nameColors ??= new Map()).set(i, c || '');
+					(this.nameTags ??= new Map()).set(i, (r.tags || {})[i] || '');
 					if (o) this.paintName(o);
 				}
 			}, () => { });   // erreur : réessayé une minute plus tard
@@ -519,10 +522,16 @@ export class Game {
 
 	// couleur du pseudo au-dessus d'un joueur : #rrggbb, « gold » ou « rainbow » (classes de port.css), comme au chat
 	paintName(o) {
+		const t = (this.nameTags ??= new Map()).get(o.id) || '';
+		if (o.gt !== t) {
+			o.gt = t;
+			o.tag.querySelector('.gt')?.remove();
+			if (t) o.tag.prepend(Object.assign(document.createElement('span'), { className: 'gt', textContent: `[${t}]` }));
+		}
 		const c = o.admin ? '' : (this.nameColors ??= new Map()).get(o.id) || '';   // un admin reste en rouge
 		if (o.nc === c) return;
 		o.nc = c;
-		const sp = o.tag.firstChild;
+		const sp = o.tag.lastChild;
 		if (!sp) return;
 		sp.className = c === 'gold' || c === 'rainbow' ? c : '';
 		sp.style.color = /^#[0-9a-f]{6}$/i.test(c) ? c : '';

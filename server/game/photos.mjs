@@ -1,6 +1,6 @@
-// Photos et avatars des joueurs : dans le stockage S3 s'il est rempli (core/s3.mjs), sinon en base (tables photo_files et
-// avatar_files) ; jamais sur le disque, qu'un hébergeur peut vider à chaque mise en ligne. Servis par uploadsHandler aux adresses
-// uploads/photos/... et uploads/avatars/...
+// Photos et avatars des joueurs, bannières des groupes : dans le stockage S3 s'il est rempli (core/s3.mjs), sinon en base (tables
+// photo_files, avatar_files, groupe_banners et groupe_logos) ; jamais sur le disque, qu'un hébergeur peut vider à chaque mise en
+// ligne. Servis par uploadsHandler aux adresses uploads/photos/..., uploads/avatars/..., uploads/banners/... et uploads/logos/...
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -59,6 +59,8 @@ export async function writeFileAtomic(file, data) {
 // dans le S3 : photos/<id>.jpg, photos/<id>_t.jpg (miniature), avatars/<joueur>.jpg. Celles restées en base d'avant le S3 restent
 // lisibles jusqu'à ce que moveImagesToS3 les y ait recopiées.
 const photoObj = (id, thumb) => `photos/${id}${thumb ? '_t' : ''}.jpg`, avatarObj = pid => `avatars/${pid}.jpg`;
+// images d'un groupe envoyées par son chef : bannière (banners) et image du groupe (logos), chacune dans sa table
+const GROUP_IMAGES = { banners: 'groupe_banners', logos: 'groupe_logos' }, groupObj = (kind, gid) => `${kind}/${gid}.jpg`;
 
 // dans la transaction qui crée la photo : si l'envoi échoue, la photo n'est pas créée
 export async function savePhotoFiles(db, id, img, thumb) {
@@ -72,6 +74,16 @@ export async function saveAvatarFile(db, pid, img) {
 	if (!s3On) return db.upsert('avatar_files', { player_id: pid, img }, ['player_id'], ['img']);
 	await s3Put(avatarObj(pid), img);
 	await db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);   // l'ancien, pas encore recopié : il ne doit plus revenir
+}
+// image d'un groupe envoyée par son chef (kind : banners ou logos)
+export async function saveGroupImage(db, kind, gid, img) {
+	if (!s3On) return db.upsert(GROUP_IMAGES[kind], { groupe_id: gid, img }, ['groupe_id'], ['img']);
+	await s3Put(groupObj(kind, gid), img);
+	await db.q(`DELETE FROM ${GROUP_IMAGES[kind]} WHERE groupe_id = ?`, [gid]);
+}
+export async function dropGroupImage(db, kind, gid) {
+	await db.q(`DELETE FROM ${GROUP_IMAGES[kind]} WHERE groupe_id = ?`, [gid]);
+	if (s3On) await s3Delete(groupObj(kind, gid)).catch(e => console.error('Kube : image', kind, 'du groupe', gid, ':', e.message));
 }
 // après l'effacement en base (photo_files, avatar_files) : effacées aussi du S3. Un échec est noté, sans bloquer la suppression.
 export async function dropPhotoFiles(ids) {
@@ -101,7 +113,7 @@ export async function moveImagesToS3() {
 		const h = await s3Head(obj);
 		if (!h || h.size !== data.length || h.etag !== md5(data)) throw new Error(`${obj} relu différent après sa recopie`);
 	};
-	let photos = 0, avatars = 0;
+	let photos = 0, avatars = 0, banners = 0;
 	try {
 		for (let rows; (rows = (await pool.query('SELECT photo_id, img, thumb FROM photo_files ORDER BY photo_id LIMIT 50')).rows).length;)
 			for (const r of rows) {
@@ -116,14 +128,21 @@ export async function moveImagesToS3() {
 				await pool.query('DELETE FROM avatar_files WHERE player_id = $1 AND img = $2', [r.player_id, r.img]);
 				avatars++;
 			}
+		for (const [kind, table] of Object.entries(GROUP_IMAGES))
+			for (let rows; (rows = (await pool.query(`SELECT groupe_id, img FROM ${table} ORDER BY groupe_id LIMIT 50`)).rows).length;)
+				for (const r of rows) {
+					await copy(groupObj(kind, r.groupe_id), r.img, true);
+					await pool.query(`DELETE FROM ${table} WHERE groupe_id = $1 AND img = $2`, [r.groupe_id, r.img]);
+					banners++;
+				}
 	} catch (e) {
 		console.error(`Kube : recopie des images dans le S3 arrêtée (reprise au prochain démarrage) : ${e.message}`);
 	}
-	if (photos || avatars) console.log(`Kube : ${photos} photo(s) et ${avatars} avatar(s) recopiés de la base dans le S3.`);
+	if (photos || avatars || banners) console.log(`Kube : ${photos} photo(s), ${avatars} avatar(s) et ${banners} image(s) de groupe recopiés de la base dans le S3.`);
 }
 
 // ------------------------------------------------------------------ images servies
-const PHOTO_URL = /^\/photos\/(\d{1,9})(?:\.([0-9a-f]{20}))?(_t)?\.jpg$/, AVATAR_URL = /^\/avatars\/(\d{1,9})\.jpg$/;
+const PHOTO_URL = /^\/photos\/(\d{1,9})(?:\.([0-9a-f]{20}))?(_t)?\.jpg$/, AVATAR_URL = /^\/avatars\/(\d{1,9})\.jpg$/, GROUP_URL = /^\/(banners|logos)\/(\d{1,9})\.jpg$/;
 function sendJpeg(req, res, data, open) {
 	res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': open ? 'public, max-age=86400' : 'private, no-store' });
 	res.send(data);   // ETag fait par express : une image déjà dans le cache du navigateur n'est pas renvoyée (304)
@@ -145,6 +164,11 @@ export async function uploadsHandler(req, res, next) {
 		m = AVATAR_URL.exec(req.path);
 		if (m) {
 			const data = await imageBytes(avatarObj(+m[1]), 'SELECT img AS data FROM avatar_files WHERE player_id = $1', +m[1]);
+			return data ? sendJpeg(req, res, data, true) : res.status(404).end();
+		}
+		m = GROUP_URL.exec(req.path);
+		if (m) {
+			const data = await imageBytes(groupObj(m[1], +m[2]), `SELECT img AS data FROM ${GROUP_IMAGES[m[1]]} WHERE groupe_id = $1`, +m[2]);
 			return data ? sendJpeg(req, res, data, true) : res.status(404).end();
 		}
 		res.status(404).end();

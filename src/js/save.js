@@ -122,13 +122,14 @@ export async function pushState({ keepalive = false, menu = false } = {}) {
 	catch (e) { lastSent = ''; pushError = e && e.message || ''; return false; }   // échec : on renverra
 }
 // droit k (put, take, sleep, manage) du joueur w (portefeuille) dans la zone louée r d'un autre, comme le serveur
-// (game/zones.mjs, rentalRight) : sa ligne à lui d'abord ; sinon « Mes amis » (r.friend : ses droits d'ami Eternaltwin du
-// locataire, calculés par le serveur) et « Tout le monde » (poser et prendre seulement)
+// (game/zones.mjs, rentalRight) : sa ligne à lui d'abord ; sinon ses groupes (r.grp), « Mes amis » (r.friend : ses droits d'ami
+// Eternaltwin du locataire) — tous deux calculés par le serveur — et « Tout le monde » (poser et prendre seulement)
 export const FRIENDS = '@amis';
 export function zoneRight(r, w, k) {
 	const me = (w.pseudo || '').toLowerCase(), list = r.rights || [];
 	const g = list.find(x => x && x.name !== '*' && x.name !== FRIENDS && (x.name || '').toLowerCase() === me);
 	if (g) return !!g[k];
+	if (r.grp && r.grp[k]) return true;   // « Gérer » aussi : il se donne à un groupe
 	if (k !== 'manage' && r.friend && r.friend[k]) return true;
 	return (k === 'put' || k === 'take') && list.some(x => x && x.name === '*' && x[k]);
 }

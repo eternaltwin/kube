@@ -189,7 +189,7 @@ export async function forumNew(ctx) {
 // définitif (sinon on voterait au hasard pour voir les résultats, puis on changerait).
 const POLL_MAX = 10, POLL_DAYS = [0, 1, 7, 30];
 const pollText = (v, max) => cleanText(mbSubstr(trim(str(v)), 0, max));
-function pollIn(p) {
+export function pollIn(p) {
 	if (!p || typeof p !== 'object') return null;
 	const question = pollText(p.question, 120);
 	const options = [...new Set((Array.isArray(p.options) ? p.options : []).map(o => pollText(o, 80)).filter(Boolean))];
@@ -199,12 +199,13 @@ function pollIn(p) {
 	const days = POLL_DAYS.includes(Number(p.days)) ? Number(p.days) : 7;
 	return { question, options, multi: p.multi ? 1 : 0, hide: p.hide ? 1 : 0, days };
 }
-async function pollSave(ctx, tid, p) {
+export async function pollSave(ctx, tid, p) {
 	await ctx.db.q(`INSERT INTO forum_polls (thread_id, question, options, multi, hide_results, ends_at)
 		VALUES (?, ?, ?, ?, ?, ${p.days ? `(now() AT TIME ZONE 'utc') + INTERVAL '${p.days} days'` : 'NULL'})`, [tid, p.question, jencDb(p.options), p.multi, p.hide]);
 }
-// sondage du sujet pour ce joueur (null : pas de sondage) ; counts absent tant que les résultats sont masqués pour lui
-async function pollOut(ctx, tid, me) {
+// sondage du sujet pour ce joueur (null : pas de sondage) ; counts absent tant que les résultats sont masqués pour lui.
+// frozen : sujet verrouillé (forum d'un groupe), le sondage est fini
+export async function pollOut(ctx, tid, me, frozen = false) {
 	const p = await ctx.db.one(`SELECT question, options, multi, hide_results, ends_at, ends_at <= (now() AT TIME ZONE 'utc') AS ended FROM forum_polls WHERE thread_id = ?`, [tid]);
 	if (!p) return null;
 	const options = jdec(p.options), counts = options.map(() => 0);
@@ -212,7 +213,7 @@ async function pollOut(ctx, tid, me) {
 		if (v.choice < counts.length) counts[v.choice] = Number(v.n);
 	const voters = Number(await ctx.db.val('SELECT COUNT(DISTINCT player_id) FROM forum_votes WHERE thread_id = ?', [tid]));
 	const mine = me ? (await ctx.db.all('SELECT choice FROM forum_votes WHERE thread_id = ? AND player_id = ? ORDER BY choice', [tid, me.id])).map(v => v.choice) : [];
-	const ended = !!p.ended && p.ended !== '0';
+	const ended = frozen || (!!p.ended && p.ended !== '0');
 	return {
 		question: p.question, options, voters, mine, multi: !!Number(p.multi), final: !!Number(p.hide_results), ended, ends: p.ends_at ? ts(p.ends_at) : null,
 		...(Number(p.hide_results) && !ended && !mine.length ? { hidden: true } : { counts }),
@@ -225,6 +226,10 @@ export async function forumVote(ctx) {
 	const p = await ctx.db.one(`SELECT f.options, f.multi, f.hide_results, f.ends_at <= (now() AT TIME ZONE 'utc') AS ended FROM forum_polls f
 		JOIN forum_threads t ON t.id = f.thread_id AND t.hidden = 0 WHERE f.thread_id = ?`, [tid]);
 	if (!p) fail('Ce sondage n\'existe pas (ou plus).');
+	return { ok: true, poll: await pollVote(ctx, me, tid, p) };
+}
+// vote d'un joueur au sondage p (options, multi, hide_results, ended) du sujet tid ; renvoie le sondage à jour
+export async function pollVote(ctx, me, tid, p) {
 	if (p.ended && p.ended !== '0') fail('Ce sondage est terminé.');
 	const n = jdec(p.options).length;
 	const choices = [...new Set((Array.isArray(ctx.in.choices) ? ctx.in.choices : []).map(Number))].filter(c => Number.isInteger(c) && c >= 0 && c < n);
@@ -235,7 +240,7 @@ export async function forumVote(ctx) {
 		await ctx.db.q('DELETE FROM forum_votes WHERE thread_id = ? AND player_id = ?', [tid, me.id]);
 		for (const c of choices) await ctx.db.q('INSERT INTO forum_votes (thread_id, player_id, choice) VALUES (?, ?, ?)', [tid, me.id, c]);
 	});
-	return { ok: true, poll: await pollOut(ctx, tid, me) };
+	return pollOut(ctx, tid, me);
 }
 
 export async function forumReply(ctx) {

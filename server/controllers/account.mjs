@@ -16,6 +16,7 @@ import {
 import { jpegData, jpegSize, saveAvatarFile, dropAvatarFile } from '../game/photos.mjs';
 import { notifCount } from '../game/notifs.mjs';
 import { etwinPending, pendingConfigAdmin } from './etwin.mjs';
+import { groupBrief } from '../game/groupes.mjs';
 
 const PSEUDO_RE = /^[A-Za-z0-9À-ÖØ-öø-ÿ_-]{3,20}$/u;   // lettres latines : pas de « а » cyrillique qui imite un pseudo existant
 
@@ -43,7 +44,10 @@ export async function meAction(ctx) {
 	await traceSeen(ctx, p);
 	return { ...(await accountOut(ctx, p)), ...(maintenance ? { maintenanceOn: true } : {}), etwin, etwinLinked: p.etwin_id !== null, announce, ...forumEt(), ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }),
 		// admins : photos retenues à modérer (pastille du lien Admin)
-		...(p.is_admin ? { modPhotos: int(await heldCount(ctx.db)) } : {}) };
+		...(p.is_admin ? { modPhotos: int(await heldCount(ctx.db)) } : {}),
+		// chef ou adjoint d'un groupe : demandes d'entrée à lire (pastille du lien Groupes)
+		// son groupe (Ma page ; lien « Groupes » de la barre du haut : réglage « directement à mon groupe ») et les demandes qui y attendent
+		...(p.is_guest ? {} : await groupBrief(ctx, p.id).then(b => ({ group: b.group, groupAsks: b.asks }))) };
 }
 
 export async function register(ctx) {

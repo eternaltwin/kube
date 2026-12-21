@@ -1,6 +1,6 @@
 // Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON } from '../save.js';
+import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight } from '../save.js';
 import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
@@ -42,6 +42,10 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	if (P) s.discovered = { length: s.discovered };   // le serveur n'envoie que le nombre de zones découvertes
 	document.getElementById('pseudo').textContent = w.pseudo;
 	document.getElementById('since').textContent = new Date(s.created).toLocaleDateString('fr-FR');
+	// son groupe : sur sa fiche, au-dessus de ses locations ; sur Ma page, sous le bouton « Réglages » (le sien : donné avec le compte, site.js)
+	const g = P ? P.group : net.group;
+	if (g) (P ? document.getElementById('pos').previousElementSibling : document.getElementById('settingslink')).insertAdjacentHTML(P ? 'beforebegin' : 'afterend',
+		`<h2${P ? '' : ' class="plgrouph"'}>Groupe</h2><p class="plgroup"><a href="groupe?t=${encodeURIComponent(g.tag)}">${esc(g.name)}</a></p>`);
 	// points de récompenses, avec le kube de la couleur du pseudo (comme au forum) ; un admin a ses points, sans kube
 	// (ligne « Points » en tête des statistiques, remplie plus bas : ici pour un autre joueur, à la réponse de « rewards » pour soi)
 	const ptsLine = (pts, color, name, admin) => { const c = document.getElementById('ptsline'); c.innerHTML = (admin ? '' : kubeColor(color, name)) + fmtPts(pts); c.closest('tr').style.display = ''; };
@@ -98,9 +102,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		document.getElementById('pos').innerHTML = (s.px === null ? 'Pas encore arrivé dans le monde.' : `Zone [${Math.floor(s.px / 32)}][${Math.floor(s.py / 32)}]`)
 			+ '<br><small style="font-size:8pt;opacity:.75">Visible uniquement par vous.</small>';
 		// mes zones louées (et celles que je gère) sous la position : un clic ouvre la page de gestion (louer)
-		const me = (w.pseudo || '').toLowerCase();
-		const mine = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now() && (!r.ownerId || r.ownerId === w.id
-			|| (r.rights || []).some(g => g.manage && (g.name || '').toLowerCase() === me)))
+		const mine = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now() && (!r.ownerId || r.ownerId === w.id || zoneRight(r, w, 'manage')))
 			.sort((a, b) => a[1].until - b[1].until);
 		if (mine.length) {
 			const box = document.getElementById('myzones');

@@ -55,12 +55,15 @@ export async function looks(ctx) {
 	const ids = [...new Set(vals(ctx.in.ids).map(int).filter(i => i > 0))].slice(0, 60);
 	const res = {};
 	const colors = {};   // couleur du pseudo (débloquée par les points de récompenses) : le nom au-dessus du joueur
-	if (ids.length) for (const r of await ctx.db.all('SELECT id, items, is_admin, chat_color, rewards_paid FROM players WHERE id = ANY(?::int[])', [ids])) {
+	const tags = {};     // tag de son groupe principal, devant le nom
+	if (ids.length) for (const r of await ctx.db.all(`SELECT p.id, p.items, p.is_admin, p.chat_color, p.rewards_paid, gr.tag FROM players p
+		LEFT JOIN groupes gr ON gr.id = p.groupe_main WHERE p.id = ANY(?::int[])`, [ids])) {
 		const items = jdec(r.items, {});
 		res[r.id] = lookOut(isObj(items) ? items : {});
 		const c = chatColor(r); if (c) colors[r.id] = c;
+		if (r.tag) tags[r.id] = r.tag;
 	}
-	return { ok: true, looks: res, colors };
+	return { ok: true, looks: res, colors, tags };
 }
 
 export async function buy(ctx) {
