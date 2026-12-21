@@ -1,6 +1,6 @@
 // Panneau d'administration de Kube (admin.html, dans l'habillage du site) : tableau de bord, joueurs (fiche + actions), carte des positions, modération.
 // Toutes les données viennent de l'API, actions admin_* (server/controllers/admin/, réservées aux comptes administrateurs).
-import { api } from './net.js';
+import { api as apiNet } from './net.js';
 import { NAMES, LABELS, B as BLK, buildBlockTable, blockMapColors } from './blocks.js';
 import { loadAtlas } from './site.js';
 import { REWARDS, SHOP, formatPost, COLLECTION } from './save.js';
@@ -9,6 +9,14 @@ import { esc } from './text.js';
 import { formatTools, bindFormatTools, announceHtml } from './site.js';
 import { SMILEY_BAR, smileySrc } from './save.js';
 import { patchnoteBody } from './patchnote.js';
+
+// réponses d'un onglet quitté : jamais rendues (elles réécrivaient la page de l'onglet ouvert entre-temps)
+let gen = 0;
+const never = () => new Promise(() => { });
+function api(...a) {
+	const g = gen;
+	return apiNet(...a).then(r => g === gen ? r : never(), e => g === gen ? Promise.reject(e) : never());
+}
 
 const main = document.getElementById('main');
 const tip = document.getElementById('tip');
@@ -66,6 +74,7 @@ try {
 const TABS = { dashboard, players, map, photos, moderation, cheats, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
 let stopTab = null;
 function route() {
+	gen++;
 	const tab = (location.hash.slice(1).split('/')[0]) || 'dashboard';
 	document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
 	if (stopTab) { stopTab(); stopTab = null; }
