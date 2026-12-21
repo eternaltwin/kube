@@ -26,16 +26,25 @@ const STAT_KEYS = new Set(TW_STATS.map(s => s[0])), GAIN_KEYS = new Set(TW_GAINS
 
 // players.twinoid -> { name, points, stats, gains } pour la fiche, ou null
 const statName = k => TW_STATS.find(s => s[0] === k)[1];
+const twRead = v => { const t = jdec(v ?? null, null); return isObj(t) && isObj(t.stats) ? t : null; };
+const gainsOf = t => TW_GAINS.filter(g => Array.isArray(t.gains) && t.gains.includes(g[0]));
+const pointsOf = got => Math.round(got.reduce((n, g) => n + g[3], 0) * 1000 / 49);
 export function twinoidOut(v) {
-	const t = jdec(v ?? null, null);
-	if (!isObj(t) || !isObj(t.stats)) return null;
-	const got = TW_GAINS.filter(g => Array.isArray(t.gains) && t.gains.includes(g[0]));
+	const t = twRead(v);
+	if (!t) return null;
+	const got = gainsOf(t);
 	return {
 		name: str(t.name).slice(0, 40),
-		points: Math.round(got.reduce((n, g) => n + g[3], 0) * 1000 / 49),
+		points: pointsOf(got),
 		stats: TW_STATS.filter(([k]) => Object.hasOwn(t.stats, k)).map(([k, label, icon]) => ({ label, icon, n: int(t.stats[k]) })),
 		gains: got.map(([, k, n, , icon, title]) => ({ label: `${statName(k)} ×${n.toLocaleString('fr-FR')}`, ...(icon ? { icon } : { title }) })),
 	};
+}
+
+// classement (profile.mjs) : { n: points, tie: compteurs dans l'ordre de Twinoid, pour départager les ex aequo }, ou null
+export function twinoidRank(v) {
+	const t = twRead(v);
+	return t && { n: pointsOf(gainsOf(t)), tie: TW_STATS.map(([k]) => int(t.stats[k] ?? 0)) };
 }
 
 export class TwinoidError extends Error {

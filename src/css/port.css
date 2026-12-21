@@ -933,6 +933,8 @@ table.plsheet td.info3 a.button { margin: 0 0 8px 0; }
 .rkhead { font-weight: bold; font-size: 13pt; color: #0b376e; display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
 .rkhead img { width: 32px; height: 32px; image-rendering: pixelated; }
 .rkhead small { font-weight: normal; font-size: 9pt; margin-left: auto; }
+/* logo Twinoid (32 px, marges transparentes) : agrandi pour avoir la taille des autres icônes (16 px doublés), sans pixeliser */
+.rkcats img[src$="twinoid.png"], .rkhead img[src$="twinoid.png"] { image-rendering: auto; transform: scale(1.15); }
 table.ranking { border-collapse: collapse; width: 100%; }
 table.ranking td { padding: 3px 6px; color: #0b376e; font-size: 10pt; border-top: 1px solid rgba(69,74,107,.35); vertical-align: middle; }
 table.ranking .num { text-align: right; white-space: nowrap; font-weight: bold; }
