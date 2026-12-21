@@ -429,6 +429,8 @@ CREATE TABLE IF NOT EXISTS msg_threads (
 	last_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
 );
 CREATE INDEX IF NOT EXISTS msg_threads_by ON msg_threads (created_by, created_at);
+-- discussion avec le staff (« Contacter le staff », messagerie) : le joueur et les admins ; msg_posts.as_admin = 2 : signé « Modération »
+ALTER TABLE msg_threads ADD COLUMN IF NOT EXISTS staff SMALLINT NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS msg_members (
 	thread_id INTEGER NOT NULL,
 	player_id INTEGER NOT NULL,

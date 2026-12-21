@@ -1,6 +1,8 @@
 // Page « Messagerie » (messages.html), refaite d'après le mailer de Muxxu : boîte de réception (discussions, les non lues en gras),
 // une discussion (messages à la suite, réponse), nouveau message (à un ou plusieurs joueurs), joueurs bloqués ; « Signaler » un
-// message pour la modération. Adresses : messages, messages?page=2, messages?t=12, messages?ecrire=1&a=Pseudo, messages?bloques=1.
+// message pour la modération ; « Le staff de Kube » (Nouveau message) : discussion avec les admins, qui répondent sous leur pseudo
+// ou au nom de « Modération ». Adresses : messages, messages?page=2, messages?t=12, messages?ecrire=1&a=Pseudo, messages?ecrire=1&staff=1,
+// messages?bloques=1.
 // Serveur : server/controllers/messages.mjs (actions msg_*).
 import { siteChrome, requireRegistered, sitePopup, formatTools, bindFormatTools, net, api, userPage, siteReady, prefetch } from '../site.js';
 import { SMILEY_BAR, smileySrc, formatPost, previewPost } from '../save.js';
@@ -24,7 +26,10 @@ const date = d => {
 	if (t.toDateString() === new Date(now - 864e5).toDateString()) return `Hier, ${time}`;
 	return t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(t.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }) + `, ${time}`;
 };
-const who = (name, id) => name === 'Administration' ? '<b class="admin">Administration</b>' : `<a href="${userPage(name, id)}">${esc(name)}</a>`;
+const TEAM = ['Administration', 'Modération', 'Staff de Kube'];   // noms de l'équipe (server/game/messages.mjs) : pas de fiche, pas de blocage
+// réponse au nom de la Modération : comme sur le forum (logo du jeu, étoile dorée, nom en bleu)
+const isMod = p => p.admin && p.author === 'Modération';
+const who = (name, id) => TEAM.includes(name) ? `<b class="admin">${name}</b>` : `<a href="${userPage(name, id)}">${esc(name)}</a>`;
 const oops = e => sitePopup(`<p>${esc(e.message)}</p>`);
 const smileys = id => `<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
 function bindEditor(root) {
@@ -54,7 +59,7 @@ async function inbox() {
 	const n = Math.ceil(r.total / r.per);
 	box.innerHTML = `<table class="nicetable"><thead><tr><th class="messth1">Avec</th><th class="messth2">Sujet</th><th class="messth3" title="Messages">#</th><th class="messth4">Date</th></tr></thead>
 		<tbody>${r.threads.length ? r.threads.map(t => `<tr data-t="${t.id}"${t.unread ? ' class="unread"' : ''}>
-			<td class="from"><input type="checkbox" value="${t.id}" title="Sélectionner">${t.admin ? '<img class="ic" src="img/icons/message.gif" alt="">' : ''}${t.with.length
+			<td class="from"><input type="checkbox" value="${t.id}" title="Sélectionner">${t.admin || t.staff ? '<img class="ic" src="img/icons/message.gif" alt="">' : ''}${t.with.length
 				? esc(t.with.slice(0, 2).join(', ')) + (t.with.length > 2 ? ` <small>+${t.with.length - 2}</small>` : '') : '<i>personne</i>'}</td>
 			<td class="subject">${esc(t.subject)}${t.unread && t.last && t.posts > 1 ? ` <small>— ${esc(t.last)} a répondu</small>` : ''}</td>
 			<td class="cpt">${t.posts}</td><td class="date">${date(t.date)}</td></tr>`).join('')
@@ -91,20 +96,21 @@ async function readThread() {
 	notifApply(r.nf); menu();
 	const t = r.thread;
 	document.title = `Kube - ${t.subject}`;
-	const blockable = t.admin ? [] : t.with.filter(w => w !== 'Administration');
+	const blockable = t.admin ? [] : t.with.filter(w => !TEAM.includes(w));
 	box.innerHTML = `<table class="readmessag"><tr><th><p class="messname">Sujet : <span>${esc(t.subject)}</span></p>
 			<p class="godown">${t.with.length ? `avec ${t.with.map(who).join(', ')}` : 'plus personne d\'autre'}${t.posts.length > 2 ? ` · <a href="#reply">dernier message</a>` : ''}</p></th></tr>
 		${t.posts.map((p, i) => `<tr class="${i % 2 ? 'even' : ''}"><td class="tdwithshad"><div class="bgmailermessage" id="m${p.id}">
 			<div class="usernameavatar">
-				<div class="avatar40"><div class="corneravatar40"></div><img src="${p.avatar || 'img/muxxu/basic/avatar.gif'}" alt=""></div>
-				<p class="username${p.admin ? ' admin' : ''}">${p.admin ? 'Administration' : who(p.author, p.pid)}</p>
+				<div class="avatar40"><div class="corneravatar40"></div><img src="${isMod(p) ? 'favicon.ico' : p.avatar || 'img/muxxu/basic/avatar.gif'}" alt=""></div>
+				<p class="username${isMod(p) ? ' mod' : p.admin ? ' admin' : ''}">${isMod(p) ? '<img class="staff" src="img/muxxu/forum/mode.gif" alt="" title="Modération"> Modération' : p.admin ? p.author : who(p.author, p.pid)}</p>
 				<p class="date">${date(p.date)}</p>
 			</div>
 			<div class="messagemail${p.text === null ? ' hidden' : ''}">${p.text === null ? 'Message masqué par la modération.' : formatPost(p.text, true, true)}</div>
-			${!p.mine && p.text !== null ? `<div class="msgtools"><a href="#" data-rep="${p.id}">Signaler</a></div>` : ''}
+			${!p.mine && !p.admin && p.text !== null ? `<div class="msgtools"><a href="#" data-rep="${p.id}">Signaler</a></div>` : ''}
 		</div></td></tr>`).join('')}</table>
 		${t.canReply ? `<table class="writemessage" id="reply"><tr><th>Répondre</th><td><textarea class="field textmessage" id="rtext" maxlength="${MAX}"></textarea>
 			${formatTools('rtext', true)}${smileys('rtext')}</td></tr>
+			${t.asMod ? `<tr><th></th><td><label class="modchk"><input type="checkbox" id="rmod"> Répondre au nom de la <b>Modération</b> <small>(sans votre pseudo)</small></label></td></tr>` : ''}
 			<tr><th></th><td><a href="#" class="buttongreen" id="rsend">Envoyer</a></td></tr></table>`
 		: `<p class="noreply">${t.with.length ? 'Vous ne pouvez plus répondre dans cette discussion.' : 'Plus personne d\'autre dans cette discussion.'}</p>`}
 		<ul class="submenu"><li><a href="messages" class="button" id="back">Retour</a></li><li><a href="#" class="button" id="del">Supprimer</a></li>
@@ -122,7 +128,7 @@ async function readThread() {
 		const ta = document.getElementById('rtext'), text = ta.value.trim();
 		if (!text || send.dataset.busy) return;
 		send.dataset.busy = 1;
-		try { await api('msg_reply', { id: t.id, text }); await readThread(); scrollTo(0, document.body.scrollHeight); }
+		try { await api('msg_reply', { id: t.id, text, mod: document.getElementById('rmod')?.checked ? 1 : 0 }); await readThread(); scrollTo(0, document.body.scrollHeight); }
 		catch (err) { delete send.dataset.busy; oops(err); }
 	};
 	box.querySelectorAll('[data-rep]').forEach(a => a.onclick = e => {
@@ -147,23 +153,33 @@ async function readThread() {
 function write() {
 	menu();
 	document.title = 'Kube - Nouveau message';
-	const to = q.get('a') || '';
+	const to = q.get('a') || '', team = !(net.me && net.me.admin);   // « Le staff de Kube » : pour les joueurs (pas pour les admins)
+	let staff = team && new URLSearchParams(location.search).has('staff');
 	box.innerHTML = `<table class="writemessage">
-		<tr><th>À</th><td><input class="field destin" id="wto" maxlength="250" value="${esc(to)}" placeholder="Pseudo du joueur" autocomplete="off">
-			<small class="help">Plusieurs joueurs (10 au plus) : séparez les pseudos par des virgules.</small></td></tr>
+		${team ? `<tr><th></th><td class="wkind"><label><input type="radio" name="wkind" value="0"${staff ? '' : ' checked'}> Un ou plusieurs joueurs</label>
+			<label><input type="radio" name="wkind" value="1"${staff ? ' checked' : ''}> Le staff de Kube <small>(plainte, problème, question…)</small></label></td></tr>` : ''}
+		<tr><th>À</th><td><span id="wplayers"><input class="field destin" id="wto" maxlength="250" value="${esc(to)}" placeholder="Pseudo du joueur" autocomplete="off">
+			<small class="help">Plusieurs joueurs (10 au plus) : séparez les pseudos par des virgules.</small></span>
+			<span id="wstaff"><b class="staffto">Staff de Kube</b><small class="help">Pour une plainte, un problème ou une question : l'équipe de Kube vous répondra ici.</small></span></td></tr>
 		<tr><th>Sujet</th><td><input class="field subjectto" id="wsub" maxlength="60"></td></tr>
 		<tr><th>Message</th><td><textarea class="field textmessage" id="wtext" maxlength="${MAX}"></textarea>${formatTools('wtext', true)}${smileys('wtext')}</td></tr>
 		<tr><th></th><td><a href="#" class="buttongreen" id="wsend">Envoyer</a></td></tr></table>`;
 	bindEditor(box);
 	pseudoComplete(document.getElementById('wto'), 'list');   // Tab complète le pseudo commencé
-	document.getElementById(to ? 'wsub' : 'wto').focus();
+	const kind = () => {
+		document.getElementById('wplayers').hidden = staff; document.getElementById('wstaff').hidden = !staff;
+		history.replaceState(null, '', 'messages?ecrire=1' + (staff ? '&staff=1' : to ? '&a=' + encodeURIComponent(to) : ''));
+	};
+	box.querySelectorAll('[name="wkind"]').forEach(r => r.onchange = () => { staff = r.value === '1'; kind(); document.getElementById(staff ? 'wsub' : 'wto').focus(); });
+	kind();
+	document.getElementById(to || staff ? 'wsub' : 'wto').focus();
 	const send = box.querySelector('#wsend');
 	send.onclick = async e => {
 		e.preventDefault();
 		if (send.dataset.busy) return;
 		send.dataset.busy = 1;
 		try {
-			const r = await api('msg_new', { to: document.getElementById('wto').value, subject: document.getElementById('wsub').value.trim(), text: document.getElementById('wtext').value.trim() });
+			const r = await api('msg_new', { ...(staff ? { staff: 1 } : { to: document.getElementById('wto').value }), subject: document.getElementById('wsub').value.trim(), text: document.getElementById('wtext').value.trim() });
 			thread = r.id; go('thread', `?t=${r.id}`);
 		} catch (err) { delete send.dataset.busy; oops(err); }
 	};

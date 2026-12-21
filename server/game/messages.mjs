@@ -3,6 +3,8 @@
 // hidden : discussion supprimée de sa boîte, elle revient si quelqu'un répond), msg_posts, msg_blocks, msg_reports.
 // Messages de l'administration (panneau admin, /msg) : discussion « admin », messages signés « Administration » ; le joueur
 // peut répondre, l'admin qui a écrit reçoit la réponse.
+// Contacter le staff (plainte, problème) : discussion « staff » entre le joueur et tous les admins ; le joueur voit « Staff de Kube »
+// pour les admins de la discussion, un admin y répond sous son pseudo ou au nom de « Modération » (as_admin = 2).
 import { fail } from '../core/context.mjs';
 import { lockPlayer } from './players.mjs';
 
@@ -10,6 +12,9 @@ export const MSG_MAX_TO = 10;            // destinataires d'une nouvelle discuss
 export const MSG_NEW_HOUR = 10;          // nouvelles discussions par heure
 export const MSG_POSTS_HOUR = 60;        // messages par heure
 export const MSG_LEN = 2000;
+export const STAFF_NAME = 'Staff de Kube';
+// signature d'un message écrit par un admin pour l'équipe (msg_posts.as_admin) : 1 « Administration », 2 « Modération »
+export const signer = asAdmin => asAdmin === 2 ? 'Modération' : 'Administration';   // (le même nom qu'au forum : MOD_NAME)
 
 // nombre de discussions avec du nouveau, la plus récente (rappel en jeu), pour l'enveloppe
 export async function msgCount(ctx, me) {
@@ -18,7 +23,7 @@ export async function msgCount(ctx, me) {
 		WHERE m.player_id = ? AND m.hidden = 0 AND t.last_post_id > m.last_read AND p.player_id <> ?
 		ORDER BY t.last_post_id DESC LIMIT 99`, [me.id, me.id]);
 	const l = rows[0];
-	return { n: rows.length, top: l ? l.last_post_id : 0, last: l ? { thread: l.id, subject: l.subject, from: l.as_admin ? 'Administration' : l.pseudo } : null };
+	return { n: rows.length, top: l ? l.last_post_id : 0, last: l ? { thread: l.id, subject: l.subject, from: l.as_admin ? signer(l.as_admin) : l.pseudo } : null };
 }
 
 // un membre de la discussion (sinon : erreur)
@@ -49,9 +54,9 @@ export async function msgPost(ctx, threadId, authorId, text, asAdmin = 0) {
 	return id;
 }
 
-// nouvelle discussion ; members : identifiants des joueurs (l'auteur compris)
-export async function msgCreate(ctx, authorId, members, subject, text, admin = 0) {
-	const id = await ctx.db.insertId('INSERT INTO msg_threads (subject, created_by, admin) VALUES (?, ?, ?)', [subject, authorId, admin]);
+// nouvelle discussion ; members : identifiants des joueurs (l'auteur compris) ; staff : discussion avec le staff
+export async function msgCreate(ctx, authorId, members, subject, text, admin = 0, staff = 0) {
+	const id = await ctx.db.insertId('INSERT INTO msg_threads (subject, created_by, admin, staff) VALUES (?, ?, ?, ?)', [subject, authorId, admin, staff]);
 	for (const pid of new Set(members)) await ctx.db.q('INSERT INTO msg_members (thread_id, player_id) VALUES (?, ?)', [id, pid]);
 	await msgPost(ctx, id, authorId, text, admin);
 	return id;

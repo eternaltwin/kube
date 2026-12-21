@@ -60,6 +60,8 @@
 .mailer .readmessag .usernameavatar p { font-size: 8pt; }
 .mailer .readmessag .usernameavatar p.username { margin: 0 0 3px 53px; font-weight: bold; word-wrap: break-word; }
 .mailer .readmessag .usernameavatar p.username.admin a, .mailer .readmessag .usernameavatar p.username.admin { color: #a00c0c; }
+.mailer .readmessag .usernameavatar p.username.mod { color: #2d89c5; }   /* « Modération » : comme sur le forum */
+.mailer .readmessag .usernameavatar p.username.mod img.staff { vertical-align: baseline; }
 .mailer .readmessag .usernameavatar p.date { font-size: 7pt; margin: 0 4px 0 53px; color: #686868; }
 .mailer .readmessag .usernameavatar p.username { font-size: 9pt; padding-top: 3px; }
 .mailer .readmessag .usernameavatar p.username a { text-decoration: none; }
@@ -83,6 +85,11 @@
 .mailer table.writemessage .textmessage { width: 100%; max-width: 640px; height: 155px; box-sizing: border-box; }
 .mailer table.writemessage small.help { display: block; color: #8a8a8a; font-size: 8pt; margin-top: 2px; }
 .mailer table.writemessage .formatbar { margin-top: 2px; }
+/* nouveau message : à des joueurs, ou au staff de Kube (messages.js) ; réponse d'un admin au nom de la Modération */
+.mailer table.writemessage td.wkind label { margin-right: 22px; cursor: pointer; }
+.mailer table.writemessage td.wkind small { color: #8a8a8a; }
+.mailer table.writemessage .staffto { display: inline-block; font-size: 11pt; color: #b0302a; padding: 4px 0; }
+.mailer table.writemessage label.modchk { cursor: pointer; font-size: 9pt; }
 .mailer .noreply { color: #8a8a8a; font-style: italic; text-align: center; margin: 10px 0; }
 
 /* joueurs bloqués */
