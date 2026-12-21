@@ -11,7 +11,7 @@ import { gameCfg, announceGet } from '../game/settings.mjs';
 import { maintenanceGet } from '../game/maintenance-mode.mjs';
 import {
 	me, logIn, needMe, needMember, accountOut, avatarUrl, addTokens, hashPassword, verifyPassword, NO_PASSWORD,
-	guestCookieIssue, guestCookiePlayer, guestCookieClear, loginLimit, lockSignup,
+	guestCookieIssue, guestCookiePlayer, guestCookieClear, loginLimit, lockSignup, traceSeen,
 } from '../game/players.mjs';
 import { jpegData, jpegSize, saveAvatarFile, dropAvatarFile } from '../game/photos.mjs';
 import { notifCount } from '../game/notifs.mjs';
@@ -40,6 +40,7 @@ export async function meAction(ctx) {
 	// visiteur sans clé de reprise (parties commencées avant elle) : on lui en donne une
 	if (p.is_guest && (await guestCookiePlayer(ctx))?.id !== p.id) await guestCookieIssue(ctx, p.id);
 	await ctx.db.q('UPDATE players SET last_seen = CURRENT_TIMESTAMP, last_ip = ? WHERE id = ?', [ctx.ip || null, p.id]);
+	await traceSeen(ctx, p);
 	return { ...(await accountOut(ctx, p)), ...(maintenance ? { maintenanceOn: true } : {}), etwin, etwinLinked: p.etwin_id !== null, announce, ...forumEt(), ...(p.is_guest ? {} : { nf: await notifCount(ctx, p) }),
 		// admins : photos retenues à modérer (pastille du lien Admin)
 		...(p.is_admin ? { modPhotos: int(await heldCount(ctx.db)) } : {}) };

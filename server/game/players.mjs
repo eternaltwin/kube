@@ -121,6 +121,20 @@ export async function guestCookieIssue(ctx, id) {
 	await ctx.db.q('UPDATE players SET guest_key = ? WHERE id = ? AND is_guest = 1', [crypto.createHash('sha256').update(token).digest('hex'), id]);
 	ctx.setCookie(GUEST_COOKIE, `${id}.${token}`, guestOpts(ctx));
 }
+// trace de connexion (doubles comptes) : IP et navigateur (cookie KUBEDEV, gardé d'un compte à l'autre)
+const DEVICE_COOKIE = 'KUBEDEV';
+const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
+export async function traceSeen(ctx, p) {
+	if (ctx.pat || !p) return;
+	let d = String(ctx.cookie(DEVICE_COOKIE) ?? '');
+	if (!/^[0-9a-f]{64}$/.test(d)) {
+		d = crypto.randomBytes(32).toString('hex');
+		ctx.setCookie(DEVICE_COOKIE, d, { path: BASE, httpOnly: true, sameSite: 'lax', secure: ctx.secure, maxAge: 2 * 365 * 86400 * 1000 });
+	}
+	const ua = mbSubstr(String(ctx.req?.headers?.['user-agent'] ?? '').replace(/[\x00-\x1f]/g, ''), 0, 200);
+	await ctx.db.q(`INSERT INTO player_traces (player_id, ip, device, ua) VALUES (?, ?, ?, ?)
+		ON CONFLICT (player_id, ip, device) DO UPDATE SET last_at = CURRENT_TIMESTAMP, ua = EXCLUDED.ua`, [p.id, mbSubstr(ctx.ip || '', 0, 45), sha256(d), ua]);
+}
 // le visiteur de ce navigateur (ou null) : clé valable, compte toujours visiteur et pas banni
 export async function guestCookiePlayer(ctx) {
 	const m = /^(\d{1,10})\.([0-9a-f]{64})$/.exec(String(ctx.cookie(GUEST_COOKIE) ?? ''));

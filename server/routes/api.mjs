@@ -31,7 +31,7 @@ import * as pat from '../controllers/pat.mjs';
 
 // ------------------------------------------------------------------ actions
 const ADMIN = {
-	stats: dashboard.stats, gfx: dashboard.gfx, players: dashboard.players, player: dashboard.player, positions: dashboard.positions,
+	stats: dashboard.stats, gfx: dashboard.gfx, players: dashboard.players, player: dashboard.player, positions: dashboard.positions, doubles: dashboard.doubles,
 	act: act.act,
 	shop: settings.shop, shop_set: settings.shopSet, prices: settings.prices, prices_set: settings.pricesSet,
 	game: settings.game, game_set: settings.gameSet, rewards: settings.rewards, rewards_set: settings.rewardsSet,

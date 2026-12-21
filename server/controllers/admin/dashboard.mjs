@@ -5,6 +5,7 @@ import { ONLINE_SECONDS } from '../../game/constants.mjs';
 import { RENTAL_SELECT, rentalOut, rentalsAll } from '../../game/zones.mjs';
 import { avatarUrl, history } from '../../game/players.mjs';
 import { DIR as WORLD_DIR, KEEP_FILE } from '../../game/world.mjs';
+import { ipKey } from '../photos.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -113,6 +114,51 @@ export async function player(ctx) {
 			history: hist, photos, posts, edits, rentals: rentals.map(rentalOut),
 		},
 	};
+}
+
+// doubles comptes : même navigateur (cookie KUBEDEV) ou même réseau (IP, /64 en IPv6), sur 90 jours + la dernière IP connue.
+// Au-delà de SHARED comptes, un réseau est marqué partagé (opérateur, lycée...)
+const SHARED = 8;
+export async function doubles(ctx) {
+	const traces = await ctx.db.all('SELECT player_id, ip, device, ua, last_at FROM player_traces');
+	const last = await ctx.db.all("SELECT id, last_ip, last_seen FROM players WHERE last_ip IS NOT NULL AND last_ip <> ''");
+	const groups = new Map();
+	const add = (kind, key, pid, at, ua, ip) => {
+		if (!key) return;
+		const k = kind + ':' + key;
+		let g = groups.get(k);
+		if (!g) groups.set(k, g = { kind, key, ips: new Set(), members: new Map() });
+		if (ip) g.ips.add(ip);
+		const m = g.members.get(pid), t = ts(at);
+		if (!m || t > m.last) g.members.set(pid, { last: t, ua: ua || m?.ua || '' });
+	};
+	for (const r of traces) {
+		add('device', r.device?.trim(), r.player_id, r.last_at, r.ua, r.ip);
+		add('ip', ipKey(r.ip), r.player_id, r.last_at, r.ua, r.ip);
+	}
+	for (const r of last) add('ip', ipKey(r.last_ip), r.id, r.last_seen, '', r.last_ip);
+	const shared = [...groups.values()].filter(g => g.members.size > 1);
+	const ids = [...new Set(shared.flatMap(g => [...g.members.keys()]))];
+	const players = new Map();
+	for (let i = 0; i < ids.length; i += 500) {
+		const part = ids.slice(i, i + 500);
+		for (const p of await ctx.db.all(`SELECT id, pseudo, is_guest, is_admin, banned, etwin_id, created_at, last_seen FROM players WHERE id IN (${part.map(() => '?').join(', ')})`, part))
+			players.set(p.id, p);
+	}
+	const out = shared.map(g => ({
+		kind: g.kind,
+		key: g.kind === 'device' ? g.key.slice(0, 8) : g.key,
+		ips: g.kind === 'device' ? [...g.ips].slice(0, 10) : [],
+		shared: g.kind === 'ip' && g.members.size > SHARED,
+		last: Math.max(...[...g.members.values()].map(m => m.last || 0)),
+		players: [...g.members].filter(([id]) => players.has(id)).map(([id, m]) => {
+			const p = players.get(id);
+			return { id, pseudo: p.pseudo, guest: !!p.is_guest, admin: !!p.is_admin, banned: !!p.banned, etwin: !!p.etwin_id,
+				created: ts(p.created_at), seen: m.last || ts(p.last_seen), ua: m.ua };
+		}).sort((a, b) => a.created - b.created),
+	})).filter(g => g.players.length > 1);
+	out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'device' ? -1 : 1) || a.shared - b.shared || b.players.length - a.players.length || b.last - a.last);
+	return { groups: out.slice(0, 300), total: out.length, shared: SHARED };
 }
 
 export async function positions(ctx) {

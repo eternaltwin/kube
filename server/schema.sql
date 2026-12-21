@@ -590,6 +590,18 @@ CREATE TABLE IF NOT EXISTS once_tasks (
 	tries INTEGER NOT NULL DEFAULT 1
 );
 
+-- traces de connexion (doubles comptes, panneau admin) : IP + navigateur (empreinte SHA-256 du cookie KUBEDEV), 90 jours
+CREATE TABLE IF NOT EXISTS player_traces (
+	player_id INTEGER NOT NULL,
+	ip VARCHAR(45) NOT NULL DEFAULT '',
+	device CHAR(64) NOT NULL DEFAULT '',
+	ua VARCHAR(200) NOT NULL DEFAULT '',
+	first_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+	last_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+	PRIMARY KEY (player_id, ip, device)
+);
+CREATE INDEX IF NOT EXISTS player_traces_last ON player_traces (last_at);
+
 -- empreinte (SHA-256) du dernier schema.sql appliqué par db:sync : le serveur refuse de démarrer sur une base pas à jour
 CREATE TABLE IF NOT EXISTS schema_sync (
 	id SMALLINT PRIMARY KEY,

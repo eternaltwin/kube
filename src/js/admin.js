@@ -71,7 +71,7 @@ try {
 }
 
 // ------------------------------------------------------------------ onglets
-const TABS = { dashboard, players, map, photos, moderation, cheats, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
+const TABS = { dashboard, players, map, photos, moderation, cheats, doubles, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
 let stopTab = null;
 function route() {
 	gen++;
@@ -1140,6 +1140,44 @@ async function cheats() {
 		await api('admin_cheat_clear', { id: +a.dataset.clear });
 		cheats();
 	});
+}
+
+// ================================================================== doubles comptes
+const uaShort = ua => {
+	if (!ua) return '';
+	const b = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur';
+	const o = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+	return o ? `${b} · ${o}` : b;
+};
+const dbl = { guests: false, shared: false };
+async function doubles() {
+	const r = await api('admin_doubles');
+	const keep = g => {
+		if (g.shared && !dbl.shared) return null;
+		const players = dbl.guests ? g.players : g.players.filter(p => !p.guest);
+		return players.length > 1 ? { ...g, players } : null;
+	};
+	const list = r.groups.map(keep).filter(Boolean);
+	const group = g => `<div class="card"><h2>${g.kind === 'device'
+		? `Même navigateur <span class="muted">(repère ${esc(g.key)})</span>`
+		: `Même réseau : <code>${esc(g.key)}</code>${g.shared ? ' <span class="muted">· partagé par beaucoup de comptes</span>' : ''}`} · ${g.players.length} comptes</h2>
+		${g.ips.length ? `<p class="muted">Adresses IP vues : ${g.ips.map(esc).join(', ')}</p>` : ''}
+		<table class="list"><tr><th>Joueur</th><th>Inscrit</th><th>Vu là</th><th>Navigateur</th></tr>
+		${g.players.map(p => `<tr><td><a href="#" data-pid="${p.id}">${esc(p.pseudo)}</a>${p.admin ? ' <span class="badge admin">admin</span>' : ''}${p.banned ? ' <span class="badge banned">banni</span>' : ''}${p.guest ? ' <span class="muted">(visiteur)</span>' : ''}</td>
+			<td>${dt(p.created)}</td><td>${ago(p.seen)}</td><td title="${esc(p.ua)}">${esc(uaShort(p.ua)) || '<span class="muted">—</span>'}</td></tr>`).join('')}</table></div>`;
+	const dev = list.filter(g => g.kind === 'device'), net = list.filter(g => g.kind === 'ip');
+	main.innerHTML = `<h1>Doubles comptes</h1>
+	<p class="muted">Comptes vus sur le <b>même navigateur</b> (le serveur y pose un repère au hasard : presque sûrement la même personne, ou la même
+		famille sur le même ordinateur) ou sur le <b>même réseau</b> (même adresse IP : la même maison, mais aussi une box partagée, un lycée,
+		un opérateur mobile). Traces des 90 derniers jours, plus la dernière adresse connue de chaque compte. À vérifier avant de sanctionner.</p>
+	<div class="toolbar"><label><input type="checkbox" id="d-guests"${dbl.guests ? ' checked' : ''}> Montrer les visiteurs</label>
+		<label><input type="checkbox" id="d-shared"${dbl.shared ? ' checked' : ''}> Montrer les réseaux de plus de ${r.shared} comptes</label></div>
+	<h2>Même navigateur (${dev.length})</h2>${dev.map(group).join('') || '<p class="muted">Aucun.</p>'}
+	<h2>Même réseau (${net.length})</h2>${net.map(group).join('') || '<p class="muted">Aucun.</p>'}
+	${r.total > r.groups.length ? `<p class="muted">Seulement les ${r.groups.length} premiers groupes sur ${r.total}.</p>` : ''}`;
+	main.querySelector('#d-guests').onchange = e => { dbl.guests = e.target.checked; doubles(); };
+	main.querySelector('#d-shared').onchange = e => { dbl.shared = e.target.checked; doubles(); };
+	main.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); openPlayer(+a.dataset.pid, () => doubles()); });
 }
 
 // ================================================================== boutique : rachat des kubes rares

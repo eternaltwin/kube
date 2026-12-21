@@ -3,6 +3,7 @@
 //     l'admin, l'état du monde est dans world_edits. Par paquets de 50 000 lignes, sans bloquer la table ;
 //   - notifications de plus de 60 jours ;
 //   - essais de connexion ratés de plus d'un jour, sessions finies ;
+//   - traces de connexion (doubles comptes) de plus de 90 jours ;
 //   - fichiers bruts du monde (2 Mo) qui ont leur version compressée.
 // Et toutes les 30 minutes : le sol du niveau le plus bas des zones publiques se régénère (game/publicfloor.mjs).
 import { Db } from './core/db.mjs';
@@ -32,6 +33,7 @@ export async function maintenance() {
 		await db.q("DELETE FROM admin_log WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '365' DAY");
 		await db.q("DELETE FROM notifs WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '60' DAY");   // la liste ne montre que 30 jours
 		await db.q('DELETE FROM server_errors WHERE at < ?', [Date.now() - 30 * DAY]);   // journal des erreurs : 30 jours
+		await db.q("DELETE FROM player_traces WHERE last_at < CURRENT_TIMESTAMP - INTERVAL '90' DAY");
 		const fails = (await db.q("DELETE FROM login_fails WHERE at < CURRENT_TIMESTAMP - INTERVAL '1' DAY")).rowCount;
 		const sessions = await pruneSessions(db);
 		await db.release();
