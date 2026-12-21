@@ -286,6 +286,13 @@ export async function rewardsPay(ctx, p) {
 	return add.filter(r => r[1] > 0);
 }
 
+// récompenses payées hors du jeu (message au forum), sous le verrou du joueur comme la sauvegarde
+export async function rewardsPayNow(ctx, id) {
+	await lockPlayer(ctx, id);
+	const p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [id]);
+	return p && !p.is_guest && !p.banned ? rewardsPay(ctx, p) : [];
+}
+
 // points de récompenses : 1 point pour 10 jetons (prévus) de chaque récompense obtenue
 const REWARD_PTS = Object.fromEntries(REWARDS.map(r => [rewardKey(r), rewardPts(r[2])]));
 export const rewardPoints = p => vals(jdec(p.rewards_paid ?? null, [])).reduce((a, k) => a + (REWARD_PTS[k] ?? 0), 0);

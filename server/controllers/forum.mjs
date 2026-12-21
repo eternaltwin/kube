@@ -6,7 +6,7 @@ import { fail } from '../core/context.mjs';
 import { ts, str, trim, mbSubstr, jdec, jencDb } from '../core/values.mjs';
 import { cleanText } from '../game/insultes.mjs';
 import { B_MESSAGE } from '../game/constants.mjs';
-import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints } from '../game/players.mjs';
+import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints, rewardsPayNow } from '../game/players.mjs';
 import { rollGames, hasGames, rewardCodes } from '../game/jeux.mjs';
 import { mentionNames, notifyMentions } from '../game/notifs.mjs';
 import { etForum, etSectionUrl, etThreadUrl, etUserUrl, freshList, freshThread, etNewThread, etReply, etContinue, etEdit, etWriteError, EtError } from '../game/etforum.mjs';
@@ -139,7 +139,7 @@ export async function forumThread(ctx) {
 // forum relié retiré : un sujet venu d'Eternaltwin ne prend plus de réponse. Forum relié : les messages de l'ancien forum (sans
 // etwin_id) restent figés ; on répond dans leur sujet, et la suite s'écrit chez Eternaltwin (etContinue)
 const ARCHIVED = 'Ce sujet est fermé : on ne peut plus y répondre.';
-const FROZEN = 'Ce message vient de l\'ancien forum de Kube : il ne se modifie plus.';
+const FROZEN = 'Ce message a été recopié sur le forum d\'Eternaltwin par un admin : il ne se modifie plus d\'ici.';
 // le joueur écrit chez Eternaltwin avec son jeton d'accès (permission forum:write accordée à la connexion)
 function etWriter(E, me, ctx, mod) {
 	if (mod) fail('Les messages de la modération s\'écrivent directement sur le forum d\'Eternaltwin.');
@@ -168,6 +168,7 @@ export async function forumNew(ctx) {
 		const r = await etTry(E, ctx, me, () => etNewThread(E, ctx.db, me, title, text));
 		await notifyMentions(ctx, r.postId, me.id, text);
 		if (poll) await pollSave(ctx, r.tid, poll);
+		await rewardsPayNow(ctx, me.id);
 		return { ok: true, id: r.tid };
 	}
 	await throttle(ctx, me, 'forum_posts');
@@ -178,6 +179,7 @@ export async function forumNew(ctx) {
 		if (poll) await pollSave(ctx, id, poll);
 		return id;
 	});
+	await rewardsPayNow(ctx, me.id);
 	return { ok: true, id };
 }
 
@@ -249,6 +251,7 @@ export async function forumReply(ctx) {
 		await throttle(ctx, me, 'forum_posts');
 		const pid = await etTry(E, ctx, me, () => t.etwin_id ? etReply(E, ctx.db, me, t.id, t.etwin_id.trim(), text) : etContinue(E, ctx.db, me, t, text));
 		await notifyMentions(ctx, pid, me.id, text);
+		await rewardsPayNow(ctx, me.id);
 		return { ok: true };
 	}
 	if (t.sticky && !me.is_admin) fail('Sujet fermé.');
@@ -256,11 +259,13 @@ export async function forumReply(ctx) {
 	const pid = await ctx.db.insertId('INSERT INTO forum_posts (thread_id, player_id, text, as_mod) VALUES (?, ?, ?, ?)', [t.id, me.id, text, mod ? 1 : 0]);
 	await ctx.db.q('UPDATE forum_threads SET last_post_at = CURRENT_TIMESTAMP WHERE id = ?', [t.id]);
 	await notifyMentions(ctx, pid, me.id, text);
+	await rewardsPayNow(ctx, me.id);
 	return { ok: true };
 }
 
 // modifier son message (l'admin : n'importe lequel) ; le premier message d'un sujet peut aussi en changer le titre.
-// Forum relié : seulement son propre message, et le dernier du sujet (règle d'Eternaltwin) ; le titre ne change pas.
+// Forum relié : un message d'Eternaltwin, seulement le sien et le dernier du sujet (règle d'Eternaltwin) ; un message de l'ancien
+// forum se modifie ici, sans le titre ; un message recopié là-bas par un admin ne se modifie plus.
 export async function forumEdit(ctx) {
 	const me = await needMember(ctx, 'écrire sur le forum.');
 	await lockPlayer(ctx, me.id);   // une modification à la fois (mentions comptées par notifyMentions)
@@ -269,11 +274,11 @@ export async function forumEdit(ctx) {
 	const t = await ctx.db.one('SELECT id, sticky, locked, etwin_id FROM forum_threads WHERE id = ? AND hidden = 0', [p.thread_id]);
 	const E = etForum();
 	if (t && !E && t.etwin_id) fail(ARCHIVED);
-	if (E && (!p.etwin_id || Number(p.etwin_import))) fail(FROZEN);
-	if (!t || (t.sticky && !me.is_admin && !E) || t.locked) fail('Sujet fermé.');
+	if (E && p.etwin_id && Number(p.etwin_import)) fail(FROZEN);
+	if (!t || (t.sticky && !me.is_admin && !(E && t.etwin_id)) || t.locked) fail('Sujet fermé.');
 	if (!me.is_admin && hasGames(p.text)) fail('Un message avec des tirages ne peut plus être modifié.');
 	if (!me.is_admin && hasGames(ctx.str('text', 4000))) fail('Les tirages se font dans un nouveau message, pas en modifiant.');
-	if (E) {
+	if (E && p.etwin_id) {
 		etWriter(E, me, ctx, false);
 		if (p.player_id !== me.id) fail('Impossible.');
 		if (p.id !== await ctx.db.val('SELECT MAX(id) FROM forum_posts WHERE thread_id = ? AND hidden = 0', [t.id]))
@@ -290,7 +295,7 @@ export async function forumEdit(ctx) {
 	if (text === '') fail('Message vide.');
 	await ctx.db.q('UPDATE forum_posts SET text = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ?', [text, p.id]);
 	await notifyMentions(ctx, p.id, p.player_id, text);   // les joueurs ajoutés en modifiant (les autres sont déjà prévenus)
-	const title = ctx.text('title', 80);
+	const title = E ? '' : ctx.text('title', 80);
 	if (title && p.id === await ctx.db.val('SELECT MIN(id) FROM forum_posts WHERE thread_id = ?', [t.id]))
 		await ctx.db.q('UPDATE forum_threads SET title = ? WHERE id = ?', [title, t.id]);
 	return { ok: true };

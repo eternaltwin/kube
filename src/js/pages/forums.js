@@ -261,9 +261,10 @@ async function thread(id, page = +q.get('p') || 0) {
 	const builtin = net.online ? id < 0 : !!(t.faq || (t.sticky && isMod(t)));
 	const mine = p => !p.ext && !isMod(p) && p.author === me;
 	// message du forum d'Eternaltwin (et) : ne s'efface pas d'ici ; son auteur peut le modifier tant que personne n'a répondu (last).
-	// Ancien forum (forum relié) : ses messages restent figés, seul l'admin peut encore en effacer un
+	// Ancien forum (forum relié) : ses messages ne s'effacent plus (sauf par l'admin), mais se modifient encore
 	const canDel = p => !builtin && !p.et && ((mine(p) && !hasRolls(p.text) && !etwin) || isAdmin) && (!t.sticky || isAdmin);
-	const canEdit = p => p.et ? mine(p) && p.last && !p.imported && !hasRolls(p.text) && !t.closed : !etwin && canDel(p);
+	const canEdit = p => p.et ? mine(p) && p.last && !p.imported && !hasRolls(p.text) && !t.closed
+		: !builtin && ((mine(p) && !hasRolls(p.text)) || isAdmin) && (!t.sticky || isAdmin) && (!t.closed || (isAdmin && t.archive));
 	const canReply = writer && !builtin && !t.closed && (!!etwin || !t.sticky || isAdmin);
 	// messages des autres pas encore lus (en ligne : readUpTo vient du serveur, qui note le sujet comme lu)
 	const isNew = p => t.readUpTo !== undefined && p.id > t.readUpTo && p.author !== me && !p.mine;
@@ -324,7 +325,7 @@ async function thread(id, page = +q.get('p') || 0) {
 		e.preventDefault();
 		const i = +a.dataset.edit, p = t.posts[i], box = document.getElementById('post' + i);
 		if (box.querySelector('textarea')) return;
-		box.innerHTML = `${i === 0 && !p.et ? `<p><input class="field" id="etitle${i}" maxlength="60" style="width:400px" value="${esc(t.title)}"></p>` : ''}
+		box.innerHTML = `${i === 0 && !p.et && !etwin ? `<p><input class="field" id="etitle${i}" maxlength="60" style="width:400px" value="${esc(t.title)}"></p>` : ''}
 			<textarea id="etext${i}" maxlength="2000" style="width:100%;height:120px">${esc(p.text)}</textarea>${smileyBar('etext' + i)}
 			<p><a href="#" class="buttongreen" data-save style="display:inline-block;width:84px;min-width:0;padding:0;background-size:auto;vertical-align:middle">Enregistrer</a> <a href="#" data-cancel style="margin-left:12px">Annuler</a></p>`;
 		bindSmileys(t.mentions);
