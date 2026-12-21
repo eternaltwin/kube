@@ -14,7 +14,7 @@ export async function chatSend(ctx) {
 	// dés et petits jeux ({d20}, {pf}...) tirés ici, comme aux forums ; « /me danse » : action (jeu de rôle), affichée par le jeu
 	const text = rollGames(ctx.text('text', 200).replace(/\s+/gu, ' ').trim());
 	if (text === '' || /^\/me$/.test(text)) fail('Message vide.');
-	if (/^\/mort\b/i.test(text)) fail('Commande inconnue.');   // réservé aux annonces de mort (chatDeath)
+	if (/^\/(mort|succes)\b/i.test(text)) fail('Commande inconnue.');   // réservés aux annonces de mort (chatDeath) et de succès (rewardsPay)
 	// m : salon du musée (Monde d'origine), à part ; p : proximité (zone de l'auteur gardée, voir chatHistory et le relais)
 	const ch = { z: 'z', m: 'm', p: 'p' }[ctx.str('ch', 1)] ?? 'g';
 	let zone = null;

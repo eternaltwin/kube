@@ -3,10 +3,11 @@ import crypto from 'node:crypto';
 import { BASE, etwinCfg } from '../config.mjs';
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, ts, trim, mbSubstr, time, parisTz } from '../core/values.mjs';
-import { REWARDS, rewardKey, COLLECTION, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
+import { REWARDS, rewardKey, rewardAnnounced, COLLECTION, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
 import { rewardsList, gameCfg } from './settings.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
+import { publish } from '../realtime.mjs';
 
 // ------------------------------------------------------------------ session
 // joueur connecté (ou null) ; un joueur banni, ou dont le mot de passe a changé depuis (players.sess_ver), est déconnecté
@@ -288,16 +289,26 @@ export async function rewardsPay(ctx, p) {
 	};
 	const paid = vals(jdec(p.rewards_paid ?? null, []));
 	const tokens = Object.fromEntries((await rewardsList(ctx)).map(r => [r.key, r.tokens]));
-	const add = [];
+	const add = [], big = [];
 	for (const r of REWARDS) {
 		const [k, n, , label] = r, key = rewardKey(r);
 		if (paid.includes(key) || v[k] < n) continue;
 		paid.push(key); add.push([label, int(tokens[key])]);
+		if (rewardAnnounced(r)) big.push(r);
 	}
 	if (!add.length) return [];
 	await ctx.db.q('UPDATE players SET rewards_paid = ? WHERE id = ?', [jenc(paid), p.id]);
 	for (const [label, tok] of add) if (tok > 0) await addTokens(ctx, p.id, tok, 'Récompense : ' + label);
+	if (big.length && !p.is_admin && !p.is_guest) await rewardAnnounce(ctx, p, big.reduce((a, r) => r[2] > a[2] ? r : a));
 	return add.filter(r => r[1] > 0);
+}
+// gros succès : annoncé à tous dans le chat général, « /succes clé » (écrit par le serveur seulement, affiché par src/js/chat.js
+// avec l'icône de la récompense). Un seul à la fois : le plus gros, si plusieurs tombent ensemble
+async function rewardAnnounce(ctx, p, r) {
+	const text = `/succes ${rewardKey(r)}`;
+	const id = await ctx.db.insertId('INSERT INTO chat_messages (channel, zx, zy, player_id, text) VALUES (?, ?, ?, ?, ?)', ['g', null, null, p.id, text]);
+	const m = { id, pid: p.id, author: p.pseudo, admin: false, color: chatColor(p), date: Math.floor(Date.now() / 1000) * 1000, text };
+	publish({ t: 'chat', ch: 'g', zone: null, m, from: null });
 }
 
 // récompenses payées hors du jeu (message au forum), sous le verrou du joueur comme la sauvegarde

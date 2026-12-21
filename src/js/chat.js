@@ -1,7 +1,7 @@
 // Chat du jeu (touche T) : un canal général, un de proximité (les joueurs à 50 zones au plus) et celui de la zone 32 x 32 où l'on se trouve.
 // Les messages passent par l'API (anti-spam, modération, historique) puis arrivent à tous par le relais temps réel.
 import { net, api } from './net.js';
-import { SMILEY_BAR, smileySrc, GAMES, formatPost } from './save.js';
+import { SMILEY_BAR, smileySrc, GAMES, formatPost, REWARDS } from './save.js';
 import { esc } from './text.js';
 import { ChatCommands } from './chatcmd.js';
 import { DEATHS } from './morts.js';
@@ -315,6 +315,9 @@ export class Chat {
 			const list = DEATHS[d[1]];
 			return `<div class="chat-line death ${d[1]}" data-m="${m.id}">${d[1] === 'lava' ? '🔥' : '💧'} ${esc(list[+d[2] % list.length]).replaceAll('{p}', who)}</div>`;
 		}
+		// gros succès : « /succes found:75 » (écrit par le serveur seulement) -> l'icône de la récompense, le pseudo et son nom
+		const sc = /^\/succes (\S+)$/.exec(m.text), rw = sc && REWARDS.find(r => r.k === sc[1]);
+		if (rw) return `<div class="chat-line succes" data-m="${m.id}"><img src="${rw.icon}" alt="" class="chat-rw">${who} a obtenu le succès <span class="chat-rwname">${esc(rw.label)}</span> !</div>`;
 		// zone voisine (le relais ne l'envoie que si l'auteur est tout près) ou zone que l'on vient de quitter : on indique laquelle
 		const zoneTag = this.elsewhere(m.zone) ? `<span class="chat-ch">[${m.zone[0]}][${m.zone[1]}]</span> ` : !this.isOpen && m.ch === 'z' ? '<span class="chat-ch">[Zone]</span> ' : !this.isOpen && m.ch === 'p' ? '<span class="chat-ch">[Proximité]</span> ' : '';
 		const text = t => { const h = formatPost(t, true, false); return this.shown.has(m.id) ? h.replaceAll('class="spoil"', 'class="spoil on"') : h; };

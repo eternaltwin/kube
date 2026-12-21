@@ -530,6 +530,10 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 .game .chat-line.rp { color: #e6c8ff; font-style: italic; }
 .game .chat-line.death { font-style: italic; color: #ff4a3d; }
 .game .chat-line.death b { color: #ff4a3d; }
+/* gros succès annoncé par le serveur (/succes) : icône de la récompense, nom en or */
+.game .chat-line.succes { color: #fff3c4; }
+.game .chat-line.succes .chat-rw { width: 20px; height: 20px; vertical-align: -5px; margin-right: 5px; filter: drop-shadow(0 0 3px #ffb300); }
+.game .chat-line.succes .chat-rwname { color: #ffd23a; font-weight: bold; }
 .game .chat-line .fgame { display: inline-block; min-width: 16px; padding-left: 18px; background: no-repeat 0 50%; background-size: 16px; font-weight: bold; color: #ffe27a; }
 /* plein écran, chat fermé (sans T) : messages remontés au-dessus du bas de l'écran */
 .game:fullscreen .chat:not(.open) { box-sizing: border-box; padding-bottom: 280px; }

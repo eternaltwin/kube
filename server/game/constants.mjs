@@ -62,6 +62,9 @@ export const REWARDS = [
 	['beton', 100, 100, 'Bâtisseur : kubes béton posés x100'],
 ];
 export const rewardKey = r => r[4] ?? `${r[0]}:${r[1]}`;
+// gros succès : tous les paliers d'une série sauf le premier, annoncés à tous dans le chat général (players.mjs, rewardsPay).
+// Jamais les exils : l'annonce dirait qui vient de s'exiler
+export const rewardAnnounced = r => r[0] !== 'exiles' && REWARDS.findIndex(x => x[0] === r[0]) !== REWARDS.indexOf(r);
 
 // ------------------------------------------------------------------ couleur du pseudo dans le chat, débloquée par les points de récompenses
 // 1 point pour 10 jetons d'une récompense obtenue (jetons prévus, pas ceux réglés par l'admin) ; [clé, points, couleur, nom].
