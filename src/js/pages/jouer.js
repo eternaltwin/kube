@@ -6,6 +6,7 @@ import { GLASSES, TUNE0 } from '../renderer.js';
 import { parisTime } from '../soleil.js';
 import { isTouch, touchLayout } from '../touch.js';
 import { setupMuseum } from './musee.js';
+import { FLASH_LOAD } from '../flashload.js';
 import { MUSEUM, museumPrefs, rebaseLight, loadLight, controlPrefs, setControl, BAR_KEY, barItems } from '../reglages.js';
 
 // téléphone ou tablette : le jeu occupe tout l'écran, avec des commandes tactiles
@@ -221,6 +222,13 @@ if (requireRegistered()) {
 				const optC = document.getElementById('opt-photook');
 				optC.checked = localStorage.getItem('kube.photoConfirm') === '1';
 				optC.onchange = () => { localStorage.setItem('kube.photoConfirm', optC.checked ? '1' : '0'); optC.blur(); };
+				const optL = document.getElementById('opt-flashload');
+				const setLoads = () => { optL.checked = localStorage.getItem(FLASH_LOAD) === '1'; game.setFlashLoad(optL.checked); };
+				setLoads();
+				optL.onchange = () => {
+					localStorage.setItem(FLASH_LOAD, optL.checked ? '1' : '0'); setLoads(); optL.blur();
+					game.ui.notice(optL.checked ? 'Chargements à l\'ancienne : le jeu s\'arrête de temps en temps pour « charger le monde », comme en 2010.' : 'Plus de chargements en pleine partie.');
+				};
 				const sens = document.getElementById('opt-sens'), sensV = document.getElementById('opt-sens-val');
 				const optI = document.getElementById('opt-invert'), runmax = document.getElementById('opt-runmax');
 				const showControls = () => {
@@ -245,6 +253,7 @@ if (requireRegistered()) {
 					if (e.key === BAR_KEY) layoutBar();
 					else if (e.key === 'kube.showFPS') optF.checked = e.newValue === '1';
 					else if (e.key === 'kube.photoConfirm') optC.checked = e.newValue === '1';
+					else if (e.key === FLASH_LOAD) setLoads();
 					else if (e.key === 'kube.lookSens' || e.key === 'kube.invertY' || e.key === 'kube.runMax') showControls();
 					else if (e.key === 'kube.hd') { hd.checked = pref('kube.hd', D.hd ? '1' : '0') === '1'; setHD(hd.checked); }
 					else if (e.key === 'kube.clickMode') optM.checked = game.clickMode = pref('kube.clickMode', D.mouse ? '1' : '0') === '1';

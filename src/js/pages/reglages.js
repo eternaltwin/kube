@@ -4,6 +4,7 @@
 import { siteChrome, siteReady, net, api, groupsHref, prefetch } from '../site.js';
 import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey, BAR_KEY, BAR_ITEMS, BAR_DEF, barItems } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
+import { FLASH_LOAD } from '../flashload.js';
 prefetch('defaults');
 await siteReady;
 // affichage par défaut choisi dans l'admin, pour les options que le joueur n'a jamais changées (comme pages/jouer.js)
@@ -69,6 +70,7 @@ function show() {
 	$('set-glasses').value = gl; if ($('set-glasses').selectedIndex < 0 || $('set-glasses').disabled) $('set-glasses').value = '0';
 	$('set-fps').checked = get('kube.showFPS') === '1';
 	$('set-photook').checked = get('kube.photoConfirm') === '1';
+	$('set-flashload').checked = get(FLASH_LOAD) === '1';
 	$('set-groupdirect').checked = get('kube.groupDirect') === '1';
 	const m = museumPrefs();
 	$('set-view').value = get('kube.viewdist') ?? String(D.viewdist);
@@ -83,7 +85,7 @@ for (const [id, k, lbl] of [['set-sens', 'sens', 'val-sens'], ['set-keyturn', 'k
 $('set-invert').onchange = () => { setControl('invertY', $('set-invert').checked ? 1 : 0); saved(); };
 $('set-runmax').onchange = () => { setControl('runMax', $('set-runmax').value); saved(); };
 const CHECKS = [['set-mouse', 'kube.clickMode'], ['set-hd', 'kube.hd'], ['set-players', 'kube.showPlayers'], ['set-names', 'kube.showNames'],
-	['set-chatsound', 'kube.chatSound'], ['set-chatnotif', 'kube.chatNotif'], ['set-fps', 'kube.showFPS'], ['set-photook', 'kube.photoConfirm'], ['set-groupdirect', 'kube.groupDirect'], ['set-mfly', MUSEUM.fly], ['set-mceil', MUSEUM.noCeiling]];
+	['set-chatsound', 'kube.chatSound'], ['set-chatnotif', 'kube.chatNotif'], ['set-fps', 'kube.showFPS'], ['set-photook', 'kube.photoConfirm'], ['set-flashload', FLASH_LOAD], ['set-groupdirect', 'kube.groupDirect'], ['set-mfly', MUSEUM.fly], ['set-mceil', MUSEUM.noCeiling]];
 const SELECTS = [['set-fov', 'kube.fov'], ['set-glasses', 'kube.glasses'], ['set-view', 'kube.viewdist']];
 for (const [id, k] of CHECKS)
 	$(id).onchange = () => { set(k, $(id).checked ? '1' : '0'); saved(); };

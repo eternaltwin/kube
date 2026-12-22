@@ -14,6 +14,7 @@ import { Chat } from './chat.js';
 import { notifApply, notifInGame } from './notifs.js';
 import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
+import { FlashLoad } from './flashload.js';
 import { controlPrefs, museumPrefs, keyBindings, keyName, keyLayout, learnKey, KEYS_KEY, KEY_ACTIONS } from './reglages.js';
 import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight, historyDaily, WATER_LABEL } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
@@ -253,6 +254,7 @@ export class Game {
 		this.time = 0;
 		this.ready = false;
 		this.lock = false;
+		this.loadPause = false;
 		this.safe = null;
 		this.showFPS = localStorage.getItem('kube.showFPS') === '1';
 		this.fps = 0;
@@ -1196,7 +1198,7 @@ export class Game {
 	async takePhoto() {
 		const lvl = this.state.items.camera || 0;
 		if (!lvl || this.photoBusy) return;
-		if (this.lock || this.fadeFX) { this.ui.warning('Impossible de prendre une photo maintenant.'); return; }
+		if (this.lock || this.fadeFX || this.loadPause) { this.ui.warning('Impossible de prendre une photo maintenant.'); return; }
 		// délai entre deux photos en ligne (réglé dans l'admin, donné par le serveur avec la photo d'avant : server/controllers/photos.mjs) :
 		// trop tôt, rien n'est envoyé, le jeu ne se fige pas
 		// (heure gardée dans le navigateur : connue aussi après un rechargement de la page)
@@ -1290,7 +1292,7 @@ export class Game {
 
 	// ------------------------------------------------------------ actions (Kube.click)
 	click(long = false) {
-		if (!this.ready || this.fadeFX || this.lock) return;
+		if (!this.ready || this.fadeFX || this.lock || this.loadPause) return;
 		if (this.museum) { if (this.select) this.ui.warning('Monde d\'origine : c\'est un musée, on ne peut ni poser ni prendre de kubes.'); return; }
 		const s = this.select;
 		if (!s) return;
@@ -1948,10 +1950,28 @@ export class Game {
 	}
 
 	// ------------------------------------------------------------ image
+	// chargements à l'ancienne (page Réglages) : activés ou non
+	setFlashLoad(on) {
+		this.flashLoads = on; this.flashLoad = null;
+		if (this.loadPause) this.showLoadPause(false);
+	}
+	showLoadPause(on) {
+		this.loadPause = on;
+		if (on) this.paintLoading();   // la couleur du texte suit l'heure de la Montre
+		const el = document.getElementById('loading');
+		el.classList.toggle('pause', on); el.classList.toggle('hidden', !on);
+	}
 	frame(now) {
 		if (this.kicked) return;
 		// photo en cours (takePhoto) : tout est figé, le temps du jeu ne compte pas (feuilles, eau, autres joueurs, physique)
 		if (this.frozen) { this.last = now; this.rtPos(); requestAnimationFrame(t => this.frame(t)); return; }
+		// chargements à l'ancienne : figé pareil, le message par-dessus la dernière image
+		if (this.flashLoads) {
+			this.flashLoad ??= new FlashLoad(this.px, this.py);   // à partir de l'endroit où l'on est
+			const p = this.flashLoad.wait(this.px, this.py, now);
+			if (p !== this.loadPause) this.showLoadPause(p);
+			if (p) { this.last = now; this.rtPos(); requestAnimationFrame(t => this.frame(t)); return; }
+		}
 		// mode HD décoché : 40 images par seconde, comme le Kube de 2010 (Flash)
 		// (cadence tenue en moyenne : l'heure prévue de l'image avance de 25 ms à chaque image ; sur un écran 60 Hz, une image sur
 		// deux attendait jusqu'à la suivante, soit 30 images par seconde au lieu de 40)

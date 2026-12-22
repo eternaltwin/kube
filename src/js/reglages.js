@@ -48,6 +48,7 @@ export const BAR_ITEMS = [
 	['invert', 'Haut et bas inversés', 'Inverser le haut et le bas'],
 	['runmax', 'Course', 'Vitesse max en courant'],
 	['photook', 'Confirmer la photo', 'Confirmer la prise de photo'],
+	['flashload', 'Chargements à l\'ancienne', 'Chargements à l\'ancienne'],
 ];
 export const BAR_DEF = ['fs', 'settings', 'light', 'hd', 'mouse', 'players', 'fov'];
 export function barItems() {
