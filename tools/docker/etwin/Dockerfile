@@ -8,4 +8,5 @@ WORKDIR /etwin
 COPY composer.json ./
 ENV COMPOSER_COMPILE=all COMPOSER_ALLOW_SUPERUSER=1
 RUN composer install --no-interaction --no-progress
-CMD ["vendor/bin/eternaltwin", "start"]
+# le programme lui-même : son lanceur PHP (vendor/bin/eternaltwin) l'attend en boucle et occupe un cœur du processeur en permanence
+CMD ["vendor/eternaltwin/exe/eternaltwin", "start"]

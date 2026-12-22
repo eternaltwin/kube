@@ -16,10 +16,10 @@ const YEAR = 'public, max-age=31536000, immutable';
 const IMAGES = new Set(['.png', '.gif', '.jpg', '.jpeg', '.svg', '.ico', '.webp']);
 
 // Cache : JS et CSS construits (public/assets/, empreinte du contenu dans le nom : une nouvelle version change d'adresse) et Monde
-// d'origine (.bin, ne change jamais) gardés un an ; images un jour ; le reste (pages, textures .json, manifest) revalidé.
+// d'origine (.bin, ne change jamais) gardés un an, comme la police du menu (les pages l'attendent) ; images un jour ; le reste (pages, textures .json, manifest) revalidé.
 function cacheHeaders(res, file) {
 	const ext = path.extname(file).toLowerCase();
-	if (path.dirname(file) === path.join(DIST, 'assets') || ext === '.bin') res.setHeader('Cache-Control', YEAR);
+	if (path.dirname(file) === path.join(DIST, 'assets') || ext === '.bin' || ext === '.ttf') res.setHeader('Cache-Control', YEAR);
 	else if (IMAGES.has(ext)) res.setHeader('Cache-Control', 'public, max-age=86400');
 	else res.setHeader('Cache-Control', 'no-cache');
 }

@@ -1,6 +1,8 @@
 // Page d'accueil (index.html) : diaporama, inscription et connexion.
 import { siteChrome, isRegistered, sitePopup, loadWallet, saveWallet, net, api, refreshAccount, siteReady } from '../site.js';
 import { esc } from '../text.js';
+// déjà connecté : droit au jeu, qui vérifie le compte lui-même (et renvoie ici s'il ne l'est plus)
+{ const w = loadWallet(); if (w.registered && w.id && !w.guest && !location.hash && !location.search) location.replace('play'); }
 await siteReady;
 // (avec Eternaltwin, un visiteur reste ici : il doit relier sa partie à un compte Eternaltwin)
 if (isRegistered() && location.hash !== '#inscription' && location.hash !== '#connexion') location.replace('play');

@@ -1,9 +1,9 @@
 // Habillage commun : barre Muxxu, bannière Kube, menu et pied de page.
 // Structure HTML relevée sur les pages d'origine archivées (web.archive.org, kube.muxxu.com 2010-2012).
-import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, GAMES, REWARDS, formatPost } from './save.js';
+import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, GAMES, REWARDS, formatPost } from './save.js';
 import { net, api, prefetch } from './net.js';
 import { esc } from './text.js';
-import { notifChrome } from './notifs.js';
+import { notifChrome, notifEarly } from './notifs.js';
 export { net, api, prefetch };
 
 // ------------------------------------------------------------------ connexion au serveur, avant toute page
@@ -47,8 +47,9 @@ export const siteReady = (async () => {
 	try { if (loadWallet().id) await flushDirty(); await refreshAccount(); } catch (e) { net.online = !e.offline; }
 	await font;
 })();
-// la dernière sauvegarde part au serveur quand on quitte la page
-addEventListener('pagehide', () => { if (net.logged) pushState({ keepalive: true }); });
+// la dernière sauvegarde part au serveur quand on quitte la page (seulement s'il en reste une à envoyer : le serveur la traite avant
+// de répondre à la page suivante, qui l'attendrait pour rien)
+addEventListener('pagehide', () => { if (net.logged && isDirty()) pushState({ keepalive: true }); });
 
 export async function logout() {
 	try { await pushState(); await api('logout'); } catch (e) { }
@@ -75,31 +76,27 @@ export function isRegistered() { return !!loadWallet().registered; }
 
 // enveloppe le contenu de <div id="page"> dans la mise en page Muxxu/Kube
 // lien « Groupes » : directement la page de son groupe si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
-export const groupsHref = () => { try { if (net.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(net.group.tag); } catch (e) { } return 'groupes'; };
-export function siteChrome({ active } = {}) {
-	const here = active || location.pathname.split('/').pop() || './';
-	const w = loadWallet();
+export const groupsHref = (n = net) => { try { if (n.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(n.group.tag); } catch (e) { } return 'groupes'; };
+// n : ce que le serveur a dit du compte (net), ou ce qu'on en avait gardé (earlyChrome)
+function chromeHtml(here, w, n) {
 	const menu = w.registered ? LOGGED_MENU : GUEST_MENU;
-	const page = document.getElementById('page');
-	const top = document.createElement('div');
-	top.className = 'mxtophead';
-	top.innerHTML = `
+	return `
 	<div class="mxtopmenu"><div class="mxtopmenucontent">
 		<a href="./" class="mxminilogo" title="Muxxu"><img src="img/pixel.gif" alt="Muxxu"></a>
 		<ul class="mxdirectnav">${w.registered ? `<li class="museumlink${location.search.includes('origine') ? ' on' : ''}"><a href="play?origine" title="Le Monde d'origine : le monde officiel de Kube, archivé, à visiter">Musée</a></li>
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
 			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>
-			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref()}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${net.groupAsks
-				? `<span class="modcount" title="${net.groupAsks} demande${net.groupAsks > 1 ? 's' : ''} pour entrer dans votre groupe">${net.groupAsks > 99 ? '99+' : net.groupAsks}</span>` : ''}</a></li>`
+			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref(n)}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${n.groupAsks
+				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans votre groupe">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
-			: net.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
+			: n.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `
 			<li class="token"><a href="jetons" title="Vos jetons Muxxu">${w.tokens} <img src="img/pixel.gif" class="token" alt=""></a></li>
-			<li class="prevuser"><a href="mapage"><img src="${net.online && w.avatar ? esc(w.avatar) : 'img/muxxu/basic/avatar.gif'}" class="avatar" alt=""> ${esc(w.pseudo)}</a></li>
-			${net.online && w.admin ? `<li class="adminlink"><a href="admin">Admin${modBadge()}</a></li>` : ''}
-			${net.online && w.guest ? `<li class="mxconnect signup"><a href="./#inscription" title="Gratuit : votre partie est conservée">Créer mon compte</a></li>` : ''}
-			${net.online ? `<li class="logout"><a href="#" id="mxlogout">Déconnexion</a></li>` : ''}`
-			: `<li class="mxconnect"><a href="./#${net.online ? 'connexion' : 'inscription'}">Se connecter</a></li>`}
+			<li class="prevuser"><a href="mapage"><img src="${n.online && w.avatar ? esc(w.avatar) : 'img/muxxu/basic/avatar.gif'}" class="avatar" alt=""> ${esc(w.pseudo)}</a></li>
+			${n.online && w.admin ? `<li class="adminlink"><a href="admin">Admin${modBadge(n)}</a></li>` : ''}
+			${n.online && w.guest ? `<li class="mxconnect signup"><a href="./#inscription" title="Gratuit : votre partie est conservée">Créer mon compte</a></li>` : ''}
+			${n.online ? `<li class="logout"><a href="#" id="mxlogout">Déconnexion</a></li>` : ''}`
+			: `<li class="mxconnect"><a href="./#${n.online ? 'connexion' : 'inscription'}">Se connecter</a></li>`}
 		</ul>
 	</div></div>
 	<div class="mxhead">
@@ -114,9 +111,20 @@ export function siteChrome({ active } = {}) {
 	<div class="mxbottom">
 		<a href="nouveautes">Nouveautés</a> · <a href="https://github.com/eternaltwin/kube" target="_blank" rel="noopener">Sources</a>
 		· &copy; 2010 <a href="https://motion-twin.com" target="_blank" rel="noopener"><img src="img/muxxu/basic/logo_mt.gif" alt="Motion Twin"></a>
-		<div class="portnote">Portage HTML5 non officiel et non commercial de Kube.${net.online ? '' : ' Votre partie est enregistrée dans ce navigateur.'}</div>
+		<div class="portnote">Portage HTML5 non officiel et non commercial de Kube.${n.online ? '' : ' Votre partie est enregistrée dans ce navigateur.'}</div>
 	</div>`;
-	document.body.prepend(top);
+}
+const pageName = () => location.pathname.split('/').pop() || './';
+export function siteChrome({ active } = {}) {
+	const here = active || pageName(), w = loadWallet(), html = chromeHtml(here, w, net);
+	const page = document.getElementById('page');
+	const top = early?.top || document.createElement('div');
+	top.className = 'mxtophead';
+	if (early?.html !== html) top.innerHTML = html;   // habillage affiché d'avance : gardé tel quel s'il est toujours juste
+	early = null;
+	top.querySelector('#mxcontent').style.minHeight = '';
+	chromeKeep(here, w);
+	if (!top.isConnected) document.body.prepend(top);
 	const lo = top.querySelector('#mxlogout');
 	if (lo) lo.onclick = e => {
 		e.preventDefault();
@@ -159,7 +167,7 @@ async function showAnnounce(box) {
 }
 
 // pastille des photos à modérer (lien Admin)
-const modBadge = () => net.modPhotos ? `<span class="modcount" title="${net.modPhotos} photo${net.modPhotos > 1 ? 's' : ''} à modérer">${net.modPhotos > 99 ? '99+' : net.modPhotos}</span>` : '';
+const modBadge = (n = net) => n.modPhotos ? `<span class="modcount" title="${n.modPhotos} photo${n.modPhotos > 1 ? 's' : ''} à modérer">${n.modPhotos > 99 ? '99+' : n.modPhotos}</span>` : '';
 
 // textures : l'image et sa description. hash : empreinte (SHA-256 de atlas.png puis atlas.json) des octets vraiment chargés, envoyée
 // avec chaque photo (le serveur la compare à celle de ses textures : server/game/photoverif.mjs). Revalidées à chaque chargement
@@ -316,3 +324,39 @@ export function requireRegistered() {
 }
 
 export { loadWallet, saveWallet, loadState };
+
+// ------------------------------------------------------------------ habillage affiché tout de suite
+// Sans attendre le serveur (sinon, seulement le fond de la page pendant ce temps) : barre, bannière et menu selon le compte connu de ce
+// navigateur et ce que le serveur en avait dit à la page d'avant (kube.chrome). siteChrome le corrige s'il a changé, et y met la page.
+const CHROME = 'kube.chrome';
+let early = null;   // { top, html }
+function chromeKeep(here, w) {
+	try {
+		const old = JSON.parse(localStorage.getItem(CHROME)) || {};
+		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groupAsks: net.groupAsks, modPhotos: net.modPhotos,
+			pages: { ...old.pages, [pageName()]: here } }));
+	} catch (e) { }
+}
+function earlyChrome() {
+	let n = null;
+	try { n = JSON.parse(localStorage.getItem(CHROME)); } catch (e) { }
+	const w = loadWallet();
+	if (!n || n.id !== (w.id ?? null) || !document.getElementById('page')) return;
+	const top = document.createElement('div'), html = chromeHtml(n.pages?.[pageName()] || pageName(), w, n);
+	top.className = 'mxtophead';
+	top.innerHTML = html;
+	top.querySelector('#mxcontent').style.minHeight = '100vh';   // le pied de page ne passe pas à l'écran avant le contenu
+	if (n.online && w.registered && !w.guest) notifEarly(top, w.id);
+	document.body.prepend(top);
+	early = { top, html };
+}
+earlyChrome();
+// pages du site demandées dès qu'on survole leur lien (navigateurs qui le permettent) : seulement le fichier de la page, aucune action
+if (HTMLScriptElement.supports?.('speculationrules')) {
+	const s = document.createElement('script');
+	s.type = 'speculationrules';
+	const names = ['play', 'choisir', 'carte', 'boutique', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
+		'classement', 'messages', 'reglages', 'jetons', 'louer', 'nouveautes'];
+	s.textContent = JSON.stringify({ prefetch: [{ where: { href_matches: names.flatMap(p => [p, p + '\\?*']) }, eagerness: 'moderate' }] });
+	document.head.append(s);
+}

@@ -1,9 +1,10 @@
 // Page « Réglages » (bouton de Ma page) : contrôles, affichage, Montre Kwatch et sa lumière, chat, musée. Tout est gardé dans ce
 // navigateur, sous les mêmes clés que les options sous le jeu (pages/jouer.js) ; le jeu ouvert dans un autre onglet les reprend
 // tout de suite (événement « storage »).
-import { siteChrome, siteReady, net, api, groupsHref } from '../site.js';
+import { siteChrome, siteReady, net, api, groupsHref, prefetch } from '../site.js';
 import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey, BAR_KEY, BAR_ITEMS, BAR_DEF, barItems } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
+prefetch('defaults');
 await siteReady;
 // affichage par défaut choisi dans l'admin, pour les options que le joueur n'a jamais changées (comme pages/jouer.js)
 let D = { hd: false, players: true, mouse: false, fov: 0, viewdist: 96 };

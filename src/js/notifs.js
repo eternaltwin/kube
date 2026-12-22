@@ -91,6 +91,7 @@ function renderCount() {
 	mli.innerHTML = `<img src="img/pixel.gif" class="mail" alt="">${howmany(m)}`;
 	mli.classList.toggle('new', m > 0);
 	mli.title = m ? `Messagerie : ${plural(m, 'discussion')} avec du nouveau` : 'Messagerie';
+	if (known && net.me) try { localStorage.setItem('kube.nf', JSON.stringify({ id: net.me.id, n: state.n, p: state.p, m: { n: m } })); } catch (e) { }
 }
 // nouveau compte de la réponse de me, poll ou notif_read : { n, top, last, game }
 export function notifApply(nf) {
@@ -105,15 +106,30 @@ export function onNotif(fn) { listeners.push(fn); }
 export const notifState = () => state;
 
 // appelé par siteChrome quand le compte est connu
+function mailBox(ul, pu) {
+	let box = ul.querySelector('li.mxmail');   // déjà là : habillage affiché d'avance (notifEarly)
+	if (!box) {
+		box = document.createElement('li');   // une seule case grise : cloche puis enveloppe
+		box.className = 'mxmail';
+		box.innerHTML = '<a href="#" class="nfbell"></a><a href="messages" class="nfmail"></a>';
+		pu.before(box);
+	}
+	li = box.querySelector('.nfbell'); mli = box.querySelector('.nfmail');
+}
+// habillage affiché avant la réponse du serveur (site.js) : le dernier compte connu de ce navigateur
+export function notifEarly(top, id) {
+	const ul = top.querySelector('ul.mxlogged'), pu = ul?.querySelector('li.prevuser');
+	if (!pu) return;
+	try { const nf = JSON.parse(localStorage.getItem('kube.nf')); if (nf?.id === id) state = nf; } catch (e) { }
+	mailBox(ul, pu);
+	li.onclick = e => e.preventDefault();
+	renderCount();
+}
 export function notifChrome(top) {
 	if (!net.logged || !net.me || net.me.guest) return;
 	const ul = top.querySelector('ul.mxlogged'), pu = ul && ul.querySelector('li.prevuser');
 	if (!pu) return;
-	const box = document.createElement('li');   // une seule case grise : cloche puis enveloppe
-	box.className = 'mxmail';
-	box.innerHTML = '<a href="#" class="nfbell"></a><a href="messages" class="nfmail"></a>';
-	li = box.querySelector('.nfbell'); mli = box.querySelector('.nfmail');
-	pu.before(box);
+	mailBox(ul, pu);
 	if (net.nf) { state = net.nf; known = true; }
 	renderCount();
 	li.onclick = e => { e.preventDefault(); closeMsgs(); drop ? closeList() : openList(); };
