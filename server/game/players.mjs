@@ -209,7 +209,7 @@ export async function accountOut(ctx, p) {
 // « toutes les 2 heures », « toutes les heures »
 export const bonusEvery = h => h === 1 ? 'toutes les heures' : `toutes les ${h} heures`;
 export function playerOut(p, bonusHours = 2) {
-	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, avatar: avatarUrl(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at),
+	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, avatar: avatarUrl(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at), chatQuiet: int(p.chat_quiet ?? 0),
 		// serveur local de test (KUBE_DEV_LOGIN, voir controllers/devlogin.mjs) : options de triche affichées pour un joueur normal
 		...(process.env.KUBE_DEV_LOGIN === '1' && !p.is_admin ? { dev: true } : {}) };
 }
@@ -300,7 +300,7 @@ export async function rewardsPay(ctx, p) {
 	if (!add.length) return [];
 	await ctx.db.q('UPDATE players SET rewards_paid = ? WHERE id = ?', [jenc(paid), p.id]);
 	for (const [label, tok] of add) if (tok > 0) await addTokens(ctx, p.id, tok, 'Récompense : ' + label);
-	if (big.length && !p.is_admin && !p.is_guest) await rewardAnnounce(ctx, p, big.reduce((a, r) => r[2] > a[2] ? r : a));
+	if (big.length && !p.is_admin && !p.is_guest && !(p.chat_quiet & 2)) await rewardAnnounce(ctx, p, big.reduce((a, r) => r[2] > a[2] ? r : a));
 	return add.filter(r => r[1] > 0);
 }
 // gros succès : annoncé à tous dans le chat général, « /succes clé » (écrit par le serveur seulement, affiché par src/js/chat.js

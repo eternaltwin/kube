@@ -139,6 +139,14 @@ export async function avatarRemove(ctx) {
 	return { ok: true };
 }
 
+// Réglages : annonces du chat général coupées (players.chat_quiet : 1 ses morts, 2 ses succès)
+export async function chatQuiet(ctx) {
+	const p = await needMe(ctx);
+	const v = int(ctx.in.quiet ?? 0) & 3;
+	await ctx.db.q('UPDATE players SET chat_quiet = ? WHERE id = ?', [v, p.id]);
+	return { ok: true, quiet: v };
+}
+
 export async function password(ctx) {
 	const p = await needMe(ctx);
 	if (!(await verifyPassword(str(ctx.in.old), p.pass_hash))) fail('Mot de passe actuel incorrect.');

@@ -55,7 +55,7 @@ const ACTIONS = {
 	etwin_new: etwinNew, etwin_claim: etwinClaim,
 	// jetons d'accès personnels des applications (Ma page)
 	pat_list: pat.patList, pat_create: pat.patCreate, pat_revoke: pat.patRevoke,
-	rename: account.rename, avatar_set: account.avatarSet, avatar_remove: account.avatarRemove, password: account.password,
+	rename: account.rename, avatar_set: account.avatarSet, avatar_remove: account.avatarRemove, chat_quiet: account.chatQuiet, password: account.password,
 	// partie
 	play: game.play, rt_museum: game.rtMuseum, rt_token: game.rtTokenAction, ac_test: game.acTest, save: game.save, poll: game.poll, set: game.set,
 	mk: game.mk, dolmen: game.dolmen, dolmen_del: game.dolmenDel,

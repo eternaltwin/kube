@@ -91,12 +91,24 @@ $('set-groupdirect').addEventListener('change', () => { const a = document.query
 for (const [id, k] of SELECTS) $(id).onchange = () => { set(k, $(id).value); saved(); };
 $('set-mspeed').oninput = () => { $('val-mspeed').textContent = x(+$('set-mspeed').value); };
 $('set-mspeed').onchange = () => { set(MUSEUM.speed, $('set-mspeed').value); saved(); };
+// annonces du chat général (noyades et brûlures, succès) : gardées sur le compte, pas dans ce navigateur (players.chat_quiet)
+const SAY = [['set-saydeath', 1], ['set-saysucces', 2]];
+let quiet = net.me ? net.me.chatQuiet | 0 : 0;
+const showSay = () => { for (const [id, bit] of SAY) $(id).checked = !(quiet & bit); };
+if (!net.me || net.me.guest) document.querySelectorAll('label.sacc').forEach(l => { l.classList.add('soff'); l.querySelector('input').disabled = true; });
+const saySave = async v => {
+	try { const r = await api('chat_quiet', { quiet: v }); quiet = r.quiet; net.me.chatQuiet = quiet; saved(); } catch (e) { }
+	showSay();
+};
+for (const [id, bit] of SAY) $(id).onchange = () => saySave($(id).checked ? quiet & ~bit : quiet | bit);
+showSay();
 $('set-reset').onclick = e => {
 	e.preventDefault();
 	// (pas l'heure de la Montre : c'est un choix de jeu, pas un réglage)
 	for (const k of [...Object.values(CONTROLS).map(c => c.key), ...CHECKS.map(c => c[1]), 'kube.fov', 'kube.viewdist', MUSEUM.speed, KEYS_KEY, BAR_KEY])
 		try { localStorage.removeItem(k); } catch (err) { }
 	show(); showKeys(); showBar(); saved();
+	if (quiet && net.me && !net.me.guest) saySave(0);
 };
 // Lumière : un jeu de curseurs par heure, mêmes clés que le panneau « Lumière » sous le jeu (kube.light, kube.light.prev)
 rebaseLight();   // anciens réglages convertis à la lumière de base actuelle (une seule fois par navigateur), avant de les lire

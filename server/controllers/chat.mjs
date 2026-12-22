@@ -69,7 +69,7 @@ export async function chatDeath(ctx) {
 	const ch = ctx.str('ch', 1) === 'm' ? 'm' : 'g';
 	// repère de la carte (vrai monde seulement) : la dernière position connue du serveur, d'où il est tombé
 	if (ch === 'g' && me.px !== null) await setMark(ctx, me, 'death', { x: Math.round(me.px * 10) / 10, y: Math.round(me.py * 10) / 10, z: Math.round(me.pz ?? 0), r: reason, t: Date.now() });
-	if (ctx.in.announce === 0) return { ok: true };   // près de la zone de départ : pas d'annonce
+	if (ctx.in.announce === 0 || me.chat_quiet & 1) return { ok: true };   // près de la zone de départ, ou coupé dans Réglages : pas d'annonce
 	// au plus une annonce toutes les 10 à 20 minutes : 10 min + (nombre tiré de la dernière annonce % 601) secondes
 	const r = await ctx.db.one("SELECT text, created_at FROM chat_messages WHERE player_id = ? AND text LIKE '/mort %' ORDER BY id DESC LIMIT 1", [me.id]);
 	if (r && Math.floor(Date.now() / 1000) - tsSec(r.created_at) < 600 + (+r.text.split(' ').pop() % 601)) return { ok: true };

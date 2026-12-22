@@ -379,6 +379,8 @@ CREATE TABLE IF NOT EXISTS patchnotes (
 	updated_at TIMESTAMP(0) NULL
 );
 ALTER TABLE players ADD COLUMN IF NOT EXISTS notif_prefs TEXT NULL;
+-- annonces du chat général que le joueur a coupées (Réglages) : 1 ses morts (noyade, lave), 2 ses succès
+ALTER TABLE players ADD COLUMN IF NOT EXISTS chat_quiet SMALLINT NOT NULL DEFAULT 0;
 -- sujets du forum lus : dernier message lu de chaque sujet ; players.forum_from : les messages jusqu'à celui-ci comptent comme lus
 -- (« tout marquer comme lu », et au départ : rien n'est nouveau pour un joueur qui découvre le suivi)
 CREATE TABLE IF NOT EXISTS forum_reads (
