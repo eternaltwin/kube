@@ -54,12 +54,12 @@ a.button { text-align: center; text-decoration: none; }
 .game #loading.pause { background: none !important; pointer-events: none; }   /* chargements à l'ancienne : la dernière image reste derrière */
 .game #fps { position: absolute; left: 16px; top: 14px; color: #fff; font: 8pt monospace; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 .game #panel { left: 616px; top: 0; margin-left: 0; }
-/* jauge d'origine : pilule blanche sans contour, bouts en demi-ellipse, blanc pur en haut puis dégradé gris-mauve */
-.game #gauge { position: absolute; left: 19px; top: 23px; width: 153px; height: 17px; }   /* centrée entre les liserés clairs du trou (x 16 et 175) */
+/* jauge d'origine : l'image de kube3d.swf (154 x 22, bord compris), à la même place, coupée net à droite selon le niveau (ui.js) */
+.game #gauge { position: absolute; left: 19px; top: 21px; width: 154px; height: 22px; }
 /* jauge vide tant que le jeu n'a pas calculé l'énergie (ui.js lui donne sa largeur) */
-.game #gauge-fill { width: 0; height: 17px; border-radius: 7px / 8.5px; background: linear-gradient(#ffffff 0%, #ffffff 30%, #f3f4f9 45%, #dfe1ed 75%, #bcc0d5 100%); }
-/* souffle : la même barre passée dans le ColorMatrixFilter de Minimap.hx (rouge et vert x0,7, bleu x2) */
-.game #gauge-fill.swim { background: linear-gradient(#b3b3ff 0%, #b3b3ff 30%, #aaabff 45%, #9c9eff 75%, #8486ff 100%); }
+.game #gauge-fill { width: 0; height: 22px; background: url("/img/game/jauge.png") no-repeat; }
+/* souffle : la même image passée dans le ColorMatrixFilter de Minimap.hx (rouge et vert x0,7, bleu x2), déjà faite, en dessous */
+.game #gauge-fill.swim { background-position: 0 -22px; }
 .game #minimap { position: absolute; left: 20px; top: 41px; width: 150px; height: 150px; }   /* centre (95,116) : la flèche de la boussole déborde sur le contour */
 .game #infos { font-size: 8pt; }
 .game #infos .warning, .game #infos .notice { font-size: 10pt; line-height: 1.15; }   /* taille d'origine (style.css : 10pt hérité) */
@@ -733,7 +733,8 @@ body.touchplay > .game { position: fixed; inset: 0; width: auto; height: auto; m
 
 /* panneau d'origine éclaté : jauge, mini-carte, infos de zone et messages posés sur la vue */
 .touchplay .game #panel { position: static; width: auto; height: auto; margin: 0; background: none; }
-.touchplay .game #gauge { left: calc(10px + var(--sl)); top: calc(10px + var(--st)); box-sizing: content-box; border: 3px solid #44526F; border-radius: 11px; background: #2b3557; z-index: 9; }
+.touchplay .game #gauge { left: calc(10px + var(--sl)); top: calc(10px + var(--st)); box-sizing: content-box; border: 3px solid #44526F; border-radius: 14px; background: #2b3557; z-index: 9; }
+.touchplay .game #gauge-fill { border-radius: 11px; }   /* sans les coins du cadre de pierre, absent ici */
 .touchplay .game #minimap { left: auto; right: calc(2px + var(--sr)); top: calc(2px + var(--st)); width: 120px; height: 120px; pointer-events: none; z-index: 8;
 	background: radial-gradient(circle closest-side, transparent 83%, #44526F 84% 90%, transparent 91%); }   /* contour : le trou du panneau d'origine */
 .touchplay .game #infos { position: absolute; right: calc(8px + var(--sr)); top: calc(124px + var(--st)); width: 150px; height: auto; max-height: 120px; margin: 0; padding: 5px 7px;

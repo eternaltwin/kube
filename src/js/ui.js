@@ -343,15 +343,14 @@ export class UI {
 		// jauge : énergie, ou souffle quand on nage (Interface.updateInfos)
 		const ratio = Math.max(0, Math.min(1, g.swimming ? 1 - g.swimDistance / g.maxSwimDistance() : g.power / g.POWER));
 		// largeur au centième de pixel (bord lissé par clip-path), plus arrondie au pixel entier : le souffle avançait par
-		// à-coups (un cran tous les dixièmes de seconde) et un kube d'énergie (153 px / 125 kubes = 1,22 px) enlevait tantôt
+		// à-coups (un cran tous les dixièmes de seconde) et un kube d'énergie (154 px / 125 kubes = 1,23 px) enlevait tantôt
 		// 1 px, tantôt 2. Le souffle, qui baisse un peu à chaque image en nageant, suit en plus la valeur en douceur ;
 		// l'énergie baisse d'un coup par kube. En passant de l'une à l'autre : pas d'animation.
 		if (g.swimming !== this._gaugeSwim) { this._gaugeSwim = g.swimming; this._gaugeShown = ratio; }
 		else this._gaugeShown = g.swimming ? this._gaugeShown + (ratio - this._gaugeShown) * Math.min(1, dt * 15) : ratio;
 		if (Math.abs(this._gaugeShown - ratio) < 1e-4) this._gaugeShown = ratio;
-		// comme l'original : la pilule entière est dessinée, puis coupée net à droite selon le niveau
-		// (seul le bout gauche est arrondi, sauf quand la jauge est pleine)
-		const W = 153, w = Math.round(this._gaugeShown * W * 100) / 100;
+		// comme l'original : l'image entière est dessinée, puis coupée net à droite selon le niveau
+		const W = 154, w = Math.round(this._gaugeShown * W * 100) / 100;
 		// écrit dans la page seulement si la jauge a changé (pas 5 écritures de style à chaque image)
 		const title = g.swimming ? 'Souffle' : `Énergie : ${Math.floor(g.power / g.BLOCK_POWER)} kubes`, key = w + '|' + g.swimming + '|' + title;
 		if (this._gaugeKey !== key) {
