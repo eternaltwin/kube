@@ -35,7 +35,7 @@ const TEXTS = {
 	inv_full: 'Vous avez atteint le maximum de kubes de ce type que vous pouvez transporter.',
 	inv_empty: 'Vous n\'avez plus d\'exemplaire de ce kube dans votre inventaire.',
 	cant_put_on_water: 'Vous ne pouvez pas poser de kube directement sur l\'eau.',
-	fixed_block: 'Vous ne pouvez pas construire sur un kube béton.',
+	fixed_block: 'Vous ne pouvez pas poser un kube par dessus un kube béton.',
 	take_fixed_block: 'Les kubes béton ne peuvent être pris que dans une zone louée.',
 	take_dolmen: 'Les dolmens sont inamovibles et éternels.',
 	cant_teleport: 'Aucun téléporteur libre n\'est aligné avec celui-ci.',
