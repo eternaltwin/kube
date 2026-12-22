@@ -86,18 +86,21 @@ export function loadState() {
 
 export function saveState(s) {
 	try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { }
-	if (net.logged) { markDirty(true); schedulePush(); }
+	if (net.logged && accepted()) { markDirty(true); schedulePush(); }
 }
-// copie locale plus récente que le serveur (envoi en attente au moment où l'on a quitté la page)
+// le serveur ne prend une sauvegarde que de la partie ouverte (son jeton), ou d'un admin : ailleurs, rien à envoyer
+const accepted = () => !!net.play || !!loadWallet().admin;
+// copie locale plus récente que le serveur (envoi en attente au moment où l'on a quitté la page) : le jeton de sa partie, ou '1'
 const DIRTY = 'kube.dirty';
-function markDirty(on) { try { if (on) localStorage.setItem(DIRTY, '1'); else localStorage.removeItem(DIRTY); } catch (e) { } }
-export function isDirty() { try { return localStorage.getItem(DIRTY) === '1'; } catch (e) { return false; } }
+function markDirty(on) { try { if (on) localStorage.setItem(DIRTY, net.play || '1'); else localStorage.removeItem(DIRTY); } catch (e) { } }
+export function isDirty() { try { return localStorage.getItem(DIRTY) !== null; } catch (e) { return false; } }
 // au chargement d'une page : renvoie d'abord la copie locale si elle n'a pas atteint le serveur
 export async function flushDirty() {
 	if (!isDirty()) return;
-	const s = loadState();
+	const s = loadState(), play = localStorage.getItem(DIRTY);
 	delete s.items; delete s.rentals;
-	try { await api('save', { state: s, owner: loadWallet().id }); } catch (e) { }   // le serveur ignore la sauvegarde d'un autre compte
+	// refusée si c'est la sauvegarde d'un autre compte, ou si une autre partie a été ouverte depuis (cette page, elle, n'est pas arrêtée)
+	try { await api('save', { state: s, owner: loadWallet().id, ...(play !== '1' ? { play } : {}) }); } catch (e) { net.kicked = false; }
 	markDirty(false);
 }
 
@@ -110,7 +113,7 @@ function schedulePush() { if (!pushTimer) pushTimer = setTimeout(() => pushState
 export let pushError = '';   // message du dernier envoi refusé par le serveur
 export async function pushState({ keepalive = false, menu = false } = {}) {
 	clearTimeout(pushTimer); pushTimer = null;
-	if (!net.logged || net.kicked) return true;
+	if (!net.logged || net.kicked || !(menu || accepted())) return true;
 	const s = loadState();
 	const send = { ...s };
 	delete send.items; delete send.rentals;
