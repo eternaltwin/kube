@@ -7,7 +7,8 @@ import { loadState, loadWallet } from '../save.js';
 await siteReady;
 // affichage par défaut choisi dans l'admin, pour les options que le joueur n'a jamais changées (comme pages/jouer.js)
 let D = { hd: false, players: true, mouse: false, fov: 0, viewdist: 96 };
-if (net.online) { try { D = { ...D, ...(await api('defaults')).display }; } catch (e) { } }
+let hideSelf = false;
+if (net.online) { try { const d = await api('defaults'); D = { ...D, ...d.display }; hideSelf = !!d.hideSelf; } catch (e) { } }
 const $ = id => document.getElementById(id);
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
@@ -56,6 +57,7 @@ function show() {
 	$('set-mouse').checked = (get('kube.clickMode') ?? (D.mouse ? '1' : '0')) === '1';
 	$('set-hd').checked = (get('kube.hd') ?? (D.hd ? '1' : '0')) === '1';
 	$('set-players').checked = (get('kube.showPlayers') ?? (D.players ? '1' : '0')) !== '0';
+	if (hideSelf) $('set-players-note').textContent = '(masqués, ils ne vous voient plus non plus)';
 	$('set-names').checked = get('kube.showNames') !== '0';
 	$('set-chatsound').checked = get('kube.chatSound') === '1';   // coupé par défaut (chat.js)
 	$('set-chatnotif').checked = get('kube.chatNotif') !== '0';

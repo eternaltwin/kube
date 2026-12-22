@@ -58,7 +58,7 @@ const LIMITS = { welcome: [0, 100000], bonus: [0, 100000], bonus5: [0, 100000], 
 	grp_create: [0, 1000000], grp_slots: [1, 100], grp_slot_price: [0, 1000000], grp_max_slots: [1, 100], grp_new_days: [0, 3650], grp_pages: [0, 1000], grp_pages_member: [0, 1000] };
 export async function gameSet(ctx) {
 	const v = isObj(ctx.in.cfg) ? ctx.in.cfg : {}, c = {};
-	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
+	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat', 'hide_self']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;

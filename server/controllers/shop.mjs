@@ -134,7 +134,7 @@ export async function dtc(ctx) {
 // affichage par défaut des joueurs et bonus du jour (réglés dans l'admin)
 export async function defaults(ctx) {
 	const c = await gameCfg(ctx);
-	return { display: Object.fromEntries(GAME_DISPLAY.map(k => [k, c[k]])), bonus: int(c.bonus), bonus5: int(c.bonus5), bonus5h: int(c.bonus5h) };
+	return { display: Object.fromEntries(GAME_DISPLAY.map(k => [k, c[k]])), bonus: int(c.bonus), bonus5: int(c.bonus5), bonus5h: int(c.bonus5h), hideSelf: !!c.hide_self };
 }
 export async function shopPricesAction(ctx) { return { prices: await shopPrices(ctx) }; }
 // jetons de chaque récompense (affichés sur Ma page) et, connecté, celles déjà obtenues

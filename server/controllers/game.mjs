@@ -31,7 +31,7 @@ export async function play(ctx) {
 	await counters(ctx, me);
 	// avec le compte à jour : le jeu n'a pas à le redemander
 	const p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [me.id]);
-	return { ...(await accountOut(ctx, p)), ok: true, play: token, energy: await energyShown(ctx, me), energyCap: await energyCap(ctx, me), rt: rtToken(me, token, 'main', acExempt(me) ? 0 : await visRange(ctx, me)), announce: await announceGet(ctx) };
+	return { ...(await accountOut(ctx, p)), ok: true, play: token, energy: await energyShown(ctx, me), energyCap: await energyCap(ctx, me), rt: rtToken(me, token, 'main', acExempt(me) ? 0 : await visRange(ctx, me), (await gameCfg(ctx)).hide_self), announce: await announceGet(ctx) };
 }
 // musée : jeton du relais dans le monde « museum » (sans jeton de partie : la partie normale n'est pas touchée)
 export async function rtMuseum(ctx) {
@@ -42,7 +42,7 @@ export async function rtMuseum(ctx) {
 export async function rtTokenAction(ctx) {
 	const me = await needMe(ctx);
 	playCheck(me, ctx.in, true);   // sans jeton de partie, le jeton du relais aurait coupé la vraie partie
-	return { rt: rtToken(me, typeof ctx.in.play === 'string' ? ctx.in.play : String(ctx.in.play ?? ''), 'main', acExempt(me) ? 0 : await visRange(ctx, me)) };
+	return { rt: rtToken(me, typeof ctx.in.play === 'string' ? ctx.in.play : String(ctx.in.play ?? ''), 'main', acExempt(me) ? 0 : await visRange(ctx, me), (await gameCfg(ctx)).hide_self) };
 }
 
 // ============================================================ sauvegarde (toutes les quelques secondes pendant le jeu)
@@ -168,7 +168,9 @@ export async function poll(ctx) {
 		correct = await checkPosition(ctx, me, x, y, z, tp);   // vitesse, vol, nage, murs (anticheat.mjs)
 		if (correct) { [x, y, z] = correct; markFixed(me.id); }
 		const gfx = Number.isInteger(input.g) && input.g >= 8 && input.g < 32 && (input.g & 16 ? !(input.g & 3) : true) ? input.g : null;   // rendu, s'il a changé
-		const hide = !empty(input.hide) ? 1 : 0;   // case « Joueurs » décochée : il ne voit personne et personne ne le voit
+		// case « Joueurs » décochée : il ne voit personne et personne ne le voit, si l'admin le permet (réglage hide_self) ; un admin
+		// « Invisible » se cache toujours
+		const hide = !empty(input.hide) && (me.is_admin || (await gameCfg(ctx)).hide_self) ? 1 : 0;
 		// distance comptée par le serveur : un pas normal accepté (pas un téléport, pas une correction)
 		const d = old ? Math.hypot(x - old[0], y - old[1]) : 0;
 		const walk = !correct && old && d < 50 ? d : 0;

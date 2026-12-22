@@ -1555,6 +1555,9 @@ async function settings() {
 			${row('Distance de vue', sel('viewdist', VIEW), lab('viewdist', VIEW), 'pour tous les joueurs (seuls les admins peuvent la changer en jeu)')}
 			${row('Zoom du jeu', sel('zoom', ZOOM), lab('zoom', ZOOM), 'pour tous les joueurs (seuls les admins peuvent le changer en jeu)')}
 			</table></div>
+		${rules('Autres joueurs', 'Ce que fait la case « Joueurs » du jeu (et « Afficher les autres joueurs » de la page Réglages) quand un joueur la décoche.', [
+			row('Se cacher aussi', chk('hide_self'), yes(D.hide_self), 'coché : un joueur qui masque les autres est aussi caché à leurs yeux, et sur le GPS de ses amis ; décoché : la case ne cache les autres que sur son écran, il reste visible pour tous (l\'option « Invisible » des admins ne change pas)'),
+		])}
 		${rules('Jetons gagnés', 'Ce que les joueurs reçoivent sans rien acheter.', [
 			row('Jetons de bienvenue', num('welcome', 0, 100000), D.welcome, 'donnés à chaque nouveau compte'),
 			row('Bonus quotidien', num('bonus', 0, 100000), D.bonus, 'jetons du bouton « Recevoir », une fois par jour'),

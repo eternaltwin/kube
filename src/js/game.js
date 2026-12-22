@@ -171,12 +171,13 @@ export class Game {
 		this.showPlayers = true;   // options « Joueurs » et « Pseudos » (jouer.html)
 		this.showNames = true;
 		this.vanish = false;       // admin invisible : caché aux autres mais il les voit (option « Invisible », vérifiée par le serveur)
+		this.hideSelf = false;     // « Joueurs » décoché cache aussi le joueur aux autres (réglage de l'admin, vérifié par le serveur)
 		// balise GPS : [{ pseudo, x, y }] des amis réciproques (centre de leur kube), flèches vertes sur la mini-carte (ui.js)
 		this.gpsFriends = [];
 		this.store.onGps = l => { this.gpsFriends = l.map(([, pseudo, x, y]) => ({ pseudo, x: x + 0.5, y: y + 0.5 })); };
 		this.store.pollExtra = () => {
 			if (!this.ready) return {};
-			const extra = { pos: [this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU], hide: this.showPlayers && !this.vanish ? 0 : 1 };
+			const extra = { pos: [this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU], hide: this.hiddenToOthers() ? 1 : 0 };
 			// notifications : toutes les 10 envois (~20 s), pas pour un visiteur
 			if (net.me && !net.me.guest && (this._nfPoll = ((this._nfPoll || 0) + 1) % 10) === 1) extra.nf = 1;
 			// balise GPS (Boussole niveau 4) : positions des amis réciproques, toutes les 5 envois (~10 s), pour la mini-carte
@@ -329,6 +330,8 @@ export class Game {
 	// monde chargé autour du joueur : par tuiles, ce que le serveur accepte d'envoyer (vision.js : vue à travers le verre comprise) ;
 	// sinon de la marge (40, plus que GLASS_BONUS)
 	loadDist() { return this.renderer.viewDist + (this.store.tiled ? VIS_PAD + GLASS_BONUS : 40); }
+	// caché aux autres joueurs : admin « Invisible », ou « Joueurs » décoché si l'admin le permet (sinon cette case ne cache que les autres)
+	hiddenToOthers() { return this.vanish || (!this.showPlayers && this.hideSelf); }
 
 	invMax() { return BAG_SIZES[this.state.items.bag || 0]; }
 	maxSwimDistance() { return (this.state.items.swimsuit ? SWIM_SUIT_MULT : 1) * SWIM_MAX_DIST; }
@@ -1938,7 +1941,7 @@ export class Game {
 		if (this.rt) this.rt.sendPos(this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU, this.angleZ,
 			(this.walking && !this.swimming ? 1 : 0) | (this.swimming ? 2 : 0) | (this.dying === 'water' ? 4 : 0) | (this.dying === 'lava' ? 8 : 0)
 				| (!this.state.infinite && this.state.power <= 0 ? 16 : 0)    // 16 : plus d'énergie (gouttes de sueur)
-				| (this.showPlayers && !this.vanish ? 0 : 32)                   // 32 : invisible pour les autres (« Joueurs » décoché, ou admin invisible)
+				| (this.hiddenToOthers() ? 32 : 0)                              // 32 : invisible pour les autres (« Joueurs » décoché, ou admin invisible)
 				| (this.photoBusy || performance.now() < (this.photoFlashUntil || 0) ? 64 : 0)   // 64 : prend une photo (appareil en main)
 				| (performance.now() < (this.photoFlashUntil || 0) ? 128 : 0),  // 128 : la photo est prise (flash)
 			this.build && (this.state.inv[this.build] || 0) > 0 ? this.build : 0);   // plus de stock : la main est vide

@@ -108,8 +108,9 @@ const now = () => performance.now() / 1000;   // secondes, horloge monotone
 
 // jeton de connexion au relais : identité signée. world : 'main' (monde partagé) ou 'museum' (Monde d'origine)
 // vision : rayon de vision du joueur (server/game/vision.mjs), 0 pour un admin (pas de limite)
-export function rtToken(me, play, world = 'main', vision = 0) {
-	const body = Buffer.from(JSON.stringify({ pid: me.id, pseudo: me.pseudo, admin: !!me.is_admin && !me._acTest, inv: !!me.is_admin, play, w: world, v: vision, exp: Math.floor(Date.now() / 1000) + 43200 })).toString('base64url');
+// hideOk : un joueur peut se cacher des autres (réglage hide_self de l'admin) ; sinon le bit 32 (caché) n'est gardé que pour un admin
+export function rtToken(me, play, world = 'main', vision = 0, hideOk = false) {
+	const body = Buffer.from(JSON.stringify({ pid: me.id, pseudo: me.pseudo, admin: !!me.is_admin && !me._acTest, inv: !!me.is_admin, hs: hideOk ? 1 : 0, play, w: world, v: vision, exp: Math.floor(Date.now() / 1000) + 43200 })).toString('base64url');
 	return body + '.' + sign(body);
 }
 function checkToken(tok) {
@@ -325,7 +326,7 @@ wss.on('connection', ws => {
 		for (const [other] of mine.slice(0, Math.max(0, mine.length + 1 - RT_SAME))) other.close();   // les plus anciennes
 		// near / editNear : autres joueurs et kubes posés / pris, seulement dans sa vision
 		const v = Math.max(0, +d.v || 0);
-		st = { id: +d.pid, n: String(d.pseudo).slice(0, 20), play: d.play, adm: d.admin ? 1 : 0, inv: d.inv ? 1 : 0, w,
+		st = { id: +d.pid, n: String(d.pseudo).slice(0, 20), play: d.play, adm: d.admin ? 1 : 0, inv: d.inv ? 1 : 0, hs: d.hs ? 1 : 0, w,
 			near: v ? Math.min(NEAR, v + 16) : NEAR, editNear: v ? v + 8 : EDIT_NEAR,
 			x: null, y: 0, z: 0, a: 0, p: 0, s: 0, b: 0, dirty: false, seen: new Set(), act: 0 };
 		clients.set(ws, st);
@@ -362,6 +363,7 @@ wss.on('connection', ws => {
 				const x = num(m.x, -1e7, 1e7), y = num(m.y, -1e7, 1e7);
 				const u = { x, y, z: num(m.z, -10, 100), a: num(m.a, -100, 100),
 					p: num(m.p ?? 0, -3, 3), s: int(m.s) & 255, b: int(m.b) & 255 };
+				if (!st.hs && !st.adm && !st.inv) u.s &= ~32;   // se cacher n'est pas permis (réglage hide_self) : il reste visible
 				if (st.w === 'main' && !st.adm) {
 					// pas encore de position du serveur (connexion, relais redémarré : elle arrive avec le polling suivant, 2 s au plus) :
 					// rien n'est pris, sinon une position inventée ferait recevoir les joueurs et les kubes posés d'ailleurs

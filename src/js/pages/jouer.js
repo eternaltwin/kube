@@ -79,7 +79,7 @@ if (requireRegistered()) {
 				if (isAdmin) window.kube = game;
 				// affichage par défaut choisi dans l'admin (onglet Réglages) : pour les options que le joueur n'a jamais changées
 				let D = { hd: false, players: true, names: true, mouse: false, fov: 0, viewdist: 96, zoom: '1' };
-				if (net.online) { try { D = { ...D, ...(await api('defaults')).display }; } catch (e) { } }
+				if (net.online) { try { const d = await api('defaults'); D = { ...D, ...d.display }; game.hideSelf = !!d.hideSelf; } catch (e) { } }
 				const pref = (k, def) => { const v = localStorage.getItem(k); return v === null ? def : v; };
 				const loading = document.getElementById('loading');
 				// l'écran de chargement reste jusqu'à quelques images après « prêt » : les toutes premières (compilation des shaders,
@@ -142,10 +142,12 @@ if (requireRegistered()) {
 				// autres joueurs : affichés ou non (choix gardé dans ce navigateur) ; leurs pseudos aussi, sauf si on les a cachés (page Réglages)
 				const optP = document.getElementById('opt-players');
 				optP.checked = game.showPlayers = pref('kube.showPlayers', D.players ? '1' : '0') !== '0';
+				optP.parentNode.title = 'Afficher les autres joueurs dans le monde' + (game.hideSelf ? ' (décoché : ils ne vous voient plus non plus)' : ' (décoché : ils vous voient toujours)');
 				game.showNames = pref('kube.showNames', '1') !== '0';
 				optP.onchange = () => {
 					game.showPlayers = optP.checked; localStorage.setItem('kube.showPlayers', optP.checked ? '1' : '0'); optP.blur();
-					game.ui.notice(optP.checked ? 'Les autres joueurs sont de nouveau visibles, et ils vous voient.'
+					game.ui.notice(!game.hideSelf ? (optP.checked ? 'Les autres joueurs sont de nouveau visibles.' : 'Les autres joueurs sont masqués sur votre écran : eux vous voient toujours.')
+						: optP.checked ? 'Les autres joueurs sont de nouveau visibles, et ils vous voient.'
 						: 'Les autres joueurs sont masqués : vous ne les voyez plus, et ils ne vous voient plus non plus.');
 				};
 				// mode construction : clic gauche prendre, clic droit poser, molette changer de kube (choix gardé dans ce navigateur)
