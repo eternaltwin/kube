@@ -1,7 +1,8 @@
 // Accès au serveur (API : <site>api/<action>). Sans serveur (simple serveur de fichiers), le site reste en mode solo :
 // tout est alors enregistré dans le navigateur.
 // play : jeton de la partie ouverte (une seule à la fois par compte) ; kicked : partie ouverte ailleurs depuis
-export const net = { online: false, logged: false, me: null, play: null, kicked: false, onKicked: null };
+export const net = { online: false, logged: false, me: null, play: null, kicked: false, onKicked: null,
+	busy: 0 };   // busy : requêtes en cours (instant.js : page complète ou non)
 
 import { showMaintenance } from './maintenance-screen.js';
 
@@ -23,7 +24,11 @@ export function api(action, data = {}, opts = {}) {
 	return send(action, data, opts);
 }
 
-async function send(action, data, { keepalive = false } = {}) {
+async function send(action, data, opts) {
+	net.busy++;
+	try { return await call(action, data, opts); } finally { net.busy--; }
+}
+async function call(action, data, { keepalive = false } = {}) {
 	let r;
 	try {
 		r = await fetch(URL_API + action, {

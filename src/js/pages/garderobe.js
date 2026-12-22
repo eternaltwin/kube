@@ -25,7 +25,7 @@ if (requireRegistered()) {
 	const shopItem = key => SHOP.find(o => o.id === key) || { id: key, name: key, price: 0 };
 	const view = () => lookArray({ ...items(), look: cur });
 	let av = null;
-	try { av = new AvatarView(document.getElementById('view'), { drag: true, yaw: -0.35 }); }
+	try { av = new AvatarView(document.getElementById('view'), { keep: true, drag: true, yaw: -0.35 }); }
 	catch (e) { document.querySelector('.wview').innerHTML = '<p class="wnote">Votre navigateur ne sait pas afficher l’aperçu 3D (WebGL 2).</p>'; }
 	const preview = () => { if (av) av.set(id, view()); };
 	const tokens = () => { document.getElementById('tokens').textContent = loadWallet().tokens; };
