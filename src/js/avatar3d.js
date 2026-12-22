@@ -35,12 +35,13 @@ export class AvatarView {
 		if (opts.drag) this.bindDrag();
 		this.animate = !!(this.spin || opts.drag);   // aperçu vivant : les bras bougent ; vignettes : pose fixe
 		if (this.spin || opts.drag) {
-			let last = performance.now();
+			let last = performance.now(), seen = true;
+			new IntersectionObserver(l => { seen = l[l.length - 1].isIntersecting; }).observe(canvas);   // hors de l'écran : pas redessiné
 			const loop = now => {
 				if (!this.canvas.isConnected) return;
 				if (this.spin && !this.dragging) this.yaw += (now - last) / 1000 * 0.6;
 				last = now;
-				this.draw();
+				if (seen) this.draw();
 				requestAnimationFrame(loop);
 			};
 			requestAnimationFrame(loop);

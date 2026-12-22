@@ -135,7 +135,9 @@ export async function traceSeen(ctx, p) {
 	}
 	const ua = mbSubstr(String(ctx.req?.headers?.['user-agent'] ?? '').replace(/[\x00-\x1f]/g, ''), 0, 200);
 	await ctx.db.q(`INSERT INTO player_traces (player_id, ip, device, ua) VALUES (?, ?, ?, ?)
-		ON CONFLICT (player_id, ip, device) DO UPDATE SET last_at = CURRENT_TIMESTAMP, ua = EXCLUDED.ua`, [p.id, mbSubstr(ctx.ip || '', 0, 45), sha256(d), ua]);
+		ON CONFLICT (player_id, ip, device) DO UPDATE SET last_at = CURRENT_TIMESTAMP, ua = EXCLUDED.ua
+		WHERE player_traces.last_at < CURRENT_TIMESTAMP - INTERVAL '10' MINUTE`,   // (pas à chaque page)
+	[p.id, mbSubstr(ctx.ip || '', 0, 45), sha256(d), ua]);
 }
 // le visiteur de ce navigateur (ou null) : clé valable, compte toujours visiteur et pas banni
 export async function guestCookiePlayer(ctx) {

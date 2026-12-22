@@ -974,27 +974,31 @@ ul.mxlogged li.mxmail a.nfbell { padding-right: 5px; }
 ul.mxlogged li.mxmail a.nfmail { padding-left: 5px; }
 ul.mxlogged li.mxmail img.bell { display: inline-block; width: 16px; height: 16px; background: url('/img/muxxu/basic/bell.png?v=3') no-repeat; vertical-align: -3px; cursor: pointer; }
 ul.mxlogged li.mxmail img.mail { display: inline-block; width: 17px; height: 12px; background: url('/img/muxxu/basic/mail.png?v=2') no-repeat; vertical-align: -2px; cursor: pointer; }
-/* nouvelles notifications : toutes les 3 s, l'enveloppe fait un petit saut en basculant, avec un léger halo doré (rien qui clignote) */
-ul.mxlogged li.mxmail a.new img.mail { transform-origin: 50% 100%; animation: nfHop 3s ease-in-out infinite; }
-/* nouvelles notifications : la cloche sonne (petit balancement depuis son anneau), au même rythme */
-ul.mxlogged li.mxmail a.new img.bell { transform-origin: 50% 0; animation: nfRing 3s ease-in-out infinite; --bf: brightness(1); }
+/* nouvelles notifications, toutes les 3 s (classe hop, posée par js/notifs.js le temps du mouvement : une animation sans fin ferait
+   redessiner la page en continu, même immobile) : l'enveloppe fait un petit saut en basculant, avec un léger halo doré (rien qui
+   clignote), et la cloche sonne (petit balancement depuis son anneau) */
+ul.mxlogged li.mxmail a.new img.mail { transform-origin: 50% 100%; }
+ul.mxlogged li.mxmail a.new img.bell { transform-origin: 50% 0; --bf: brightness(1); }
 ul.mxlogged li.mxmail a.new.pn img.bell { --bf: hue-rotate(185deg) saturate(1.6) brightness(1.1); }   /* un patchnote non lu : cloche bleue */
+@media not (prefers-reduced-motion: reduce) {
+	ul.mxlogged li.mxmail a.new img.mail.hop { animation: nfHop .96s ease-in-out .06s; }
+	ul.mxlogged li.mxmail a.new img.bell.hop { animation: nfRing 1.02s ease-in-out; }
+}
 @keyframes nfRing {
-	0%, 66%, 100% { transform: none; filter: var(--bf); }
-	70% { transform: rotate(16deg); filter: var(--bf) drop-shadow(0 0 3px rgba(255, 224, 140, .9)); }
-	76% { transform: rotate(-13deg); filter: var(--bf) drop-shadow(0 0 3px rgba(255, 224, 140, .8)); }
-	82% { transform: rotate(8deg); filter: var(--bf) drop-shadow(0 0 2px rgba(255, 224, 140, .5)); }
-	88% { transform: rotate(-4deg); filter: var(--bf) drop-shadow(0 0 1px rgba(255, 224, 140, .3)); }
-	93% { transform: none; filter: var(--bf); }
+	0%, 100% { transform: none; filter: var(--bf); }
+	11.8% { transform: rotate(16deg); filter: var(--bf) drop-shadow(0 0 3px rgba(255, 224, 140, .9)); }
+	29.4% { transform: rotate(-13deg); filter: var(--bf) drop-shadow(0 0 3px rgba(255, 224, 140, .8)); }
+	47.1% { transform: rotate(8deg); filter: var(--bf) drop-shadow(0 0 2px rgba(255, 224, 140, .5)); }
+	64.7% { transform: rotate(-4deg); filter: var(--bf) drop-shadow(0 0 1px rgba(255, 224, 140, .3)); }
+	79.4% { transform: none; filter: var(--bf); }
 }
 @keyframes nfHop {
-	0%, 68%, 100% { transform: none; filter: none; }
-	74% { transform: translateY(-3px) rotate(-8deg); filter: drop-shadow(0 0 3px rgba(255, 224, 140, .9)); }
-	80% { transform: translateY(0) rotate(5deg); filter: drop-shadow(0 0 3px rgba(255, 224, 140, .7)); }
-	86% { transform: translateY(-1px) rotate(-3deg); filter: drop-shadow(0 0 2px rgba(255, 224, 140, .5)); }
-	92% { transform: none; filter: drop-shadow(0 0 1px rgba(255, 224, 140, .2)); }
+	0%, 100% { transform: none; filter: none; }
+	18.75% { transform: translateY(-3px) rotate(-8deg); filter: drop-shadow(0 0 3px rgba(255, 224, 140, .9)); }
+	37.5% { transform: translateY(0) rotate(5deg); filter: drop-shadow(0 0 3px rgba(255, 224, 140, .7)); }
+	56.25% { transform: translateY(-1px) rotate(-3deg); filter: drop-shadow(0 0 2px rgba(255, 224, 140, .5)); }
+	75% { transform: none; filter: drop-shadow(0 0 1px rgba(255, 224, 140, .2)); }
 }
-@media (prefers-reduced-motion: reduce) { ul.mxlogged li.mxmail a.new img { animation: none; } }
 ul.mxlogged li.mxmail .howmany { position: static; margin: 0 0 0 3px; color: #fff; font-weight: bold; font-size: 10pt;
 	text-shadow: #000 -1px 0 0, #000 0 1px 0, #000 1px 0 0, #000 0 -1px 0; }
 ul.mxlogged li.mxmail a.open { background-image: url('/img/muxxu/basic/navbutover.png'); }

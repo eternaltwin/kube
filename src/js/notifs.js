@@ -106,6 +106,11 @@ export function onNotif(fn) { listeners.push(fn); }
 export const notifState = () => state;
 
 // appelé par siteChrome quand le compte est connu
+// tant qu'il y a du nouveau, la cloche et l'enveloppe bougent une seconde toutes les 3 s (port.css, .hop)
+let hopping = null;
+function hop() {
+	if (!document.hidden) for (const a of [li, mli]) if (a.classList.contains('new')) a.firstElementChild.classList.add('hop');
+}
 function mailBox(ul, pu) {
 	let box = ul.querySelector('li.mxmail');   // déjà là : habillage affiché d'avance (notifEarly)
 	if (!box) {
@@ -115,6 +120,8 @@ function mailBox(ul, pu) {
 		pu.before(box);
 	}
 	li = box.querySelector('.nfbell'); mli = box.querySelector('.nfmail');
+	box.onanimationend = e => e.target.classList.remove('hop');
+	hopping ||= setInterval(hop, 3000);
 }
 // habillage affiché avant la réponse du serveur (site.js) : le dernier compte connu de ce navigateur
 export function notifEarly(top, id) {
