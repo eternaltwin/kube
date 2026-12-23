@@ -115,6 +115,7 @@ async function flow(ctx) {
 	if (q.error !== undefined) return page('Connexion avec Eternaltwin annulée.', true);
 
 	let self, token;
+	await ctx.db.release();   // Eternaltwin peut mettre des secondes à répondre
 	try {
 		const tok = await etwinHttp('POST', E.api + 'oauth/token',
 			{ Authorization: 'Basic ' + Buffer.from(`${E.client}:${E.secret}`).toString('base64') },
@@ -201,6 +202,7 @@ async function enter(ctx, p, uid, friends) {
 	await logIn(ctx, p);
 	await ctx.db.q('UPDATE players SET last_seen = CURRENT_TIMESTAMP, last_ip = ? WHERE id = ?', [ctx.ip || null, p.id]);
 	// amis Eternaltwin : une panne de ce côté n'empêche jamais d'entrer
+	await ctx.db.release();
 	if (isObj(friends) && typeof friends.token === 'string')
 		await friendsAtLogin(p.id, friends.token, { friends: !!friends.friends, forum: !!friends.forum }).catch(e => console.error('Kube amis :', e.message));
 }

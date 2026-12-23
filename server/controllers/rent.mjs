@@ -163,6 +163,7 @@ export async function etwinFriends(ctx) {
 	// linked : jeton avec la permission friends:read (un jeton qui n'a que celle du forum ne lit pas les amis : liste NULL)
 	let ids = friendIds(me.etwin_friends), linked = !!me.etwin_token && me.etwin_friends !== null;
 	if (me.etwin_token && (me.etwin_friends_at === null || time() - tsSec(me.etwin_friends_at) > FRESH_PAGE)) {
+		await ctx.db.release();   // Eternaltwin peut mettre des secondes à répondre
 		const fresh = await refreshFriends(me.id);
 		if (fresh) { ids = new Set(fresh); linked = true; } else {
 			const r = await ctx.db.one('SELECT etwin_token, etwin_friends FROM players WHERE id = ?', [me.id]);

@@ -3,7 +3,7 @@
 import { Db } from './db.mjs';
 import * as sessions from './session.mjs';
 import { bearer, patOpen } from './pat.mjs';
-import { acquire, release } from './locks.mjs';
+import { acquire, release, isLocked } from './locks.mjs';
 import { int, str, trim, mbSubstr } from './values.mjs';
 import { cleanText } from '../game/insultes.mjs';
 
@@ -64,6 +64,8 @@ export class Ctx {
 	// verrou nommé, gardé jusqu'à la fin de la requête ; false s'il est toujours pris après 10 s
 	async lock(name) {
 		if (this.held.includes(name)) return true;
+		// il faudra attendre : connexion à la base rendue en attendant (sauf dans une transaction)
+		if (isLocked(name) && !this.db.tx) await this.db.release();
 		if (!(await acquire(name))) return false;
 		this.held.push(name);
 		return true;

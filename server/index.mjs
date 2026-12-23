@@ -56,6 +56,7 @@ try {
 const server = http.createServer(createApp());
 server.keepAliveTimeout = 65000;   // plus long que celui du serveur web devant (nginx : 60 s)
 server.headersTimeout = 66000;
+server.requestTimeout = 120000;   // envoi jamais terminé : abandonné
 const wsPath = BASE + 'ws';
 server.on('upgrade', (req, socket, head) => {
 	const p = (req.url || '').split('?')[0];

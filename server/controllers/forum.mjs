@@ -234,6 +234,7 @@ export async function pollVote(ctx, me, tid, p) {
 	const n = jdec(p.options).length;
 	const choices = [...new Set((Array.isArray(ctx.in.choices) ? ctx.in.choices : []).map(Number))].filter(c => Number.isInteger(c) && c >= 0 && c < n);
 	if (choices.length > 1 && !Number(p.multi)) fail('Une seule réponse pour ce sondage.');
+	await lockPlayer(ctx, me.id);   // un vote à la fois
 	await ctx.transaction(async () => {
 		if (Number(p.hide_results) && await ctx.db.val('SELECT 1 FROM forum_votes WHERE thread_id = ? AND player_id = ? LIMIT 1 FOR UPDATE', [tid, me.id]))
 			fail('Votre vote est définitif pour ce sondage.');

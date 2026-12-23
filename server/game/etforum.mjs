@@ -42,7 +42,10 @@ export const etUserUrl = (E, id) => `${E.uri}users/${id}`;
 export class EtError extends Error {
 	constructor(status, msg) { super(msg || `réponse ${status}`); this.status = status; }
 }
-async function call(E, method, path, { token = null, body } = {}) {
+// db : connexion à la base de celui qui appelle, rendue pendant l'attente ;
+// sa requête suivante en reprend une. Jamais dans une transaction
+async function call(E, db, method, path, { token = null, body } = {}) {
+	await db.release();
 	let res;
 	try {
 		res = await fetch(E.api + 'api/v1/forum/' + path, {
@@ -257,7 +260,7 @@ async function syncThread(E, db, etId) {
 	let meta = null;
 	for (let offset = 0; offset < 5000;) {
 		let t;
-		try { t = await call(E, 'GET', `threads/${etId}?offset=${offset}&limit=100`); } catch (e) {
+		try { t = await call(E, db, 'GET', `threads/${etId}?offset=${offset}&limit=100`); } catch (e) {
 			if (e.status === 404) { await threadsGone(db, [etId]); return null; }
 			throw e;
 		}
@@ -309,7 +312,7 @@ async function syncSection(E, db) {
 	const pending = new Set((await db.all('SELECT etwin_pending FROM forum_threads WHERE etwin_pending IS NOT NULL')).map(r => uuid(r.etwin_pending)));
 	let complete = false;
 	for (let offset = 0; offset < 1000;) {
-		const s = await call(E, 'GET', `sections/${E.forum}?offset=${offset}&limit=50`);
+		const s = await call(E, db, 'GET', `sections/${E.forum}?offset=${offset}&limit=50`);
 		const got = items(s.threads);
 		for (const t of got) {
 			if (pending.has(uuid(t.id))) continue;
@@ -376,6 +379,7 @@ export async function etWriteError(E, db, me, e) {
 		// permission refusée : jeton sans « forum:write » (à la connexion, le joueur ne l'a pas accordée), ou joueur réduit au
 		// silence / sujet fermé là-bas
 		let scoped = true;
+		await db.release();
 		try {
 			const res = await fetch(E.api + 'api/v1/auth/self', { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { Authorization: 'Bearer ' + me.etwin_token, Accept: 'application/json' } });
 			if (res.ok) scoped = (await res.json())?.scopes?.forum_write === true;
@@ -390,18 +394,18 @@ export async function etWriteError(E, db, me, e) {
 }
 
 // dernière version d'un message rendu par Eternaltwin (ForumPost : ses versions par pages, la dernière n'y est pas forcément)
-async function lastRevision(E, post) {
+async function lastRevision(E, db, post) {
 	const list = items(post.revisions), count = Number(post.revisions?.count) || list.length;
 	const offset = Number(post.revisions?.offset) || 0;
 	if (offset + list.length >= count && list.length) return list.at(-1);
-	const p = await call(E, 'GET', `posts/${uuid(post.id)}?offset=${Math.max(0, count - 1)}&limit=1`);
+	const p = await call(E, db, 'GET', `posts/${uuid(post.id)}?offset=${Math.max(0, count - 1)}&limit=1`);
 	return items(p.revisions).at(-1) ?? null;
 }
 const shortPost = (post, rev) => ({ ...post, revisions: { count: Number(post.revisions?.count) || 1, last: rev } });
 
 // nouveau sujet : rend l'identifiant de sa copie et celui de son premier message
 export async function etNewThread(E, db, me, title, text) {
-	const t = await call(E, 'POST', `sections/${E.forum}`, { token: me.etwin_token, body: { title, body: toMarktwin(text) } });
+	const t = await call(E, db, 'POST', `sections/${E.forum}`, { token: me.etwin_token, body: { title, body: toMarktwin(text) } });
 	const etId = uuid(t.id), first = items(t.posts)[0];
 	if (!etId || !first) throw new EtError(502, 'réponse illisible');
 	const tid = (await db.one(`INSERT INTO forum_threads (etwin_id, title, player_id, sticky, locked, created_at, last_post_at, etwin_posts, etwin_last)
@@ -412,8 +416,8 @@ export async function etNewThread(E, db, me, title, text) {
 }
 // réponse dans un sujet (etId : son identifiant là-bas) : rend l'identifiant de la copie du message
 export async function etReply(E, db, me, tid, etId, text) {
-	const post = await call(E, 'POST', `threads/${etId}`, { token: me.etwin_token, body: { body: toMarktwin(text) } });
-	const r = await storePost(db, tid, shortPost(post, await lastRevision(E, post)), null, { pid: me.id, text });
+	const post = await call(E, db, 'POST', `threads/${etId}`, { token: me.etwin_token, body: { body: toMarktwin(text) } });
+	const r = await storePost(db, tid, shortPost(post, await lastRevision(E, db, post)), null, { pid: me.id, text });
 	await db.q(`UPDATE forum_threads SET last_post_at = ${AT}, etwin_posts = COALESCE(etwin_posts, 0) + 1, etwin_last = ? WHERE id = ?`, [iso(post.ctime), uuid(post.id), tid]);
 	return r.id;
 }
@@ -421,7 +425,7 @@ export async function etReply(E, db, me, tid, etId, text) {
 // l'ancien sujet y est relié (etwin_import = 2). Ses anciens messages restent ici seulement, figés ; la suite s'écrit là-bas.
 // Rend l'identifiant de la copie du message.
 export async function etContinue(E, db, me, t, text) {
-	const r = await call(E, 'POST', `sections/${E.forum}`, { token: me.etwin_token, body: { title: etTitle(t.title), body: toMarktwin(text) } });
+	const r = await call(E, db, 'POST', `sections/${E.forum}`, { token: me.etwin_token, body: { title: etTitle(t.title), body: toMarktwin(text) } });
 	const etId = uuid(r.id), first = items(r.posts)[0];
 	if (!etId || !first) throw new EtError(502, 'réponse illisible');
 	// copie faite entre-temps par une relecture de la section : ses messages passent dans l'ancien sujet, puis elle est effacée
@@ -437,8 +441,8 @@ export async function etContinue(E, db, me, t, text) {
 }
 // modification d'un message (etId, rev : son identifiant et sa dernière version connue là-bas)
 export async function etEdit(E, db, me, tid, etId, rev, text) {
-	const post = await call(E, 'PATCH', `posts/${etId}`, { token: me.etwin_token, body: { last_revision_id: rev, content: toMarktwin(text), comment: null } });
-	await storePost(db, tid, shortPost(post, await lastRevision(E, post)), null, { pid: me.id, text });
+	const post = await call(E, db, 'PATCH', `posts/${etId}`, { token: me.etwin_token, body: { last_revision_id: rev, content: toMarktwin(text), comment: null } });
+	await storePost(db, tid, shortPost(post, await lastRevision(E, db, post)), null, { pid: me.id, text });
 }
 
 // ------------------------------------------------------------------ recopie des anciens sujets (panneau admin)
@@ -480,18 +484,19 @@ async function importRun(E, db, me) {
 			if (p.etwin_id) continue;   // déjà recopié (reprise)
 			let post, rev;
 			if (!etId) {
-				const r = await call(E, 'POST', `sections/${E.forum}`, { token, body: { title: etTitle(t.title), body: importBody(p) } });
+				const r = await call(E, db, 'POST', `sections/${E.forum}`, { token, body: { title: etTitle(t.title), body: importBody(p) } });
 				etId = uuid(r.id);
 				post = items(r.posts)[0];
 				if (!etId || !post) throw new EtError(502, 'réponse illisible');
 				await db.q('UPDATE forum_threads SET etwin_pending = ? WHERE id = ?', [etId, t.id]);
 				rev = post.revisions?.last;
 			} else {
-				post = await call(E, 'POST', `threads/${etId}`, { token, body: { body: importBody(p) } });
-				rev = await lastRevision(E, post);
+				post = await call(E, db, 'POST', `threads/${etId}`, { token, body: { body: importBody(p) } });
+				rev = await lastRevision(E, db, post);
 			}
 			await db.q('UPDATE forum_posts SET etwin_id = ?, etwin_rev = ?, etwin_src = 1, etwin_import = 1 WHERE id = ?', [uuid(post.id), uuid(rev?.id), p.id]);
 			imp.messages++;
+			await db.release();
 			await sleep(PACE);
 		}
 		// copie en double du même sujet, faite par une relecture de la section (versions d'avant la garde ci-dessus) : ses messages
@@ -525,7 +530,7 @@ export async function importUndo(db) {
 	for (const t of list) {
 		const et = uuid(t.et);
 		if (!et) continue;
-		try { await call(E, 'GET', `threads/${et}?offset=0&limit=1`); still.push(t.title); } catch (e) { if (e.status !== 404) throw e; }
+		try { await call(E, db, 'GET', `threads/${et}?offset=0&limit=1`); still.push(t.title); } catch (e) { if (e.status !== 404) throw e; }
 	}
 	if (still.length) throw new Error(`Supprimez d'abord ${still.length > 1 ? 'ces sujets' : 'ce sujet'} sur eternaltwin.org, puis recommencez : ${still.map(t => `« ${t} »`).join(', ')}.`);
 	const ids = list.map(t => t.id);

@@ -92,6 +92,7 @@ export class Db {
 	async commit() { await this.query('COMMIT'); this.tx = false; }
 	// connexion rendue au pool (fin de requête, ou avant un long travail sans base) ; une requête suivante en reprend une
 	async release() {
+		await this.queue;   // requêtes encore en cours
 		const c = this.client ?? (this.connecting ? await this.connecting.catch(() => null) : null);
 		this.client = null; this.connecting = null; this.queue = Promise.resolve();
 		if (!c) return;

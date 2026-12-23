@@ -78,6 +78,7 @@ export async function twinoidImport(ctx) {
 	twAt.set(p.id, Date.now());
 	if (twAt.size > 5000) twAt.clear();
 	let data;
+	await ctx.db.release();   // Eternaltwin peut mettre des secondes à répondre
 	try { data = await twinoidFetch(p.etwin_id.trim()); } catch (e) {
 		if (e instanceof TwinoidError) fail(e.message, e.code === 'down' ? 503 : 400, { code: e.code });
 		throw e;

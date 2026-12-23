@@ -3,6 +3,7 @@
 // (Ordre toujours le même : joueur puis monde ; jamais l'inverse, donc pas d'attente sans fin entre deux requêtes.)
 const locks = new Map();   // nom -> file d'attente (le premier tient le verrou)
 
+export const isLocked = name => locks.has(name);
 // true si le verrou est pris, false s'il est toujours tenu par un autre après waitMs
 export function acquire(name, waitMs = 10000) {
 	const q = locks.get(name);

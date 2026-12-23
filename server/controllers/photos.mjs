@@ -1,6 +1,7 @@
 // Photos prises dans le jeu (Appareil photo) : envoi, galerie, photos d'un joueur, « j'aime », commentaires.
 // Images dans le S3 ou en base, servies à uploads/photos/<id>.jpg et <id>_t.jpg (miniature) : game/photos.mjs.
 import { fail } from '../core/context.mjs';
+import { pool } from '../core/db.mjs';
 import { jdec, int, isObj, ts } from '../core/values.mjs';
 import { me as meOf, avatarUrl, needMe, needMember, lockMe, throttle } from '../game/players.mjs';
 import { rewardCodes } from '../game/jeux.mjs';
@@ -94,13 +95,35 @@ async function photoStore(ctx, me, items, size, net, nowMs, slot, check, hashChe
 // page « Photos » : toutes les photos visibles, triées (récentes, anciennes, plus aimées, plus commentées). Ouverte aux visiteurs
 // sans compte, comme la page d'une photo (photoGet) : regarder ne demande pas d'être connecté.
 const SORTS = { recent: 'ph.id DESC', old: 'ph.id ASC', likes: 'likes DESC, ph.id DESC', comments: 'comments DESC, ph.id DESC' };
+const SHOWN = 'FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ph.hidden = 0 AND p.banned = 0';
+// tris « plus aimées » et « plus commentées » : ils comptent sur toutes les photos. Ordre gardé RANK_MS, calculé une seule fois même
+// si beaucoup de visiteurs le demandent ensemble ; les nombres affichés, eux, sont toujours ceux du moment
+const RANK_MS = 30000;
+const ranks = new Map();   // tri -> { at, ids : promesse }
+function ranked(sort) {
+	let r = ranks.get(sort);
+	if (!r || Date.now() - r.at > RANK_MS) {
+		r = { at: Date.now(), ids: pool.query(`SELECT ph.id, ${COUNTS} ${SHOWN} ORDER BY ${SORTS[sort]}`).then(q => q.rows.map(x => x.id)) };
+		r.ids.catch(() => ranks.delete(sort));
+		ranks.set(sort, r);
+	}
+	return r.ids;
+}
 export async function photoGallery(ctx) {
-	const sort = SORTS[ctx.str('sort', 10)] ?? SORTS.recent;
+	const asked = ctx.str('sort', 10), sort = Object.hasOwn(SORTS, asked) ? asked : 'recent';
 	const per = 40, page = Math.max(0, Math.min(1000, ctx.int('page')));
-	const where = 'ph.hidden = 0 AND p.banned = 0';
-	const total = await ctx.db.val(`SELECT COUNT(*) FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ${where}`);
-	const rows = await ctx.db.all(`SELECT ph.id, ph.title, ph.zx, ph.zy, ph.private, ph.created_at, p.pseudo, p.id AS pid, ${COUNTS}
-		FROM photos ph JOIN players p ON p.id = ph.player_id WHERE ${where} ORDER BY ${sort} LIMIT ? OFFSET ?`, [per, page * per]);
+	const cols = `SELECT ph.id, ph.title, ph.zx, ph.zy, ph.private, ph.created_at, p.pseudo, p.id AS pid, ${COUNTS} ${SHOWN}`;
+	let total, rows;
+	if (sort === 'likes' || sort === 'comments') {
+		await ctx.db.release();
+		const all = await ranked(sort), ids = all.slice(page * per, (page + 1) * per);
+		total = all.length;
+		rows = ids.length ? await ctx.db.all(`${cols} AND ph.id = ANY(CAST(? AS INT[]))`, [ids]) : [];
+		rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+	} else {
+		total = await ctx.db.val(`SELECT COUNT(*) ${SHOWN}`);
+		rows = page * per < total ? await ctx.db.all(`${cols} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`, [per, page * per]) : [];
+	}
 	// photos privées : sans leurs coordonnées, comme partout ailleurs
 	return {
 		total, per,

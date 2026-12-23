@@ -4,7 +4,7 @@ import express from 'express';
 import pg from 'pg';
 import { Ctx, HttpError, Binary, fail } from '../core/context.mjs';
 import { publish } from '../realtime.mjs';
-import { needAdmin, me } from '../game/players.mjs';
+import { needAdmin, needMember, me } from '../game/players.mjs';
 import { maintenanceGet, MAINTENANCE_OPEN } from '../game/maintenance-mode.mjs';
 import * as account from '../controllers/account.mjs';
 import * as game from '../controllers/game.mjs';
@@ -148,11 +148,35 @@ function body(req) {
 
 const ETWIN_CHOICE = new Set(['etwin_new', 'etwin_claim']);   // « Je suis nouveau » / « J'avais déjà un compte »
 
+// avant de lire le corps : requête refusée d'office, et taille permise. Seule une photo est grosse : reçue d'un joueur inscrit
+// seulement, PHOTOS_OPEN à la fois
+const small = express.raw({ type: () => true, limit: '512kb' }), big = express.raw({ type: () => true, limit: '5mb' });
+const PHOTOS_OPEN = 2;
+const receiving = new Map();   // joueur -> photos en cours de réception
+const receive = (parser, req, res) => new Promise((ok, no) => {
+	res.once('close', ok);   // envoi abandonné
+	parser(req, res, e => e ? no(e) : ok());
+});
 async function api(req, res, action) {
 	// simple protection CSRF : en-tête ajouté par le client (un autre site ne peut pas l'envoyer sans permission)
 	if (req.get('X-Kube') !== '1') return res.status(403).set('Cache-Control', 'no-store').json({ error: 'Requête refusée.' });
 	const fn = typeof action === 'string' && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
 	if (!fn) return res.status(404).set('Cache-Control', 'no-store').json({ error: 'Action inconnue.' });
+	if (action === 'photo_add') {
+		const ctx = new Ctx(req, res);
+		let pid, refused = null;
+		try { pid = (await needMember(ctx, 'enregistrer vos photos.')).id; } catch (e) { refused = errorBody(e, 'API'); }
+		await ctx.close();
+		const n = receiving.get(pid) ?? 0;
+		if (!refused && n >= PHOTOS_OPEN) refused = [429, { error: 'Une photo est déjà en cours d\'envoi : patientez.' }];
+		if (refused) return res.status(refused[0]).set('Cache-Control', 'no-store').json(refused[1]);
+		receiving.set(pid, n + 1);
+		try { await receive(big, req, res); } finally {
+			const left = receiving.get(pid) - 1;
+			if (left) receiving.set(pid, left); else receiving.delete(pid);
+		}
+	} else await receive(small, req, res);
+	if (res.destroyed) return;
 	// mode maintenance : tout est refusé, sauf aux administrateurs (et, pour relier son compte, à un compte de KUBE_ADMINS qui
 	// revient d'Eternaltwin sans joueur Kube)
 	const gated = MAINTENANCE_OPEN.has(action) ? fn : async ctx => {
@@ -166,7 +190,6 @@ async function api(req, res, action) {
 
 export function apiRouter() {
 	const r = express.Router({ caseSensitive: true, strict: true });
-	const raw = express.raw({ type: () => true, limit: '8mb' });   // photos et avatars envoyés par les joueurs
 	// connexion Eternaltwin (et son ancienne adresse, peut-être encore déclarée chez Eternaltwin comme adresse de retour)
 	const auth = (req, res) => run(req, res, etwinAuth, req.query, 'etwin');
 	r.get('/auth/etwin', auth);
@@ -174,8 +197,8 @@ export function apiRouter() {
 	// connexion de test comme joueur normal : seulement en local (KUBE_DEV_LOGIN=1, voir controllers/devlogin.mjs)
 	if (devLoginOn()) r.get('/dev/login', (req, res) => run(req, res, devLogin, req.query, 'dev'));
 	// anciennes adresses (api/index.php?a=…) : pages encore ouvertes pendant une mise à jour
-	r.all('/api/index.php', raw, (req, res) => api(req, res, req.query.a));
-	r.all('/api/:action', raw, (req, res) => api(req, res, req.params.action));
+	r.all('/api/index.php', (req, res) => api(req, res, req.query.a));
+	r.all('/api/:action', (req, res) => api(req, res, req.params.action));
 	// envoi refusé par express.raw (trop gros) : réponse JSON comme les autres refus
 	r.use((err, req, res, next) => {
 		if (res.headersSent) return next(err);
