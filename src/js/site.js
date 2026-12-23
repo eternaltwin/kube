@@ -4,7 +4,7 @@ import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState,
 import { net, api, prefetch } from './net.js';
 import { esc } from './text.js';
 import { notifChrome, notifEarly } from './notifs.js';
-import { instantShow, instantMount, instantClear } from './instant.js';
+import { revealWhenReady } from './reveal.js';
 export { net, api, prefetch };
 
 // ------------------------------------------------------------------ connexion au serveur, avant toute page
@@ -31,7 +31,7 @@ export function applyAccount(r) {
 	net.group = r.logged ? r.group || null : null;   // son groupe { tag, name, color } : Ma page ; le lien « Groupes » y mène (réglage kube.groupDirect)
 	const al = document.querySelector('ul.mxlogged li.adminlink a');
 	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
-	if (!r.logged) { instantClear(); saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
+	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
 	saveWallet({ tokens: r.player.tokens, pseudo: r.player.pseudo, registered: true, bonusDay: r.player.bonusDay, bonus5Next: r.player.bonus5Next || 0,
 		history: r.history, admin: r.player.admin, guest: r.player.guest, id: r.player.id, avatar: r.player.avatar });
 	// sauvegarde du serveur (ou partie neuve pour un nouveau compte) ; objets et locations viennent du serveur
@@ -54,7 +54,6 @@ addEventListener('pagehide', () => { if (net.logged && isDirty()) pushState({ ke
 
 export async function logout() {
 	try { await pushState(); await api('logout'); } catch (e) { }
-	instantClear();
 	saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] });
 	location.href = './';
 }
@@ -138,7 +137,7 @@ export function siteChrome({ active } = {}) {
 	};
 	top.querySelector('#mxcontent').appendChild(page);
 	page.style.display = '';
-	instantMount(top.querySelector('#mxcontent'), page, w.id);
+	revealWhenReady(top.querySelector('#mxcontent'), page);
 	showAnnounce(top.querySelector('#mxcontent'));
 	siteReady.then(() => {
 		if (net.maintenanceOn) top.querySelector('#mxcontent').insertAdjacentHTML('afterbegin',
@@ -352,10 +351,9 @@ function earlyChrome() {
 	const top = document.createElement('div'), html = chromeHtml(n.pages?.[pageName()] || pageName(), w, n);
 	top.className = 'mxtophead';
 	top.innerHTML = html;
-	const box = top.querySelector('#mxcontent');
+	top.querySelector('#mxcontent').style.minHeight = '100vh';   // le pied de page ne passe pas à l'écran avant le contenu
 	if (n.online && w.registered && !w.guest) notifEarly(top, w.id);
 	document.body.prepend(top);
-	if (!instantShow(box, w.id)) box.style.minHeight = '100vh';   // le pied de page ne passe pas à l'écran avant le contenu
 	early = { top, html };
 }
 earlyChrome();

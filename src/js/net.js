@@ -2,7 +2,7 @@
 // tout est alors enregistré dans le navigateur.
 // play : jeton de la partie ouverte (une seule à la fois par compte) ; kicked : partie ouverte ailleurs depuis
 export const net = { online: false, logged: false, me: null, play: null, kicked: false, onKicked: null,
-	busy: 0 };   // busy : requêtes en cours (instant.js : page complète ou non)
+	busy: 0 };   // busy : requêtes en cours (reveal.js : page complète ou non)
 
 import { showMaintenance } from './maintenance-screen.js';
 
