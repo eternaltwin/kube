@@ -11,7 +11,27 @@ const src = path.resolve(import.meta.dirname, 'src');
 // une entrée par page : src/<nom>.html -> public/<nom>.html
 const pages = Object.fromEntries(fs.readdirSync(src).filter(f => f.endsWith('.html')).map(f => [f.slice(0, -5), path.join(src, f)]));
 
+// D'une page à l'autre, l'ancienne reste affichée (« view transition » du navigateur : une photo d'elle, sans effet) jusqu'à ce que la
+// nouvelle soit complète (src/js/reveal.js, kubeShown). 9 s au plus. Page déjà complète (retour en arrière) : montrée tout de suite.
+const HOLD = {
+	name: 'kube-hold',
+	transformIndexHtml: () => [
+		{ tag: 'style', injectTo: 'head-prepend', children: `@view-transition { navigation: auto; }
+@keyframes kube-hold { from, to { opacity: 1; } }
+::view-transition-group(root) { animation: none; }
+::view-transition-old(root) { animation: kube-hold 9s; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: none; opacity: 0; }` },
+		{ tag: 'script', injectTo: 'head-prepend', children: `(() => {
+	let hold = null, shown = false;
+	const end = () => { hold?.skipTransition(); hold = null; };
+	window.kubeShown = () => { shown = true; end(); };
+	addEventListener('pagereveal', e => { hold = e.viewTransition; hold?.ready.catch(() => { }); if (shown) end(); });
+})();` },
+	],
+};
+
 export default defineConfig({
+	plugins: [HOLD],
 	root: src,
 	publicDir: path.join(src, 'public'),
 	// adresses relatives : le site marche sous n'importe quel préfixe (/kube/, /, ...), sans reconstruire

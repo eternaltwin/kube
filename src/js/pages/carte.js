@@ -19,7 +19,7 @@ function serverMap() {
 	const pump = () => {
 		while (running < MAX_FETCH && queue.length) {
 			const { k, bx, by, done } = queue.pop();
-			running++;
+			running++; net.busy++;   // busy : la page attend la carte pour se montrer (reveal.js)
 			fetch('api/maptop', {
 				method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kube': '1' }, body: JSON.stringify({ bx, by }),
 			}).then(r => r.arrayBuffer()).then(buf => {
@@ -28,7 +28,7 @@ function serverMap() {
 				const z = { top: u.subarray(0, 65536), height: u.subarray(65536, 131072), biome: u.length >= 196608 ? u.subarray(131072, 196608) : null };
 				if (pend.has(k)) zones.set(k, z);   // oubliée entre-temps : rien à garder
 				return z;
-			}).catch(() => null).then(z => { pend.delete(k); running--; pump(); done(z); });
+			}).catch(() => null).then(z => { pend.delete(k); running--; pump(); done(z); net.busy--; });
 		}
 	};
 	return {

@@ -68,6 +68,8 @@ export function defaultState() {
 	};
 }
 
+// journée commencée : zone de départ choisie aujourd'hui, sans Dématérialisateur en cours ; sinon, « Jouer » passe par le choix de la zone
+export const dayStarted = s => !(s.px === null && !s.spawn || s.day !== today() || (s.dtcFrom && !s.spawn));
 export function loadState() {
 	try {
 		const s = JSON.parse(localStorage.getItem(KEY));

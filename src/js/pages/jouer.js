@@ -1,6 +1,6 @@
 // Page du jeu (jouer.html) : ouverture de la partie, options sous le jeu.
 import { siteChrome, loadAtlas, fileProtocolWarning, requireRegistered, net, api, applyAccount, siteReady, prefetch, announceHtml } from '../site.js';
-import { loadState, today, loadWallet, saveWallet } from '../save.js';
+import { loadState, dayStarted, loadWallet, saveWallet } from '../save.js';
 import { Game, TUTO } from '../game.js';
 import { GLASSES, TUNE0 } from '../renderer.js';
 import { parisTime } from '../soleil.js';
@@ -29,7 +29,7 @@ if (requireRegistered()) {
 	// chaque jour (et à la première partie), la machine de télétransportation demande une zone de départ
 	// après un Dématérialisateur (dtcFrom), il faut d'abord choisir une nouvelle zone de départ ; une fois choisie (spawn), on y va :
 	// le serveur n'efface la zone quittée qu'à la première position en jeu
-	if (!museum && (s.px === null && !s.spawn || s.day !== today() || (s.dtcFrom && !s.spawn))) location.replace('choisir');
+	if (!museum && !dayStarted(s)) location.replace('choisir');
 	else {
 		// la page s'affiche directement dans son état final : options admin et options en ligne masquées par port.css selon ces
 		// classes ; message du tutoriel déjà en place (il ne pousse plus le jeu vers le bas en apparaissant)

@@ -111,32 +111,20 @@ let hopping = null;
 function hop() {
 	if (!document.hidden) for (const a of [li, mli]) if (a.classList.contains('new')) a.firstElementChild.classList.add('hop');
 }
-function mailBox(ul, pu) {
-	let box = ul.querySelector('li.mxmail');   // déjà là : habillage affiché d'avance (notifEarly)
-	if (!box) {
-		box = document.createElement('li');   // une seule case grise : cloche puis enveloppe
-		box.className = 'mxmail';
-		box.innerHTML = '<a href="#" class="nfbell"></a><a href="messages" class="nfmail"></a>';
-		pu.before(box);
-	}
+function mailBox(pu) {
+	const box = document.createElement('li');   // une seule case grise : cloche puis enveloppe
+	box.className = 'mxmail';
+	box.innerHTML = '<a href="#" class="nfbell"></a><a href="messages" class="nfmail"></a>';
+	pu.before(box);
 	li = box.querySelector('.nfbell'); mli = box.querySelector('.nfmail');
 	box.onanimationend = e => e.target.classList.remove('hop');
 	hopping ||= setInterval(hop, 3000);
-}
-// habillage affiché avant la réponse du serveur (site.js) : le dernier compte connu de ce navigateur
-export function notifEarly(top, id) {
-	const ul = top.querySelector('ul.mxlogged'), pu = ul?.querySelector('li.prevuser');
-	if (!pu) return;
-	try { const nf = JSON.parse(localStorage.getItem('kube.nf')); if (nf?.id === id) state = nf; } catch (e) { }
-	mailBox(ul, pu);
-	li.onclick = e => e.preventDefault();
-	renderCount();
 }
 export function notifChrome(top) {
 	if (!net.logged || !net.me || net.me.guest) return;
 	const ul = top.querySelector('ul.mxlogged'), pu = ul && ul.querySelector('li.prevuser');
 	if (!pu) return;
-	mailBox(ul, pu);
+	mailBox(pu);
 	if (net.nf) { state = net.nf; known = true; }
 	renderCount();
 	li.onclick = e => { e.preventDefault(); closeMsgs(); drop ? closeList() : openList(); };

@@ -1,6 +1,6 @@
 // Page « Jouez ! » (choisir.html) : machine de télétransportation, choix de la zone de départ.
 import { siteChrome, requireRegistered, loadWallet, sitePopup, net, api, userPage, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, pushState, newDay, today, formatPost, START_ZONES, dtcLocal, pushError, zoneRight } from '../save.js';
+import { loadState, saveState, pushState, newDay, dayStarted, formatPost, START_ZONES, dtcLocal, pushError, zoneRight } from '../save.js';
 import { esc } from '../text.js';
 if (loadWallet().id && new URLSearchParams(location.search).has('dtc')) prefetch('dtc', { info: 1 });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
@@ -11,9 +11,8 @@ if (auto) history.replaceState(null, '', 'choisir');
 // joue. Avant, seul « ?auto » y renvoyait ; ouverte directement (adresse /choisir, « Revenir à ma partie » du musée...), elle
 // proposait toutes les zones comme après un Dématérialisateur, et le serveur refusait ensuite le départ (2026-12-18). Sauvegarde
 // du serveur, à jour depuis siteReady (journée commencée sur un autre appareil comprise). Les admins peuvent repartir quand ils veulent.
-const started = s => !(s.px === null && !s.spawn || s.day !== today() || (s.dtcFrom && !s.spawn));
 const fromDtc = new URLSearchParams(location.search).has('dtc');   // Dématérialisateur tout juste payé (boutique) : la liste, toujours
-if (requireRegistered() && !fromDtc && !(net.me && net.me.admin) && started(loadState())) location.replace('play');
+if (requireRegistered() && !fromDtc && !(net.me && net.me.admin) && dayStarted(loadState())) location.replace('play');
 else if (requireRegistered()) {
 	siteChrome({ active: 'play' });
 	const s = loadState();
