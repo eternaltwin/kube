@@ -2,9 +2,10 @@
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, parisDayStart, time, ts } from '../core/values.mjs';
 import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '../game/constants.mjs';
-import { gameCfg, shopPrices, rareShop, rareSell, sellCap, rewardsList } from '../game/settings.mjs';
-import { dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
+import { gameCfg, shopPrices, kubePrices, sellCap, rewardsList } from '../game/settings.mjs';
+import { bagSize, dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
 import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, addTokensDaily, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
+import { lockedOf, kubeLabel, tellGame } from '../game/marche.mjs';
 import { publish } from '../realtime.mjs';
 
 export async function bonus(ctx) {
@@ -157,32 +158,62 @@ export async function chatColorSet(ctx) {
 	return { ok: true, ...chatColorsOut({ ...me, chat_color: k }) };
 }
 
-// kubes rachetés : prix et nombre dans l'inventaire (tout kube de l'inventaire se vend, quelle que soit son origine)
+// boutique des kubes : ceux en vente (buy) et ceux rachetés (sell, tout kube de l'inventaire, d'où qu'il vienne), aux prix de l'admin
 // (jetons gagnés en vente depuis minuit heure de Paris, comme les autres limites du jour)
 const soldToday = (ctx, pid) => ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%' AND created_at >= ?", [pid, parisDayStart()]);
 const adminInv = p => { const s = jdec(p.state, {}); return isObj(s) && isObj(s.inv) ? s.inv : {}; };
-export async function rare(ctx) {
-	const me = await needMe(ctx);
-	const inv = me.is_admin ? adminInv(me) : await invGet(ctx, me);
-	const list = (await rareShop(ctx)).map(r => {
-		const id = int(r.id), n = int(inv[id] ?? 0);
-		return { id, price: int(r.price), desc: typeof r.desc === 'string' ? r.desc : String(r.desc ?? ''), have: n, sellable: n };
-	});
-	return { list, cap: await sellCap(ctx), today: int(await soldToday(ctx, me.id)) };
+export async function kubeShop(ctx) {
+	const me = await needMe(ctx), P = await kubePrices(ctx);
+	const inv = me.is_admin ? adminInv(me) : await invGet(ctx, me), max = bagSize(me);
+	const locked = me.is_admin ? {} : await lockedOf(ctx, me.id);   // en vente au Marché : pas vendables ici
+	const buy = [], sell = [];
+	for (const id of Object.keys(P).map(Number)) {
+		const [b, s] = P[id], have = int(inv[id] ?? 0), lock = Math.min(have, locked[id] ?? 0);
+		if (b) buy.push({ id, price: b, have, room: Math.max(0, max - have) });
+		if (s) sell.push({ id, price: s, have, locked: lock, sellable: have - lock });
+	}
+	for (const l of [buy, sell]) l.sort((x, y) => y.price - x.price || x.id - y.id);   // les plus chers d'abord
+	return { buy: me.is_admin ? [] : buy, sell, cap: await sellCap(ctx), today: int(await soldToday(ctx, me.id)) };
 }
-// vendre des kubes rares contre des jetons
+// acheter n kubes à la boutique ; cost : prix total montré au joueur
+export async function kubeBuy(ctx) {
+	const me = await lockMe(ctx, await needMember(ctx, 'acheter des kubes.'));
+	if (me.is_admin) fail('Les administrateurs ont déjà tous les kubes.');
+	const id = ctx.int('id'), n = ctx.in.n, price = (await kubePrices(ctx))[id]?.[0];
+	if (!price) fail('Ce kube n\'est pas en vente à la boutique.');
+	if (!Number.isInteger(n) || n < 1) fail('Nombre de kubes invalide.');
+	const cost = n * price;
+	if (ctx.in.cost !== cost) fail('Le prix de ce kube a changé : rechargez la page.');
+	const inv = await invGet(ctx, me), have = int(inv[id] ?? 0), max = bagSize(me);
+	if (have + n > max) fail(`Pas assez de place dans votre sac : ${max} ${kubeLabel(id)} au plus, vous en avez déjà ${have}.`);
+	if (me.tokens < cost) fail('Pas assez de jetons.');
+	inv[id] = have + n;
+	await ctx.transaction(async () => {
+		await invPut(ctx, me, inv);
+		await addTokens(ctx, me.id, -cost, `Kube : ${n} × ${kubeLabel(id)}`);
+	});
+	tellGame(me.id, inv, await lockedOf(ctx, me.id));   // un jeu ouvert le voit tout de suite
+	const p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [me.id]);
+	return { ok: true, state: await stateOut(ctx, p), tokens: p.tokens, cost };
+}
+// vendre des kubes à la boutique contre des jetons
 export async function sell(ctx) {
 	const me = await lockMe(ctx, await needMember(ctx, 'vendre des kubes.'));
 	const id = ctx.int('id'), n = ctx.int('n');
-	const RS = await rareSell(ctx), cap = await sellCap(ctx);
-	if (!RS.has(id) || n < 1 || n > 1000) fail('Ce kube n\'est pas racheté par la boutique.');
+	const price = (await kubePrices(ctx))[id]?.[1], cap = await sellCap(ctx);
+	if (!price || n < 1 || n > 1000) fail('Ce kube n\'est pas racheté par la boutique.');
 	const s0 = jdec(me.state, {}), s = isObj(s0) && !Array.isArray(s0) ? s0 : {};
 	const inv = me.is_admin ? { ...adminInv(me) } : await invGet(ctx, me);
 	const have = int(inv[id] ?? 0);
 	if (have < n) fail('Vous n\'avez pas assez de ces kubes dans votre inventaire.');
-	const gain = n * RS.get(id);
+	if (!me.is_admin && have - ((await lockedOf(ctx, me.id))[id] ?? 0) < n) fail('Ces kubes sont en vente au Marché : récupérez-les d\'abord.');
+	const gain = n * price;
+	// prix changé dans l'admin depuis que la page est ouverte : rien n'est vendu à un prix que le joueur n'a pas vu
+	if (ctx.in.gain !== undefined && ctx.int('gain') !== gain) fail('Le prix de ce kube a changé : rechargez la page.');
 	const done = int(await soldToday(ctx, me.id));
-	if (cap > 0 && done + gain > cap) fail(`Vous ne pouvez pas gagner plus de ${cap} jetons par jour en vendant des kubes (encore ${Math.max(0, cap - done)} aujourd'hui).`);
+	// un kube qui vaut à lui seul plus que le plafond (Téléport) : un par jour, si rien d'autre n'a été vendu ce jour-là
+	const alone = price > cap && n === 1 && !done;
+	if (cap > 0 && done + gain > cap && !alone) fail(price > cap ? `Ce kube vaut plus que le plafond de ${cap} jetons par jour : il ne se vend que seul, un jour où vous n'avez rien vendu d'autre.` : `Vous ne pouvez pas gagner plus de ${cap} jetons par jour en vendant des kubes (encore ${Math.max(0, cap - done)} aujourd'hui).`);
 	inv[id] = have - n;
 	if (!me.is_admin) await invPut(ctx, me, inv);
 	s.inv = invOut(inv);

@@ -11,10 +11,12 @@
 //   ginvite : quelqu'un l'invite dans un groupe ; gask : quelqu'un demande à entrer dans son groupe (chef et adjoints) ;
 //   gok     : sa demande est acceptée (actor_id, ref = groupe) ; réglage commun « group »
 //   gno     : sa demande est refusée (actor_id, ref = groupe) ; réglage commun « group »
+//   sale    : un joueur achète une de ses offres du Marché (actor_id, ref = vente, market_sales)
 // Chaque joueur choisit lesquelles il reçoit (players.notif_prefs) ; « game » : rappel pendant qu'il joue (bandeau et panneau).
 import { jdec, jenc, isObj, ts, tsSec, time, ymdhis } from '../core/values.mjs';
 import { msgCount } from './messages.mjs';
 import { excerpt } from './jeux.mjs';
+import { kubeLabel } from './marche.mjs';
 
 // aperçu d'un patchnote dans la liste des notifications : le nombre de lignes « - » de chaque section (Nouveautés, Changements, Corrections)
 export function patchSections(body) {
@@ -26,8 +28,8 @@ export function patchSections(body) {
 	}
 	return n;
 }
-export const NOTIF_KINDS = ['like', 'comment', 'follow', 'mention', 'rent', 'top', 'patch', 'group', 'game'];
-const PREFS_DEFAULT = { like: 1, comment: 1, follow: 0, mention: 1, rent: 1, top: 1, patch: 1, group: 1, game: 1 };
+export const NOTIF_KINDS = ['like', 'comment', 'follow', 'mention', 'rent', 'top', 'patch', 'group', 'sale', 'game'];
+const PREFS_DEFAULT = { like: 1, comment: 1, follow: 0, mention: 1, rent: 1, top: 1, patch: 1, group: 1, sale: 1, game: 1 };
 const PREF_OF = { ginvite: 'group', gask: 'group', gok: 'group', gno: 'group' };   // réglage commun à plusieurs sortes
 const TOP_MIN_LIKES = 3, TOP_RANK = 5, RENT_WARN = 2 * 86400;
 
@@ -89,6 +91,7 @@ export async function notifyMentions(ctx, postId, actorId, text) {
 			AND NOT EXISTS (SELECT 1 FROM msg_blocks b WHERE b.player_id = p.id AND b.blocked_id = ?) LIMIT ?`,
 		[actorId, postId, actorId, ...names, postId, actorId, left]);
 }
+export const notifySale = (ctx, pid, actorId, saleId) => ctx.db.q("INSERT INTO notifs (player_id, kind, actor_id, ref) VALUES (?, 'sale', ?, ?)", [pid, actorId, saleId]);
 // photo ouverte : ses notifications sont lues
 export async function notifSeenPhoto(ctx, me, photoId) {
 	await ctx.db.q('UPDATE notifs SET seen = 1 WHERE player_id = ? AND photo_id = ? AND seen = 0', [me.id, photoId]);
@@ -112,12 +115,13 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 	const rows = await ctx.db.all(`SELECT n.id, n.kind, n.photo_id, n.ref, n.zx, n.zy, n.seen, n.created_at, n.actor_id, a.pseudo AS actor, a.banned,
 			ph.title, ph.hidden AS ph_hidden, c.text, c.hidden AS c_hidden, fp.text AS fp_text, fp.thread_id, fp.as_mod AS fp_mod, fp.etwin_author AS fp_author, ft.title AS ft_title,
 			CASE WHEN fp.hidden = 1 OR ft.hidden = 1 THEN 1 ELSE 0 END AS fp_hidden, pn.title AS pn_title, pn.body AS pn_body,
-			gr.tag AS gr_tag, gr.name AS gr_name
+			gr.tag AS gr_tag, gr.name AS gr_name, ms.kube AS ms_kube, ms.qty AS ms_qty, ms.price AS ms_price
 		FROM notifs n LEFT JOIN players a ON a.id = n.actor_id LEFT JOIN photos ph ON ph.id = n.photo_id
 			LEFT JOIN photo_comments c ON c.id = n.ref AND n.kind IN ('comment', 'follow')
 			LEFT JOIN forum_posts fp ON fp.id = n.ref AND n.kind = 'mention' LEFT JOIN forum_threads ft ON ft.id = fp.thread_id
 			LEFT JOIN patchnotes pn ON pn.id = n.ref AND n.kind = 'patch'
 			LEFT JOIN groupes gr ON gr.id = n.ref AND n.kind IN ('ginvite', 'gask', 'gok', 'gno')
+			LEFT JOIN market_sales ms ON ms.id = n.ref AND n.kind = 'sale'
 		WHERE n.player_id = ? ${unreadOnly ? 'AND n.seen = 0' : ''} AND n.created_at > CURRENT_TIMESTAMP - INTERVAL '30' DAY
 		ORDER BY n.id DESC LIMIT 300`, [me.id]);
 	const out = [], likes = new Map();
@@ -129,6 +133,7 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 		if (r.kind === 'mention' && (r.fp_text === null || r.fp_hidden)) continue;   // message ou sujet effacé
 		if (r.kind === 'patch' && r.pn_title === null) continue;   // patchnote effacé
 		if (PREF_OF[r.kind] === 'group' && r.gr_tag === null) continue;   // groupe dissous
+		if (r.kind === 'sale' && r.ms_kube === null) continue;
 		if (r.kind === 'like') {   // « j'aime » d'une même photo, lus ou non : une seule ligne
 			const k = r.photo_id + ':' + r.seen;
 			const g = likes.get(k);
@@ -140,6 +145,7 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 		if (r.text !== null && r.text !== undefined) it.text = excerpt(r.text, 80);
 		if (r.kind === 'rent') Object.assign(it, { zx: r.zx, zy: r.zy, until: r.ref * 1000 });
 		if (r.kind === 'patch') Object.assign(it, { patch: r.ref, title: r.pn_title, secs: patchSections(r.pn_body) });
+		if (r.kind === 'sale') it.sale = { kube: kubeLabel(r.ms_kube), qty: r.ms_qty, price: r.ms_price };
 		if (r.gr_tag !== null && r.gr_tag !== undefined) it.group = { tag: r.gr_tag, name: r.gr_name };
 		if (r.kind === 'mention') {
 			Object.assign(it, { thread: r.thread_id, post: r.ref, title: r.ft_title, text: excerpt(r.fp_text.replace(/\{(?!r=)\w+=([^}]*)\}/g, '$1'), 80) });

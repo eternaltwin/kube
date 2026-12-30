@@ -43,4 +43,5 @@ racine du dépôt. Chaque fichier explique son usage en tête. La construction d
 |---|---|
 | `swf.py`, `extract.py`, `atlas.py` | Textures des kubes : lues dans le Flash d'origine (`client/gfx.swf`), assemblées dans `src/public/tex/atlas.png`. |
 | `items/` | Icônes des objets et récompenses ajoutés au portage (SVG, `reward_icons.py`). |
+| `simule_monde.mjs` | Génère un monde de 1000 x 1000 zones et compte chaque kube (quelques minutes ; `--centre 15000,0` : loin du centre ; `--echantillon N` pour aller vite). |
 | `musee/` | Données du « Monde d'origine » à partir de l'archive Eternaltwin (voir `musee/README.md`). |

@@ -19,6 +19,7 @@ import * as notifs from '../controllers/notifs.mjs';
 import * as messages from '../controllers/messages.mjs';
 import * as groupes from '../controllers/groupes.mjs';
 import * as groupeForum from '../controllers/groupe-forum.mjs';
+import * as marche from '../controllers/marche.mjs';
 import { etwinAuth, etwinNew, etwinClaim, pendingConfigAdmin } from '../controllers/etwin.mjs';
 import { devLogin, devLoginOn } from '../controllers/devlogin.mjs';
 import * as dashboard from '../controllers/admin/dashboard.mjs';
@@ -61,7 +62,9 @@ const ACTIONS = {
 	mk: game.mk, dolmen: game.dolmen, dolmen_del: game.dolmenDel,
 	// jetons, boutique, apparence
 	bonus: shop.bonus, bonus5: shop.bonus5, history: shop.historyPage, look_set: shop.lookSet, looks: shop.looks, buy: shop.buy, dtc: shop.dtc, defaults: shop.defaults,
-	shop_prices: shop.shopPricesAction, rewards: shop.rewards, chat_color: shop.chatColorSet, rare: shop.rare, sell: shop.sell,
+	shop_prices: shop.shopPricesAction, rewards: shop.rewards, chat_color: shop.chatColorSet, kube_shop: shop.kubeShop, kube_buy: shop.kubeBuy, sell: shop.sell,
+	// Marché aux kubes entre joueurs
+	market: marche.market, market_mine: marche.marketMine, market_sell: marche.marketSell, market_cancel: marche.marketCancel, market_buy: marche.marketBuy, market_history: marche.marketHistory,
 	// monde et carte
 	chunk: world.chunk, zone: world.zone, tiles: world.tiles, maptop: world.maptop, map_zones: world.mapZonesAction, pins: world.pinsAction, gps: world.gpsAction, zone_info: world.zoneInfo,
 	// chat, locations, forums, photos, page publique d'un joueur

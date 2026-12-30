@@ -82,7 +82,7 @@ for c in (A, B):
     c('poll', {'since': 0, 'zones': [[0, 0]]})
     c('zone', {'bx': 0, 'by': 0}, binary=True)
     c('map_zones'); c('maptop', {'bx': 0, 'by': 0}, binary=True)
-    c('bonus'); c('defaults'); c('shop_prices'); c('rewards'); c('rare')
+    c('bonus'); c('defaults'); c('shop_prices'); c('rewards'); c('kube_shop')
     c('buy', {'id': 'bag', 'level': 1, 'name': 'Sac'}); c('buy', {'id': 'water', 'level': 0, 'name': 'Eau'})
     c('dtc', {'info': 1})
     c('chat_send', {'text': 'bonjour', 'ch': 'g'}); c('chat_send', {'text': 'zone', 'ch': 'z'}); c('chat_history')

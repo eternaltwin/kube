@@ -491,6 +491,9 @@ export function publish(m) {
 			else c.mv = c.air = null;
 			send(ws, msg);
 		}
+	} else if (t === 'inv') {   // Marché : inventaire et kubes verrouillés changés hors du jeu (le vendeur joue peut-être)
+		const msg = JSON.stringify({ t: 'inv', inv: m.inv, locked: m.locked });
+		for (const [ws, c] of clients) if (c.id === m.pid && c.w === 'main') send(ws, msg);
 	} else if (t === 'chatdel') {
 		const msg = JSON.stringify({ t: 'chatdel', id: m.id ?? null });
 		for (const ws of clients.keys()) send(ws, msg);

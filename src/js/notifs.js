@@ -18,6 +18,7 @@ const ICON = {
 	group: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
 	ginvite: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gask: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gok: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
 	gno: '<img class="ic" src="img/icons/locked.gif" alt="">',
+	sale: '<img class="ic" src="img/icons/shop.gif" alt="">',
 	msg: '<img class="ic ic17" src="img/icons/message.gif" alt="">',   // image de 17 px : à sa taille, sinon déformée
 };
 const PREFS = [
@@ -29,6 +30,7 @@ const PREFS = [
 	['top', 'top', 'ma photo entre dans les plus aimées'],
 	['patch', 'patch', 'un nouveau patchnote est publié'],
 	['group', 'group', 'invitation, demande ou réponse d\'un groupe'],
+	['sale', 'sale', 'on achète un de mes kubes au Marché'],
 	['game', null, 'rappel pendant que je joue'],
 ];
 
@@ -73,10 +75,11 @@ export function notifText(it) {
 		case 'gask': return `${who(it)} demande à entrer dans votre groupe ${grp(it)}`;
 		case 'gok': return `Vous faites maintenant partie du groupe ${grp(it)} !`;
 		case 'gno': return `Votre demande pour entrer dans le groupe ${grp(it)} a été refusée.`;
+		case 'sale': return `${who(it)} a acheté vos <b>${it.sale.qty} × ${esc(it.sale.kube)}</b> au Marché : +${it.sale.price} jeton${it.sale.price > 1 ? 's' : ''}`;
 	}
 	return '';
 }
-export const notifHref = it => it.group ? `groupe?t=${encodeURIComponent(it.group.tag)}${it.kind === 'gask' ? '&o=membres' : ''}` : it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
+export const notifHref = it => it.kind === 'sale' ? 'marche?o=mes' : it.group ? `groupe?t=${encodeURIComponent(it.group.tag)}${it.kind === 'gask' ? '&o=membres' : ''}` : it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
 const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 // ------------------------------------------------------------------ cloche et enveloppe

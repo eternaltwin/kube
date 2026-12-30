@@ -259,7 +259,7 @@ export class ZoneStore {
 			if (r.refused && r.refused.length && this.onRefused) this.onRefused(r.refused.map(f => f[3]));
 			if (r.energy !== undefined && this.onEnergy) this.onEnergy(r.energy);
 			if (r.loot && r.loot.length && this.onLoot) this.onLoot(r.loot);   // contenu des Coffres tiré par le serveur
-			if (r.inv && this.onInv) this.onInv(r.inv);
+			if (r.inv && this.onInv) this.onInv(r.inv, r.locked);
 		} catch (e) {
 			this.inflight = null;
 			if (e.offline) this.outbox.unshift(...batch);   // réseau coupé : on réessaiera

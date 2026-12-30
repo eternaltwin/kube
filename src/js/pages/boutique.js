@@ -1,4 +1,4 @@
-// Page « Boutique » (boutique.html) : objets à acheter et kubes rares rachetés.
+// Page « Boutique » (boutique.html) : objets à acheter et kubes rachetés.
 import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, net, api, refreshAccount, loadAtlas, siteReady, prefetch, go } from '../site.js';
 import { loadState, saveState, pushState, SHOP, POWER, today, applySync, dtcLocal, ZONE, historyDaily, WATER_LABEL } from '../save.js';
 import { buildBlockTable } from '../blocks.js';
@@ -167,7 +167,7 @@ if (requireRegistered()) {
 	};
 	render();
 
-	// ------------------------------------------------------------ rachat des kubes rares (en ligne seulement : le serveur vérifie tout)
+	// ------------------------------------------------------------ achat et rachat des kubes (en ligne seulement : le serveur vérifie tout)
 	const DESC = {
 		75: 'Issu d\'un mégakube de Caisses ou de Rubix.',
 		71: 'Issu d\'un mégakube d\'Ombre ou de Lumière.',
@@ -183,42 +183,51 @@ if (requireRegistered()) {
 	if (net.logged && !loadWallet().guest) (async () => {
 		const { img, meta } = await (atlasReq ?? loadAtlas());
 		const blocks = buildBlockTable(meta);
-		let sellBusy = false;
+		let sellBusy = false, showAll = false;
+		const LONG = 12;   // liste plus longue : seulement ce qu'on peut vendre, le reste sur demande
 		const renderSell = async () => {
 			await pushState();   // la partie en cours d'abord : l'inventaire du serveur est à jour
-			const r = await api('rare');
+			const r = await api('kube_shop');
+			renderBuy(r.buy);
+			sellZone.style.display = r.sell.length ? '' : 'none';
 			const left = Math.max(0, r.cap - r.today);
-			document.getElementById('sellcap').innerHTML = r.cap > 0 ? `Vous pouvez encore gagner <b>${left}</b> jetons aujourd'hui en vendant des kubes (maximum ${r.cap} par jour).` : '';
+			document.getElementById('sellcap').innerHTML = r.cap > 0 ? `Vous pouvez encore gagner <b>${left}</b> jetons aujourd'hui en vendant des kubes (maximum ${r.cap} par jour).${r.sell.some(k => k.price > r.cap) ? ' Un kube qui vaut plus que ce maximum se vend seul, un jour où vous n\'avez rien vendu d\'autre.' : ''}` : '';
 			const ul = document.getElementById('sell');
 			ul.innerHTML = '';
-			for (const it of r.list) {
+			const hidden = r.sell.length > LONG ? r.sell.filter(it => !it.sellable).length : 0;
+			const more = document.getElementById('sellmore');
+			more.style.display = hidden ? '' : 'none';
+			more.innerHTML = `${hidden === r.sell.length ? 'Aucun kube de votre inventaire ne peut être vendu pour le moment. ' : ''}<a href="#">${showAll ? 'Ne montrer que ce que je peux vendre' : `Voir les ${hidden} autres kubes rachetés`}</a>`;
+			more.querySelector('a').onclick = e => { e.preventDefault(); showAll = !showAll; renderSell().catch(() => {}); };
+			for (const it of r.sell) {
+				if (hidden && !showAll && !it.sellable) continue;
 				const b = blocks[it.id];
 				const li = document.createElement('li');
 				li.innerHTML = `<div class="box1top"><div class="box1bg"><div class="box1bottom">
 					<canvas class="item" width="60" height="68"></canvas>
 					<div class="shophead"><h2>${b.label}</h2>
 					<p class="price">${it.price} <img src="img/muxxu/token.png" alt="jetons"> <small>le kube</small></p></div>
-					<p class="desc">${(it.desc ? esc(it.desc) : DESC[it.id]) || ''}<br><b>Dans votre inventaire : ${it.have}</b></p>
+					<p class="desc">${DESC[it.id] || ''}<br><b>Dans votre inventaire : ${it.have}</b>${it.locked ? `<br>(${it.locked} en vente au Marché)` : ''}</p>
 					<div class="shopfoot sellfoot"></div>
 				</div></div></div>`;
 				drawKubeIcon(li.querySelector('canvas'), b, img);
 				const foot = li.querySelector('.sellfoot');
-				if (!it.sellable) { foot.innerHTML = '<p class="owned">Aucun kube à vendre.</p>'; li.classList.add('none'); }
+				if (!it.sellable) { foot.innerHTML = `<p class="owned">Aucun kube à vendre.</p>`; li.classList.add('none'); }
 				else {
 					foot.innerHTML = `<input type="number" min="1" max="${it.sellable}" value="1"> <a href="#" class="button">Vendre</a>`;
 					const inp = foot.querySelector('input');
 					foot.querySelector('a').onclick = async e => {
 						e.preventDefault();
-						const n = Math.max(1, Math.min(it.sellable, Math.trunc(+inp.value) || 1));
+						const n = Math.max(1, Math.min(it.sellable, Math.trunc(+inp.value) || 1)), gain = n * it.price;
 						if (sellBusy) return;
-						sitePopup(`<p>Vendre <b>${n} kube${n > 1 ? 's' : ''} ${b.label}</b> pour <b>${n * it.price}</b> jetons ?</p>`, [['Vendre', async () => {
+						sitePopup(`<p>Vendre <b>${n} kube${n > 1 ? 's' : ''} ${b.label}</b> pour <b>${gain}</b> jeton${gain > 1 ? 's' : ''} ?</p>`, [['Vendre', async () => {
 							sellBusy = true;
 							try {
-								const res = await api('sell', { id: it.id, n, name: b.label });
+								const res = await api('sell', { id: it.id, n, gain, name: b.label });
 								if (res.state) saveState(res.state);
 								applySync({ tokens: res.tokens });
 								await refreshAccount();
-								sitePopup(`<p>Vendu ! Vous recevez <b>${res.gain}</b> jetons.</p>`);
+								sitePopup(`<p>Vendu ! Vous recevez <b>${res.gain}</b> jeton${res.gain > 1 ? 's' : ''}.</p>`);
 							} catch (err) { sitePopup(`<p>${err.message}</p>`); }
 							sellBusy = false;
 							render(); renderSell().catch(() => {});
@@ -227,7 +236,49 @@ if (requireRegistered()) {
 				}
 				ul.appendChild(li);
 			}
-			sellZone.style.display = '';
+		};
+		// achat : liste déroulante des kubes en vente (prix de l'admin), puis le nombre
+		const $ = id => document.getElementById(id), tok = n => `<b>${n}</b> jeton${n > 1 ? 's' : ''}`;
+		let picked = 0;
+		const renderBuy = list => {
+			$('buyzone').style.display = list.length ? '' : 'none';
+			if (!list.length) return;
+			const sel = $('kbsel'), inp = $('kbn'), go1 = $('kbgo');
+			sel.innerHTML = list.map(it => `<option value="${it.id}">${esc(blocks[it.id].label)} : ${it.price} jeton${it.price > 1 ? 's' : ''}</option>`).join('');
+			if (list.some(it => it.id === picked)) sel.value = picked;
+			const cur = () => list.find(it => it.id === +sel.value), num = it => Math.max(1, Math.min(it.room, Math.trunc(+inp.value) || 1));
+			const info = () => {
+				const it = cur(), n = num(it), cv = document.querySelector('#buyzone canvas');
+				picked = it.id;
+				cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+				drawKubeIcon(cv, blocks[it.id], img);
+				inp.max = it.room;
+				$('kbfoot').style.display = it.room ? '' : 'none';
+				$('kbinfo').innerHTML = `${DESC[it.id] ? DESC[it.id] + '<br>' : ''}Dans votre inventaire : <b>${it.have}</b>. ${it.room ? `Prix : ${tok(n * it.price)}${n > 1 ? ` les ${n}` : ''}.` : 'Votre sac est plein pour ce kube.'}`;
+			};
+			sel.onchange = () => { inp.value = 1; info(); };
+			inp.oninput = info;
+			go1.onclick = e => {
+				e.preventDefault();
+				if (sellBusy) return;
+				const it = cur(), n = num(it), cost = n * it.price, label = blocks[it.id].label, have = loadWallet().tokens;
+				if (have < cost) { sitePopup(`<p>Vous n'avez pas assez de jetons Muxxu pour acheter <b>${n} × ${label}</b> (${cost} jetons).</p>`, [['Obtenir des jetons', () => { go('jetons'); }], ['Annuler', null]]); return; }
+				sitePopup(`<p>Voulez-vous vraiment acheter <b>${n} × ${label}</b> pour ${tok(cost)} ?</p><p style="font-size:9pt">Il vous restera ${have - cost} jetons.</p>`, [['Acheter', async () => {
+					if (sellBusy) return;
+					sellBusy = true;
+					try {
+						const res = await api('kube_buy', { id: it.id, n, cost });
+						if (res.state) saveState(res.state);
+						applySync({ tokens: res.tokens });
+						await refreshAccount();
+						inp.value = 1;
+						sitePopup(`<p>Vous avez acheté : <b>${n} × ${label}</b> !</p>`);
+					} catch (err) { sitePopup(`<p>${esc(err.message)}</p>`); }
+					sellBusy = false;
+					render(); renderSell().catch(() => {});
+				}], ['Annuler', null]]);
+			};
+			info();
 		};
 		renderSell().catch(() => {});
 	})();

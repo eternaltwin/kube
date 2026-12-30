@@ -116,7 +116,7 @@ export class UI {
 		// tactile : une seule bande qui défile au doigt, sans les kubes épuisés ; refaite seulement si elle change (le défilement continue)
 		if (touch) {
 			list = list.filter(id => this.game.state.inv[id] > 0 || id === this.selected);
-			const key = JSON.stringify([list.map(id => [id, this.game.state.inv[id]]), this.selected, max, this.game.state.items.camera]);
+			const key = JSON.stringify([list.map(id => [id, this.game.state.inv[id], this.game.lockedN(id)]), this.selected, max, this.game.state.items.camera]);
 			if (key === this._invKey) return;
 			this._invKey = key;
 		}
@@ -136,9 +136,17 @@ export class UI {
 			cnt.className = 'count' + (n === 0 ? ' zero' : n >= max ? ' full' : '');
 			cnt.textContent = n;
 			el.appendChild(cnt);
+			const lock = this.game.lockedN(id);   // en vente au Marché
+			if (lock) {
+				const k = document.createElement('span');
+				k.className = 'lock';
+				k.textContent = lock;
+				el.appendChild(k);
+				if (lock >= n) el.classList.add('onsale');
+			}
 			this.onPick(el, () => this.game.selectBlock(id));
 			if (!touch) {
-				el.onmouseenter = () => this.showTip(this.game.blocks[id].label, el);
+				el.onmouseenter = () => this.showTip(this.game.blocks[id].label + (lock ? ` (${lock} en vente au Marché)` : ''), el);
 				el.onmouseleave = () => this.showTip(null);
 			}
 			this.slotsEl.appendChild(el);

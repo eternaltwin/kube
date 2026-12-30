@@ -43,6 +43,7 @@ export class Realtime {
 				case 'act': if (this.h.act) this.h.act(m.id); break;
 				case 'kick': this.closed = true; this.h.kick(m.why); break;
 				case 'fix': if (this.h.fix) this.h.fix([+m.x, +m.y, +m.z]); break;   // trop rapide : retour à la dernière position acceptée
+				case 'inv': if (this.h.inv) this.h.inv(m.inv || {}, m.locked || {}); break;   // achat ou mise en vente au Marché
 				case 'denied': this.token = null; break;   // jeton périmé : on en redemande un
 			}
 		};

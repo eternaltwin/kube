@@ -1180,70 +1180,54 @@ async function doubles() {
 	main.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); openPlayer(+a.dataset.pid, () => doubles()); });
 }
 
-// ================================================================== boutique : rachat des kubes rares
+// ================================================================== boutique : prix des kubes (achat, vente) et des objets
 const kubeName = id => LABELS[NAMES[id]] || NAMES[id] || '#' + id;
 async function shop() {
 	const r = await api('admin_shop');
-	let list = r.list.map(x => ({ ...x }));
 	let flash = '';
-	main.innerHTML = '<div id="rarebox"></div><div id="pricebox"></div>';
-	const rb = main.querySelector('#rarebox');
-	const opts = sel => NAMES.map((n, id) => n ? `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(kubeName(id))} (n° ${id})</option>` : '').join('');
+	main.innerHTML = '<div id="kubebox"></div><div id="pricebox"></div>';
+	const kb = main.querySelector('#kubebox');
+	// kubes à prix d'origine d'abord, les plus chers en tête ; ordre fixe, pour que les lignes ne bougent pas en enregistrant
+	const ids = Object.keys(r.defaults).map(Number).sort((a, b) => r.defaults[b][0] - r.defaults[a][0] || kubeName(a).localeCompare(kubeName(b), 'fr'));
 	const draw = () => {
-		rb.innerHTML = `<h1>Boutique : rachat des kubes rares</h1>
+		const cell = (id, j) => `<td class="num"><input type="number" min="0" max="1000000" step="1" data-k="${id}" data-j="${j}" value="${r.prices[id][j]}" aria-label="${esc(kubeName(id))}, ${j ? 'vente' : 'achat'}" style="width:90px"></td>`;
+		kb.innerHTML = `<h1>Boutique : prix des kubes</h1>
 		${flash}
-		<p class="muted">Les joueurs vendent ces kubes à la boutique contre des jetons : tout kube de leur inventaire est racheté, d'où qu'il vienne.
-			L'inventaire étant enregistré par le navigateur, le plafond par jour limite ce qu'un tricheur pourrait gagner.</p>
+		<p class="muted">En jetons entiers, pour un kube. <b>Achat</b> : ce que le joueur paie à la boutique. <b>Vente</b> : ce que la boutique lui donne quand il en vend un.
+			0 : le kube n'apparaît pas dans cette catégorie. D'origine, la vente vaut 10 % de l'achat, arrondie en dessous.</p>
 		<div class="card">
-			<table class="list"><tr><th>Kube</th><th class="num">Jetons par kube</th><th>Description affichée (facultative)</th><th></th></tr>
-			${list.map((x, i) => `<tr data-i="${i}">
-				<td><select class="k">${opts(x.id)}</select></td>
-				<td class="num"><input type="number" class="p" min="1" max="100000" value="${x.price}" style="width:90px"></td>
-				<td><input class="d" maxlength="200" value="${esc(x.desc || '')}" style="width:100%" placeholder="texte par défaut"></td>
-				<td><button class="ghost" data-up="${i}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="danger" data-rm="${i}">Retirer</button></td></tr>`).join('')
-				|| '<tr><td colspan="4" class="muted">Aucun kube racheté : la section n\'apparaît plus dans la boutique.</td></tr>'}
+			<table class="list"><tr><th>Kube</th><th class="num">Achat</th><th class="num">Vente</th><th class="num">D'origine</th><th></th></tr>
+			${ids.map(id => `<tr><td>${esc(kubeName(id))} <span class="muted">n° ${id}</span></td>${cell(id, 0)}${cell(id, 1)}<td class="num muted">${r.defaults[id].join(' / ')}</td><td data-w="${id}"></td></tr>`).join('')}
 			</table>
 			<div class="toolbar" style="margin-top:10px">
-				<button class="ghost" id="add">Ajouter un kube</button>
-				<label>Plafond par joueur et par jour <input type="number" id="cap" min="0" value="${r.cap}" style="width:90px"> jetons</label>
+				<label>Ventes : plafond par joueur et par jour <input type="number" id="cap" min="0" value="${r.cap}" style="width:90px"> jetons</label>
 				<span class="muted">(0 = sans plafond)</span>
 			</div>
 			<div class="toolbar"><button id="save">Enregistrer</button><button class="ghost" id="reset">Revenir aux valeurs d'origine</button></div>
 		</div>`;
-		const read = () => rb.querySelectorAll('tr[data-i]').forEach(tr => {
-			const x = list[+tr.dataset.i];
-			x.id = +tr.querySelector('.k').value; x.price = Math.trunc(+tr.querySelector('.p').value); x.desc = tr.querySelector('.d').value;
-		});
-		rb.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { read(); list.splice(+b.dataset.rm, 1); flash = ''; draw(); });
-		rb.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { read(); const i = +b.dataset.up; [list[i - 1], list[i]] = [list[i], list[i - 1]]; flash = ''; draw(); });
-		rb.querySelector('#add').onclick = () => {
-			read();
-			const free = NAMES.findIndex((n, id) => n && id && !list.some(x => x.id === id));
-			list.push({ id: free > 0 ? free : 1, price: 10, desc: '' }); flash = ''; draw();
+		// vendu plus cher qu'acheté : un joueur gagnerait des jetons sans fin (permis, mais signalé)
+		const warn = () => { for (const id of ids) { const [a, v] = r.prices[id]; kb.querySelector(`[data-w="${id}"]`).innerHTML = a && v > a ? '<b style="color:#a00c0c">vente plus chère que l\'achat</b>' : ''; } };
+		kb.querySelectorAll('input[data-k]').forEach(i => i.oninput = () => { r.prices[i.dataset.k][+i.dataset.j] = i.value === '' ? 0 : +i.value; warn(); });
+		warn();
+		kb.querySelector('#cap').oninput = e => { r.cap = Math.max(0, Math.trunc(+e.target.value) || 0); };
+		kb.querySelector('#reset').onclick = () => {
+			r.prices = structuredClone(r.defaults); r.cap = r.defaultCap;
+			flash = '<div class="msg ok">Prix d\'origine chargés : relisez-les, puis enregistrez pour les appliquer.</div>'; draw();
 		};
-		rb.querySelector('#reset').onclick = () => {
-			if (!confirm('Revenir à la liste et aux prix d\'origine ?')) return;
-			list = Object.entries(r.defaults).map(([id, price]) => ({ id: +id, price, desc: '' }));
-			r.cap = r.defaultCap; flash = ''; draw();
-		};
-		rb.querySelector('#save').onclick = async () => {
-			read();
-			const ids = list.map(x => x.id);
-			const dup = ids.find((id, i) => ids.indexOf(id) !== i);
-			if (dup) { flash = `<div class="msg">Le kube ${esc(kubeName(dup))} est présent deux fois.</div>`; draw(); return; }
-			r.cap = Math.max(0, Math.trunc(+rb.querySelector('#cap').value) || 0);
+		kb.querySelector('#save').onclick = async () => {
 			try {
-				await api('admin_shop_set', { list, cap: r.cap });
+				await api('admin_shop_set', { prices: r.prices, cap: r.cap });
 				flash = '<div class="msg ok">Enregistré : la boutique utilise maintenant ces prix.</div>';
 			} catch (e) { flash = `<div class="msg">${esc(e.message)}</div>`; }
 			draw();
+			kb.scrollIntoView();
 		};
 	};
 	draw();
 	shopPrices();
 }
 
-// prix d'achat des objets de la boutique (sous le rachat des kubes, dans le même onglet)
+// prix d'achat des objets de la boutique (sous les prix des kubes, dans le même onglet)
 async function shopPrices() {
 	const r = await api('admin_prices');
 	const box = main.querySelector('#pricebox');
@@ -1538,6 +1522,9 @@ async function settings() {
 	const num = (k, min, max) => `<input type="number" data-k="${k}" min="${min}" max="${max}" value="${c[k]}" style="width:90px">`;
 	const row = (label, ctrl, def, hint = '') => `<tr><td>${label}${hint ? `<br><span class="muted" style="font-size:8pt">${hint}</span>` : ''}</td><td>${ctrl}</td><td class="num muted">${def}</td></tr>`;
 	const yes = v => v ? 'oui' : 'non';
+	// kubes interdits au Marché (market_ban)
+	const banCtrl = () => `${c.market_ban.map(k => `<div style="margin-bottom:3px">${esc(kubeName(k))} <button class="ghost" data-unban="${k}">Remettre en vente</button></div>`).join('') || '<div class="muted">aucun</div>'}
+		<select id="ban"><option value="0">Retirer un kube…</option>${NAMES.map((n, k) => n && !c.market_ban.includes(k) ? `<option value="${k}">${esc(kubeName(k))} (n° ${k})</option>` : '').join('')}</select>`;
 	// une carte par catégorie de règles (rangées : row), avec une phrase d'explication
 	const rules = (title, desc, rows) => `<div class="card"><h2>${title}</h2>${desc ? `<p class="muted">${desc}</p>` : ''}
 			<table class="list"><tr><th>Règle</th><th>Valeur</th><th class="num">D'origine</th></tr>${rows.join('')}</table></div>`;
@@ -1594,6 +1581,11 @@ async function settings() {
 			row('Pages d\'un membre', num('grp_pages_member', 0, 1000), D.grp_pages_member, 'pages qu\'un simple membre écrit au plus (le chef et les adjoints : sans limite à part celle du groupe)'),
 			row('Chat des groupes', chk('grp_chat'), yes(D.grp_chat), 'onglet « Groupe » du chat du jeu, lu par les seuls membres du groupe (décoché : l\'onglet disparaît)'),
 		])}
+		${rules('Marché aux kubes', 'Les joueurs s\'y vendent leurs kubes contre des jetons (page Marché). Par défaut, un kube en vente sort du sac du vendeur ; il y revient s\'il récupère son offre.', [
+			row('Marché ouvert', chk('market_on'), yes(D.market_on), 'décoché : plus de mise en vente ni d\'achat ; les offres restent, leurs vendeurs peuvent les récupérer, l\'historique reste visible'),
+			row('Garder les kubes en vente dans le sac, verrouillés', chk('market_lock'), yes(D.market_lock), 'coché : un kube en vente reste dans le sac de son vendeur, sans pouvoir être posé ; les offres dont les kubes sont déjà sortis du sac sont verrouillées (personne ne les achète) et leur vendeur ne vend plus rien tant qu\'il ne les a pas récupérées. Décoché : les kubes en vente sortent du sac (ceux des offres en cours aussi, dès l\'enregistrement) et les offres verrouillées s\'achètent à nouveau'),
+			row('Kubes interdits au Marché', banCtrl(), esc(D.market_ban.map(kubeName).join(', ')), 'plus de mise en vente ni d\'achat de ces kubes ; leurs offres déjà ouvertes disparaissent de la liste, et leurs vendeurs peuvent les récupérer'),
+		])}
 		${rules('Photos', 'Anti-triche des photos : le serveur refait chaque photo en petit avec le vrai monde et les vraies textures, et la compare (photos truquées, captures collées).', [
 			row('Vérification des photos', chk('photo_verif'), yes(D.photo_verif), 'décoché : les photos sont publiées tout de suite, sans aucun contrôle'),
 			row('Contrôle de l\'empreinte', chk('photo_hash'), yes(D.photo_hash), 'le jeu envoie l\'empreinte des textures qu\'il a chargées : différente de celle du serveur, la photo est refusée sans être comparée (décoché : seule la comparaison compte)'),
@@ -1605,6 +1597,9 @@ async function settings() {
 		])}
 		<div class="toolbar" style="margin:10px 0 20px"><button id="save">Enregistrer tous les réglages</button><button class="ghost" id="reset">Revenir aux valeurs d'origine</button></div>`;
 		const read = () => main.querySelectorAll('[data-k]').forEach(i => { c[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Math.trunc(+i.value) : i.value; });
+		const setBan = l => { read(); c.market_ban = l; flash = '<div class="msg">Liste du Marché modifiée : enregistrez pour l\'appliquer.</div>'; const y = scrollY; draw(); scrollTo(0, y); };
+		main.querySelector('#ban').onchange = e => setBan([...c.market_ban, +e.target.value]);
+		main.querySelectorAll('[data-unban]').forEach(b => b.onclick = () => setBan(c.market_ban.filter(k => k !== +b.dataset.unban)));
 		main.querySelector('#reset').onclick = () => { c = { ...D }; flash = ''; draw(); };
 		main.querySelector('#save').onclick = async () => {
 			read();

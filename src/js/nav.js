@@ -4,7 +4,7 @@ import { forget } from './net.js';
 import { pageNext, pagePlaced, shown } from './reveal.js';
 
 const PAGES = new Set(['aide', 'boutique', 'carte', 'classement', 'forum', 'forums', 'garderobe', 'groupe', 'groupes', 'jetons', 'joueur', 'louer',
-	'mapage', 'messages', 'nouveautes', 'photo', 'photos', 'reglages']);
+	'mapage', 'marche', 'messages', 'nouveautes', 'photo', 'photos', 'reglages']);
 const KEEP = 300000;   // ms : fichier d'une page gardé
 const PATIENCE = 250;  // ms avant de montrer que ça charge
 const EMPTY = 400;     // ms de construction au bout desquelles l'ancienne page s'en va quand même

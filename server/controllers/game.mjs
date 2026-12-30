@@ -16,6 +16,7 @@ import {
 import { needMe, needMeLocked, needAdmin, lockWorld, accountOut, itemsOut, fixState, rewardsPay, addTokensDaily, gpsOk, gpsList } from '../game/players.mjs';
 import { rtToken, publish, markFixed, fixedRecently } from '../realtime.mjs';
 import { notifCount } from '../game/notifs.mjs';
+import { lockedOf, leftBag } from '../game/marche.mjs';
 
 // ouverture du jeu : nouveau jeton de partie (l'autre fenêtre éventuelle est arrêtée à son prochain envoi)
 export async function play(ctx) {
@@ -61,7 +62,7 @@ export async function save(ctx) {
 	delete s.discovered;
 	if (Buffer.byteLength(jenc(s)) > 65536 || (disc !== undefined && Buffer.byteLength(jenc(disc)) > 4 << 20)) fail('Sauvegarde trop grosse.');
 	if (disc !== undefined) s.discovered = disc;
-	delete s.items; delete s.rentals; delete s.pins;   // gérés par le serveur
+	delete s.items; delete s.rentals; delete s.pins; delete s.locked;   // gérés par le serveur
 	const admin = !!me.is_admin;
 	const old = isObj(jdec(me.state, {})) ? jdec(me.state, {}) : {};
 	let menuPos = false;
@@ -138,7 +139,7 @@ export async function save(ctx) {
 	if (rewards.length) p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [me.id]);   // jetons changés : relus
 	return {
 		ok: true, items: itemsOut(p), tokens: p.tokens, admin: !!p.is_admin, pending, rentals: await rentalsFor(ctx, p), rewards,
-		inv: p.is_admin ? null : invOut(await invGet(ctx, p)), found: p.is_admin ? null : await foundGet(ctx, p), discovered: p.is_admin ? null : discoveredGet(p),
+		inv: p.is_admin ? null : invOut(await invGet(ctx, p)), locked: p.is_admin ? {} : await lockedOf(ctx, p.id), found: p.is_admin ? null : await foundGet(ctx, p), discovered: p.is_admin ? null : discoveredGet(p),
 		energyCap: await energyCap(ctx, p),
 	};
 }
@@ -241,6 +242,8 @@ export async function set(ctx) {
 	let undoRec = sess.get('undo') ?? null;   // dernière action annulable (touche U) : [case, kube d'avant, heure, kube mis]
 	let taken = 0, placed = 0, chests = 0, dry = false;
 	const inv = admin ? null : await invGet(ctx, me);
+	// en vente au Marché : comptés dans l'inventaire, mais ni posés ni remis dans le monde (joueur verrouillé : ne change pas ici)
+	const locked = admin ? {} : await lockedOf(ctx, me.id), onSale = k => locked[k] > 0 && inv[k] > 0 && inv[k] <= locked[k];
 	const bag = bagSize(me), cap = await energyCap(ctx, me);
 	const chestCap = int((await gameCfg(ctx)).chests);
 	// admin : son énergie est comptée comme celle des autres, sauf avec l'option « Énergie illimitée » (envoyée par le jeu)
@@ -318,6 +321,7 @@ export async function set(ctx) {
 				// cette case est une action normale, pas une annulation refusée pendant le reste de la minute)
 				if (cur !== put) { refused.push([x, y, z, 'annulation']); undoRec = null; continue; }
 				if (put !== 0 && (inv[put] ?? 0) >= bag) { refused.push([x, y, z, 'sac']); continue; }
+				if (put === 0 && onSale(b)) { refused.push([x, y, z, 'verrou']); continue; }   // pris, puis mis en vente (pas une triche)
 				if (put === 0 && (inv[b] ?? 0) < 1) why = 'inventaire';   // kube pris (Eau comprise) puis annulé : il doit être rendu
 			} else if (chest) {
 				if (cur !== B_CHEST) why = 'kofre'; else b = chestRoll();   // le contenu du Coffre est tiré ici, pas par le jeu
@@ -327,12 +331,16 @@ export async function set(ctx) {
 				else if ((inv[cur] ?? 0) >= bag) { refused.push([x, y, z, 'sac']); continue; }   // sac plein (décalage possible, pas une triche)
 				else if (cur === B_FIXED && !(await activeRental(ctx, zx, zy))) why = 'beton';   // béton : ne se prend que dans une zone louée
 				else if (cur === B_LAVA && !bool(itemsOf(me).lava)) why = 'lave';   // lave sans Protection Kraft : le jeu fait mourir
+			} else if (onSale(b)) {   // le jeu ouvert n'a pas encore vu la mise en vente (pas une triche)
+				refused.push([x, y, z, 'verrou']); continue;
 			} else {
 				if (cur !== 0 && cur !== B_WATER) why = 'occupe';
 				else if ((inv[b] ?? 0) < 1) why = 'inventaire';
 				else if (b === B_FIXED && !admin && isPublicZone(zx, zy)) why = 'beton';   // pas de béton posé dans une zone publique
 				else why = await placeRule(ctx, x, y, z, b, { rented: !!(await activeRental(ctx, zx, zy)), admin });   // collé à un kube, règles du béton (comme Game.click)
 			}
+			// mis en vente au Marché (hors du sac) juste avant : refusé, pas noté
+			if (why === 'inventaire' && await leftBag(ctx, me.id, b)) { refused.push([x, y, z, 'verrou']); continue; }
 			if (why) {
 				// case changée par un joueur : le jeu reçoit ce qu'elle contient vraiment et se corrige (terrain d'origine : jamais, ce
 				// serait un moyen de voir les filons à travers les kubes)
@@ -409,7 +417,7 @@ export async function set(ctx) {
 		if (k === 'prise' || k === 'occupe' || (k === 'cadence' && n < 5)) continue;
 		await cheat(ctx, me, k, `${n} ${VIOLATIONS[k]}`, k === 'cadence' ? n / 10 : 1);
 	}
-	return { ok: true, refused, loot, energy: adminInf ? cap : await energyLeft(ctx, me), inv: admin ? null : invOut(inv) };
+	return { ok: true, refused, loot, energy: adminInf ? cap : await energyLeft(ctx, me), inv: admin ? null : invOut(inv), locked };
 }
 
 const DOLMEN_PUBLIC = 'Pas de Dolmen dans une zone publique.';   // même texte dans src/js/game.js (checkMegakube)

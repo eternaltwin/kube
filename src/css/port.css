@@ -103,6 +103,9 @@ a.button { text-align: center; text-decoration: none; }
 	text-shadow: 1px 0 1px #ffc, -1px 0 1px #ffc, 0 1px 1px #ffc, 0 -1px 1px #ffc, 0 0 1px #ffc; }
 #inv-slots .count.zero { color: #808080; }
 #inv-slots .count.full { color: #f00; }
+/* kubes en vente au Marché : cadenas et leur nombre, en haut à droite de la case ; tous en vente : case pâle, plus rien à poser */
+#inv-slots .lock { position: absolute; right: -2px; top: 0; padding: 0 2px 0 11px; border-radius: 3px; background: rgba(255,251,232,.92) url('/img/icons/locked.gif') no-repeat 0 50% / 11px 11px; color: #0b376e; font: bold 9px/12px Verdana, sans-serif; pointer-events: none; }
+#inv-slots .slot.onsale canvas { opacity: .55; }
 #tip { position: absolute; z-index: 10; display: none; pointer-events: none; white-space: nowrap; background: #fffbe8; color: #0b376e; border: 1px solid #0b376e; border-radius: 4px; padding: 2px 8px; font-size: 8pt; }
 
 /* zoom du jeu (option) : agrandi autour de son centre, la place est réservée en dessous */
@@ -157,8 +160,13 @@ table.intro td.right .guestnote { margin: 4px auto 0; max-width: 300px; }
 .slides .nums span.on { background: #0b376e; }
 .slides .cap { color: #fff; font-size: 8pt; padding: 6px 8px; opacity: .85; }
 
-/* boutique : rachat des kubes rares */
+/* boutique : rachat des kubes */
 h2.sellh { font-size: 15pt; font-variant: small-caps; color: #0b376e; margin: 20px 0 0 30px; border-bottom: 1px solid #0b376e; }
+.kbuy { display: flex; gap: 16px; align-items: center; margin: 0 0 10px 50px; color: #0b376e; }
+.kbuy p { margin: 6px 0; }
+.kbuy select { max-width: 100%; }
+.kbuy #kbn { width: 60px; }
+.kbuy a.button { display: inline-block; margin: 0 0 0 6px; }
 ul.shop.sell canvas.item { position: absolute; left: 8px; top: 4px; }
 ul.shop.sell li.none { opacity: .6; }
 ul.shop .sellfoot { position: absolute; bottom: 12px; left: 12px; right: 12px; display: flex; gap: 6px; align-items: center; justify-content: center; }
@@ -955,6 +963,30 @@ table.ranking td.who img.avatar { width: 26px; height: 26px; vertical-align: mid
 table.ranking tr.me td { background: rgba(255,255,255,.3); }
 table.ranking tr.gap td { text-align: center; }
 table.ranking td.empty { text-align: center; padding: 14px; }
+
+/* Marché aux kubes (marche.html) : tableaux du classement, avec l'image des kubes */
+.mkclosed { margin: 0 15px 10px; padding: 8px 12px; background: #b52917; color: #fff; font-weight: bold; }
+.mkfilters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 8px; font-size: 10pt; color: #0b376e; }
+.mkfilters input[type=number] { width: 80px; }
+.mkfilters .button { margin: 0; cursor: pointer; }
+.mkobs { font-size: 9pt; color: #0b376e; margin: 4px 0 8px; }
+.mkobs a, table.mktable a:not(.button) { color: #0b376e; font-weight: bold; }
+.mktok { vertical-align: -20%; }
+.mklock { width: 17px; height: 17px; vertical-align: -25%; }
+.mkwarn { margin: 2px 0 10px; padding: 4px 12px 10px; background: #fbe9b7; border: 1px solid #c9a227; color: #5b4300; font-size: 10pt; }
+.mkwarn .button { display: inline-block; width: auto; margin: 0; padding: 4px 14px; }
+table.mktable tr.mkblk td.mkk, table.mktable tr.mkblk td.num { opacity: .55; }
+table.mktable th { padding: 3px 6px; color: #0b376e; font-size: 9pt; text-align: left; }
+table.mktable td.mkk canvas { width: 30px; height: 34px; vertical-align: middle; margin-right: 8px; }
+table.mktable tr.mkgrp td { padding-top: 10px; font-weight: bold; color: #0b376e; }
+table.mktable tr.mkgrp td span { font-weight: normal; font-size: 9pt; margin-left: 8px; }
+table.mktable td.mkq { padding-left: 46px; }
+.mkdown { color: #0c7a28; }
+.mkup { color: #c01818; }
+table.mktable td.mku { font-weight: normal; }
+table.mktable td.mkdate { font-size: 9pt; white-space: nowrap; }
+table.mktable td.mkact { text-align: right; white-space: nowrap; }
+table.mktable td.mkact .button { display: inline-block; width: auto; height: 11px; margin: 0; padding: 3px 12px; font-size: 12px; line-height: 12px; }
 
 /* page Jetons : pages de l'historique */
 .histpages { display: flex; justify-content: space-between; align-items: center; max-width: 520px; margin: 8px auto 0; font-size: 10pt; }

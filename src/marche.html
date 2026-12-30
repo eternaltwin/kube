@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="darkreader-lock"><meta name="color-scheme" content="light only">
+<title>Kube - Marché</title>
+<link rel="icon" href="favicon.ico">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/app/kube-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/muxxu.css">
+<link rel="stylesheet" href="css/kube.css">
+<link rel="stylesheet" href="css/port.css">
+</head>
+<body>
+<div id="page" style="display:none">
+	<h1 style="font-size:18pt;font-variant:small-caps">Marché aux kubes</h1>
+	<p class="text">Les joueurs y vendent leurs kubes à d'autres joueurs contre des
+		<span class="token">jetons <img src="img/muxxu/token.png" alt="" style="vertical-align:-20%"></span>, au prix qu'ils veulent, en jetons entiers. L'estimation est la moyenne des dernières ventes, sinon le prix de la <a href="boutique">Boutique</a>.
+		<span id="mkhow"></span></p>
+	<p class="mkclosed" id="mkclosed" style="display:none">Le Marché est fermé pour le moment : aucune vente ni aucun achat. Les offres peuvent toujours être annulées.</p>
+	<div class="gtabs" id="mktabs"></div>
+	<div id="mk"></div>
+</div>
+<script type="module" src="js/pages/marche.js"></script>
+</body>
+</html>

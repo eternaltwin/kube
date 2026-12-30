@@ -90,6 +90,7 @@ function chromeHtml(here, w, n) {
 		<ul class="mxdirectnav">${w.registered ? `<li class="museumlink${location.search.includes('origine') ? ' on' : ''}"><a href="play?origine" title="Le Monde d'origine : le monde officiel de Kube, archivé, à visiter">Musée</a></li>
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
 			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>
+			<li class="photoslink${location.pathname.endsWith('/marche') ? ' on' : ''}"><a href="marche" title="Le Marché aux kubes : acheter et vendre des kubes entre joueurs">Marché</a></li>
 			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref(n)}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${n.groupAsks
 				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans votre groupe">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
@@ -404,7 +405,7 @@ addEventListener('click', e => {
 if (HTMLScriptElement.supports?.('speculationrules')) {
 	const s = document.createElement('script');
 	s.type = 'speculationrules';
-	const names = inSite() ? ['play', 'choisir'] : ['play', 'choisir', 'carte', 'boutique', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
+	const names = inSite() ? ['play', 'choisir'] : ['play', 'choisir', 'carte', 'boutique', 'marche', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
 		'classement', 'messages', 'reglages', 'jetons', 'louer', 'nouveautes'];
 	s.textContent = JSON.stringify({ prefetch: [{ where: { href_matches: names.flatMap(p => [p, p + '\\?*']) }, eagerness: 'moderate' }] });
 	document.head.append(s);

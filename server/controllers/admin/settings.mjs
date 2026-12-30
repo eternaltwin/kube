@@ -1,31 +1,31 @@
-// Admin : réglages du jeu (table settings) — kubes rachetés par la boutique, prix des objets, règles et affichage par défaut,
+// Admin : réglages du jeu (table settings) — prix des kubes et des objets, règles et affichage par défaut,
 // jetons des récompenses.
 import { fail } from '../../core/context.mjs';
-import { int, str, bool, isObj, vals, trim, mbSubstr } from '../../core/values.mjs';
-import { SHOP, RARE_SELL, SELL_DAY_CAP, GAME_DEFAULTS, shopHas } from '../../game/constants.mjs';
-import { setSetting, rareShop, sellCap, shopPrices, gameCfg, rewardsList } from '../../game/settings.mjs';
+import { int, str, bool, isObj, vals } from '../../core/values.mjs';
+import { KUBE_PRICED, SHOP, SELL_DAY_CAP, GAME_DEFAULTS, shopHas } from '../../game/constants.mjs';
+import { setSetting, kubePrices, kubeDefault, sellCap, shopPrices, gameCfg, rewardsList } from '../../game/settings.mjs';
+import { lockMode, settleAll, banList } from '../../game/marche.mjs';
 import { BONUS5_HOURS } from '../../game/players.mjs';
 import { oldAccountNames } from '../etwin.mjs';
 
 const entries = v => isObj(v) ? Object.entries(v) : [];
 
 export async function shop(ctx) {
-	return { list: await rareShop(ctx), cap: await sellCap(ctx), defaults: RARE_SELL, defaultCap: SELL_DAY_CAP };
+	return { prices: await kubePrices(ctx), cap: await sellCap(ctx), defaults: kubeDefault(), defaultCap: SELL_DAY_CAP };
 }
-// kubes rachetés par la boutique : liste, prix, descriptions, plafond par jour
+// prix des kubes à la boutique : { kube: [achat, vente] }, jetons entiers par kube (0 : pas dans cette catégorie), et plafond de vente par jour
 export async function shopSet(ctx) {
-	const list = [], seen = new Set();
-	for (const r of vals(ctx.in.list).slice(0, 77)) {
-		if (!isObj(r)) continue;
-		const id = int(r.id ?? 0), price = int(r.price ?? 0);
-		if (id < 1 || id > 77 || seen.has(id)) continue;
-		if (price < 1 || price > 100000) fail(`Prix invalide pour le kube n° ${id} (1 à 100 000 jetons).`);
-		seen.add(id);
-		list.push({ id, price, desc: mbSubstr(trim(str(r.desc)), 0, 200) });
+	if (!isObj(ctx.in.prices)) fail('Prix manquants.');
+	const set = {};
+	for (const k of KUBE_PRICED) {
+		const v = ctx.in.prices[k];
+		if (v === undefined) continue;
+		if (!Array.isArray(v) || v.length !== 2 || v.some(n => !Number.isInteger(n) || n < 0 || n > 1000000)) fail(`Prix invalide pour le kube n° ${k} : des nombres entiers de jetons, de 0 à 1 000 000.`);
+		set[k] = v;
 	}
 	const cap = ctx.int('cap');
 	if (cap < 0 || cap > 1000000) fail('Plafond invalide.');
-	await setSetting(ctx, 'rare_shop', list);
+	await setSetting(ctx, 'kube_prices', set);
 	await setSetting(ctx, 'sell_cap', cap);
 	return { ok: true };
 }
@@ -58,7 +58,7 @@ const LIMITS = { welcome: [0, 100000], bonus: [0, 100000], bonus5: [0, 100000], 
 	grp_create: [0, 1000000], grp_slots: [1, 100], grp_slot_price: [0, 1000000], grp_max_slots: [1, 100], grp_new_days: [0, 3650], grp_pages: [0, 1000], grp_pages_member: [0, 1000] };
 export async function gameSet(ctx) {
 	const v = isObj(ctx.in.cfg) ? ctx.in.cfg : {}, c = {};
-	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat', 'hide_self']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
+	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat', 'hide_self', 'market_on', 'market_lock']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;
@@ -70,7 +70,10 @@ export async function gameSet(ctx) {
 	}
 	if (c.grp_max_slots < c.grp_slots) fail('Groupes : le nombre de places au plus doit être au moins celui des places de départ.');
 	if (!BONUS5_HOURS.includes(c.bonus5h)) fail('Intervalle du bonus régulier : 1, 2, 3, 4, 6, 8, 12 ou 24 heures.');
+	c.market_ban = banList(v.market_ban ?? GAME_DEFAULTS.market_ban);
+	await lockMode(ctx);
 	await setSetting(ctx, 'game', c);
+	if (!c.market_lock) await settleAll(ctx);   // offres dont les kubes étaient verrouillés dans le sac : ils en sortent
 	return { ok: true };
 }
 

@@ -7,6 +7,7 @@ import { REWARDS, rewardKey, rewardAnnounced, COLLECTION, CHAT_COLORS, rewardPts
 import { rewardsList, gameCfg } from './settings.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
+import { lockedOf } from './marche.mjs';
 import { publish } from '../realtime.mjs';
 
 // ------------------------------------------------------------------ session
@@ -246,6 +247,7 @@ export async function stateOut(ctx, p) {
 	o.pins = pinsOf(p);   // repères (Boussole niveau 2) : seulement par l'action pins, jamais par la sauvegarde
 	if (!p.is_admin && (p.inv ?? null) !== null) o.inv = invOut(await invGet(ctx, p));
 	if (!p.is_admin) { o.found = await foundGet(ctx, p); o.discovered = discoveredGet(p); }
+	o.locked = p.is_admin ? {} : await lockedOf(ctx, p.id);   // kubes en vente au Marché (game/marche.mjs)
 	o.power = await energyPower(ctx, p);   // énergie : comptée par le serveur, admins compris
 	// position : la dernière suivie par le serveur (players.px, toutes les 2 s), pas celle de la dernière sauvegarde
 	if (!p.is_admin && (p.px ?? null) !== null && !bool(o.spawn)) { o.px = p.px; o.py = p.py; o.pz = p.pz; }

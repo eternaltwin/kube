@@ -33,6 +33,7 @@ const TEXTS = {
 	// textes d'origine (client2/client.xml de l'archive Motion Twin)
 	cannot_act: 'Vous ne pouvez plus effectuer d\'action pour aujourd\'hui car vous n\'avez plus d\'énergie...',
 	inv_full: 'Vous avez atteint le maximum de kubes de ce type que vous pouvez transporter.',
+	inv_locked: 'Ce kube est en vente au Marché : récupérez-le d\'abord pour le poser.',
 	inv_empty: 'Vous n\'avez plus d\'exemplaire de ce kube dans votre inventaire.',
 	cant_put_on_water: 'Vous ne pouvez pas poser de kube directement sur l\'eau.',
 	fixed_block: 'Vous ne pouvez pas poser un kube par dessus un kube béton.',
@@ -205,6 +206,7 @@ export class Game {
 			chatdel: id => { if (this.chat) this.chat.remove(id); },
 			kick: why => { net.kicked = true; this.kick(why); },
 			fix: p => { if (p.every(Number.isFinite) && this.store.onCorrect) this.store.onCorrect(p); },
+			inv: (inv, locked) => this.applyServerInv(inv, locked),
 			act: id => { const o = this.others.get(id); if (o) o.hitAt = performance.now(); },
 		}, { renew: this.museum ? 'rt_museum' : 'rt_token' }) : null;
 		this.ui = new UI(this, root);
@@ -389,6 +391,7 @@ export class Game {
 			if (e.key !== 'kube.player' || !e.newValue) return;
 			const n = loadState();
 			this.state.inv = n.inv;
+			this.state.locked = n.locked;
 			this.state.items = n.items;
 			this.state.power = n.power;
 			this.state.rentals = n.rentals;
@@ -400,6 +403,7 @@ export class Game {
 		this.store.onRefused = reasons => {
 			if (reasons.includes('energie')) { this.state.power = 0; this.noEnergy(); }
 			else if (reasons.includes('zone')) this.ui.warning(TEXTS.cant_edit_zone);
+			else if (reasons.includes('verrou')) this.ui.warning(TEXTS.inv_locked);
 			else if (reasons.includes('cadence')) this.ui.warning("Doucement ! Trop de kubes d'un coup, attendez quelques secondes.");
 			else this.ui.warning('Action refusée par le serveur.');
 		};
@@ -424,7 +428,7 @@ export class Game {
 			else if (++this._energyUp >= 2) { st.power = p; this._energyUp = 0; }
 		};
 		// inventaire tenu par le serveur : il fait foi (les kubes pas encore confirmés sont recomptés par-dessus)
-		this.store.onInv = inv => this.applyServerInv(inv);
+		this.store.onInv = (inv, locked) => this.applyServerInv(inv, locked);
 		this.store.posFn = () => [this.px, this.py, this.pz];
 		this.store.infFn = () => !!this.state.infinite;   // admin : énergie non comptée par le serveur   // envoyée avec chaque kube posé / pris (portée vérifiée par le serveur)
 		// Coffre ouvert : c'est le serveur qui tire le kube qui en sort
@@ -862,8 +866,12 @@ export class Game {
 		for (const id of this.state.found || []) if (this.blocks[id] && inv[id] === undefined) inv[id] = 0;
 	}
 
-	applyServerInv(inv) {
+	// kubes en vente au Marché : comptés dans l'inventaire, mais verrouillés (server/game/marche.mjs)
+	lockedN(id) { return this.museum ? 0 : (this.state.locked || {})[id] || 0; }
+
+	applyServerInv(inv, locked) {
 		if (this.museum) return;
+		if (locked) this.state.locked = locked;
 		const v = {};
 		for (const k of Object.keys(this.state.inv)) v[k] = 0;   // les kubes épuisés gardent leur case
 		for (const [k, n] of Object.entries(inv)) v[k] = n;
@@ -882,7 +890,7 @@ export class Game {
 	serverSync(r) {
 		if (r.energyCap) net.energyCap = r.energyCap;
 		if (r.items || r.energyCap) { if (r.items) this.state.items = r.items; this.setBlockPower(); this.ui.redraw(); }
-		if (r.inv) this.applyServerInv(r.inv);
+		if (r.inv) this.applyServerInv(r.inv, r.locked);
 		if (r.found && !this.museum) { this.state.found = r.found; this.keepFound(this.state.inv); }   // kubes découverts : la liste du serveur fait foi
 		if (r.discovered && !this.museum) this.state.discovered = r.discovered;   // zones découvertes : idem
 		if (r.rentals) { this.state.rentals = rentalsMap(r.rentals); this.ui.zoneKey = null; }
@@ -1358,7 +1366,7 @@ export class Game {
 				&& ![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => this.get(s.x + dx, s.y + dy, s.z + dz) === B.BFixed)) {
 				this.ui.warning(TEXTS.beton_place); return;
 			}
-			if (!this.updateInventory(build, -1)) { this.ui.warning(TEXTS.inv_empty); return; }
+			if (!this.updateInventory(build, -1)) { this.ui.warning(st.inv[build] > 0 ? TEXTS.inv_locked : TEXTS.inv_empty); return; }
 			st.stats.placed++;
 			this.tutoEvent('put');
 		}
@@ -1421,7 +1429,7 @@ export class Game {
 		const max = this.invMax();
 		let k = inv[id];
 		if (k === undefined) k = 0;
-		if (count < 0 && k <= 0) return false;
+		if (count < 0 && k - (force ? 0 : this.lockedN(id)) <= 0) return false;
 		if (count > 0 && k >= max && !force) return false;
 		inv[id] = Math.max(0, k + count);
 		this.ui.redraw();
@@ -1946,7 +1954,7 @@ export class Game {
 				| (this.hiddenToOthers() ? 32 : 0)                              // 32 : invisible pour les autres (« Joueurs » décoché, ou admin invisible)
 				| (this.photoBusy || performance.now() < (this.photoFlashUntil || 0) ? 64 : 0)   // 64 : prend une photo (appareil en main)
 				| (performance.now() < (this.photoFlashUntil || 0) ? 128 : 0),  // 128 : la photo est prise (flash)
-			this.build && (this.state.inv[this.build] || 0) > 0 ? this.build : 0);   // plus de stock : la main est vide
+			this.build && (this.state.inv[this.build] || 0) > this.lockedN(this.build) ? this.build : 0);   // plus de stock : la main est vide
 	}
 
 	// ------------------------------------------------------------ image

@@ -19,14 +19,27 @@
 		Vous en avez actuellement <b id="tokens">0</b>. <a href="jetons">Obtenir des jetons</a></p>
 	<ul class="shop" id="shop"></ul>
 	<div class="clear"></div>
+	<div id="buyzone" style="display:none">
+		<h2 class="sellh">Acheter des kubes</h2>
+		<p class="text">Les kubes achetés vont dans votre inventaire. Choisissez un kube dans la liste :</p>
+		<div class="kbuy">
+			<canvas width="60" height="68"></canvas>
+			<div>
+				<p><select id="kbsel" aria-label="Kube à acheter"></select></p>
+				<p id="kbinfo"></p>
+				<p id="kbfoot"><input type="number" id="kbn" min="1" value="1" aria-label="Nombre de kubes"> <a href="#" class="button" id="kbgo">Acheter</a></p>
+			</div>
+		</div>
+	</div>
 	<div id="sellzone" style="display:none">
-		<h2 class="sellh">Vendre des kubes rares</h2>
-		<p class="text">La Boutique rachète les kubes les plus rares du Monde de Kube contre des
+		<h2 class="sellh">Vendre des kubes</h2>
+		<p class="text">La Boutique rachète certains kubes du Monde de Kube contre des
 			<span class="token">jetons <img src="img/muxxu/token.png" alt="" style="vertical-align:-20%"></span>.
-			Tous les kubes de votre inventaire sont rachetés, d'où qu'ils viennent : Coffre, mégakube, ou ramassés dans le monde.
+			Peu importe d'où ils viennent : Coffre, mégakube, ou ramassés dans le monde.
 			<span id="sellcap"></span></p>
 		<ul class="shop sell" id="sell"></ul>
 		<div class="clear"></div>
+		<p class="text" id="sellmore" style="display:none"></p>
 	</div>
 </div>
 <script type="module" src="js/pages/boutique.js"></script>

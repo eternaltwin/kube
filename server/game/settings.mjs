@@ -1,7 +1,7 @@
 // Réglages modifiables dans l'admin (table settings, valeurs JSON) : règles du jeu, prix de la boutique, jetons des récompenses,
-// kubes rachetés. Gardés en mémoire (une minute au plus, effacés dès que l'admin les change) : la plupart des actions en lisent.
+// prix des kubes. Gardés en mémoire (une minute au plus, effacés dès que l'admin les change) : la plupart des actions en lisent.
 import { jdec, jenc, int, isObj } from '../core/values.mjs';
-import { GAME_DEFAULTS, REWARDS, rewardKey, SHOP, RARE_SELL_LIST, SELL_DAY_CAP, RENT_OFFERS } from './constants.mjs';
+import { GAME_DEFAULTS, REWARDS, rewardKey, SHOP, SELL_DAY_CAP, RENT_OFFERS, KUBE_BUY, KUBE_RESALE, KUBE_PRICED } from './constants.mjs';
 
 const TTL = 60000;
 const cache = new Map();   // clé -> { raw (texte JSON ou null), at }
@@ -17,7 +17,7 @@ export async function setting(ctx, k, def = null) {
 export async function setSetting(ctx, k, v) {
 	await ctx.db.upsert('settings', { k, v: jenc(v) }, ['k'], ['v']);
 	cache.delete(k);
-	delete ctx.cache.gameCfg; delete ctx.cache.shopPrices; delete ctx.cache.rareShop;
+	delete ctx.cache.gameCfg; delete ctx.cache.shopPrices; delete ctx.cache.kubePrices;
 }
 
 // offres de location avec les loyers réglés dans l'admin (réglages rent_special, rent_week, rent_month, rent_six)
@@ -36,20 +36,16 @@ export async function gameCfg(ctx) {
 	return ctx.cache.gameCfg;
 }
 
-// kubes rachetés par la boutique : [{ id, price, desc }, …] (par défaut RARE_SELL_LIST)
-export async function rareShop(ctx) {
-	if (!ctx.cache.rareShop) {
-		let list = await setting(ctx, 'rare_shop', null);
-		if (!Array.isArray(list)) list = RARE_SELL_LIST.map(([id, price]) => ({ id, price, desc: '' }));
-		ctx.cache.rareShop = list;
+// prix des kubes à la boutique, d'origine : { kube: [achat, vente] }, tous les kubes ; 0 : pas dans cette catégorie
+export const kubeDefault = () => Object.fromEntries(KUBE_PRICED.map(k => [k, [KUBE_BUY[k] ?? 0, Math.floor((KUBE_BUY[k] ?? 0) * KUBE_RESALE + 1e-9)]]));
+// ceux de l'admin s'il les a enregistrés (un kube absent de son réglage garde les siens d'origine)
+export async function kubePrices(ctx) {
+	if (!ctx.cache.kubePrices) {
+		const set = await setting(ctx, 'kube_prices', {}), m = kubeDefault();
+		if (isObj(set)) for (const k of KUBE_PRICED) if (Array.isArray(set[k])) m[k] = [int(set[k][0]), int(set[k][1])];
+		ctx.cache.kubePrices = m;
 	}
-	return ctx.cache.rareShop;
-}
-// kube -> jetons par kube
-export async function rareSell(ctx) {
-	const m = new Map();
-	for (const r of await rareShop(ctx)) m.set(int(r.id), int(r.price));
-	return m;
+	return ctx.cache.kubePrices;
 }
 export async function sellCap(ctx) { return int(await setting(ctx, 'sell_cap', SELL_DAY_CAP)); }
 

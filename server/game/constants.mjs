@@ -42,6 +42,10 @@ export const GAME_DEFAULTS = {
 	// case « Joueurs » décochée : le joueur est aussi caché aux autres (server/controllers/game.mjs, server/realtime.mjs) ; coupée : elle ne
 	// cache les autres que sur son écran, il reste visible (seul l'admin « Invisible » se cache)
 	hide_self: false,
+	// Marché aux kubes entre joueurs (server/controllers/marche.mjs) : ouvert ; les prix sont libres
+	// market_lock : les kubes en vente restent dans le sac, verrouillés ; sinon ils en sortent (server/game/marche.mjs)
+	// market_ban : kubes qui ne se vendent pas au Marché, au choix de l'admin (d'origine : le Dolmen)
+	market_on: true, market_lock: false, market_ban: [B_DOLMEN],
 };
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 
@@ -135,11 +139,12 @@ export const MEGAKUBES = { 55: [56, 3], 62: [66, 3], 69: [68, 3], 63: [67, 3], 6
 export const ENERGY_SLACK = 10;      // marge (décalages réseau, annulations)
 export const GLOVES_BONUS = 25;      // Gants de terrassier : actions en plus par jour et par niveau
 export const BETON_DAILY = { 1: 3, 2: 6, 3: 10, 4: 15, 5: 25 };   // Bétonneuse Boch : kubes béton rendus chaque jour selon le niveau
-// kubes rachetés par la boutique, valeurs par défaut (jetons par kube) ; modifiables dans l'admin
-// (liste et non objet : l'ordre d'affichage est celui-ci, un objet à clés numériques serait trié)
-export const RARE_SELL_LIST = [[66, 30], [67, 25], [68, 20], [75, 60], [71, 300], [77, 100]];
-export const RARE_SELL = Object.fromEntries(RARE_SELL_LIST);
 export const SELL_DAY_CAP = 3000;    // jetons gagnés par jour en vendant des kubes
+// Boutique, prix d'origine des kubes (l'admin les change dans sa matrice, réglage kube_prices) : prix d'achat ; les autres ne sont pas
+// en vente. La boutique rachète un kube à KUBE_RESALE de son prix d'achat, arrondi en dessous (moins de 1 jeton : pas racheté)
+export const KUBE_BUY = { 71: 3500, 66: 130, 67: 130, 68: 130, 75: 130, 77: 100, 78: 25, 62: 5, 63: 5, 64: 5, 65: 5, 69: 5, 74: 5, 76: 5, 55: 1, 70: 1, 72: 1 };
+export const KUBE_RESALE = 0.1;
+export const KUBE_PRICED = Array.from({ length: B_SUPERJUMP }, (_, i) => i + 1).filter(k => k !== B_CHEST);   // le Coffre s'ouvre, il ne se prend pas
 export const WALK = 6;               // kubes / s (0,15 par image à 40 images/s)
 export const RUN = { 0: 1, 1: 2, 2: 3, 3: 4 };   // Baskets Konverse / Kuma Turbo / Kuma Éclair
 export const RATE_MAX = 100;         // modifications par fenêtre de 10 s (clic gardé enfoncé : 4,5 / s ; clics rapides : jusqu'à 8-10 / s)
