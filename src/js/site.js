@@ -405,7 +405,7 @@ if (HTMLScriptElement.supports?.('speculationrules')) {
 	const s = document.createElement('script');
 	s.type = 'speculationrules';
 	const names = inSite() ? ['play', 'choisir'] : ['play', 'choisir', 'carte', 'boutique', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
-		'classement', 'messages', 'reglages', 'jetons', 'louer', 'nouveautes'];
+		'classement', 'messages', 'reglages', 'jetons', 'louer', 'meszones', 'nouveautes'];
 	s.textContent = JSON.stringify({ prefetch: [{ where: { href_matches: names.flatMap(p => [p, p + '\\?*']) }, eagerness: 'moderate' }] });
 	document.head.append(s);
 }

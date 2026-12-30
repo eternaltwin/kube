@@ -1,9 +1,11 @@
 // Page « Location de zone » (louer.html) : louer, prolonger, nom, description et droits des autres joueurs.
 import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, fileProtocolWarning, net, api, refreshAccount, siteReady, prefetch, every, go } from '../site.js';
-import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc, zoneRight, FRIENDS } from '../save.js';
+import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc, zoneRight, FRIENDS, SECRECY, secrecyOf, secrecySelect } from '../save.js';
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
 import { esc, dateTime } from '../text.js';
+import { askEnd } from '../delouer.js';
+import { soloRent } from '../rentdays.js';
 import { pseudoComplete } from '../pseudos.js';
 const q = new URLSearchParams(location.search);
 const zx = +q.get('zx') || 0, zy = +q.get('zy') || 0, key = zx + ',' + zy;
@@ -142,7 +144,7 @@ if (requireRegistered()) {
 				<tr><th>Nom</th><td><input class="field" id="zname" maxlength="40" value="${esc(r.name || '')}"></td></tr>
 				<tr><th>Description</th><td><textarea id="zdesc" maxlength="300">${esc(r.desc || '')}</textarea>
 					<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div></td></tr>
-				${manager ? '' : `<tr><th>Confidentialité</th><td><label><input type="checkbox" id="zsecret"${r.secret ? ' checked' : ''}> Zone secrète : ni son nom ni le vôtre sur la carte des autres joueurs et sur votre fiche publique</label></td></tr>`}
+				${manager ? '' : `<tr><th>Confidentialité</th><td>${secrecySelect(secrecyOf(r), 'id="zsecret"')} <img src="${SECRECY[secrecyOf(r)].icon}" id="zsecicon" class="zsecicon" alt=""><br><small id="zsecdesc">${SECRECY[secrecyOf(r)].desc}</small></td></tr>`}
 				<tr><th></th><td><a href="#" class="button" id="zsave">Enregistrer</a></td></tr></table>
 				<h2 class="zsec">Droits sur la zone</h2>
 				<table class="table" id="rights"><tr><th>Joueur ou groupe</th><th>Poser</th><th>Prendre</th><th>Dormir</th><th>Gérer</th><th></th></tr>
@@ -179,10 +181,15 @@ if (requireRegistered()) {
 				<td><a href="#" class="button" data-o="${o.id}" style="width:90px">${active ? 'Prolonger' : 'Louer'}</a></td></tr>`;
 		}
 		html += '</table>';
+		if (active && !manager) html += `<h2 class="zsec">Délouer la zone</h2>
+			<p class="zhint">La location s'arrête tout de suite, sans remboursement, et la zone redevient libre pour tout le monde.</p>
+			<p><a href="#" class="button" id="zend">Délouer</a></p>`;
 		box.innerHTML = html;
+		const end = document.getElementById('zend');
+		if (end) end.onclick = e => { e.preventDefault(); askEnd(key, r, render); };
 		box.querySelectorAll('[data-o]').forEach(a => a.onclick = e => { e.preventDefault(); rent(RENT_OFFERS.find(o => o.id === a.dataset.o)); });
 		// en ligne, nom, description et droits sont enregistrés sur le serveur
-		const sendInfo = (rr, extra = {}) => api('rent_update', { zx, zy, name: rr.name || '', desc: rr.desc || '', rights: rr.rights || [], secret: !!rr.secret, ...extra }).then(applySync);
+		const sendInfo = (rr, extra = {}) => api('rent_update', { zx, zy, name: rr.name || '', desc: rr.desc || '', rights: rr.rights || [], ...extra }).then(applySync);
 		// photo de la zone : vignettes de mes photos prises dans cette zone (liste demandée une seule fois par visite de la page)
 		const pbox = document.getElementById('zphotos');
 		if (pbox) {
@@ -204,13 +211,19 @@ if (requireRegistered()) {
 				};
 			});
 		}
-		// zone cachée de la fiche publique : enregistrée dès que la case change
+		// confidentialité : enregistrée dès que le choix change, sans toucher à un nom ou une description en cours de saisie
 		const sec = document.getElementById('zsecret');
 		if (sec) sec.onchange = () => {
-			const st = loadState(); st.rentals[key].secret = sec.checked;
-			if (!net.logged) saveState(st);   // jeu solo (sans serveur) : gardé dans le navigateur
-			(net.logged ? sendInfo(st.rentals[key]) : Promise.resolve()).then(() => sitePopup(`<p>${sec.checked ? 'Cette zone n\'apparaît plus sur votre fiche publique.' : 'Cette zone apparaît de nouveau sur votre fiche publique.'}</p>`),
-				e => { sec.checked = !sec.checked; sitePopup(`<p>${esc(e.message)}</p>`); });
+			const st = loadState(), n = +sec.value;
+			if (!net.logged) { st.rentals[key].secret = n; saveState(st); }   // jeu solo (sans serveur) : gardé dans le navigateur
+			const show = () => {
+				const n = secrecyOf(loadState().rentals[key] || {});
+				sec.value = n;
+				document.getElementById('zsecicon').src = SECRECY[n].icon;
+				document.getElementById('zsecdesc').textContent = SECRECY[n].desc;
+			};
+			(net.logged ? api('rent_secret', { zones: [[zx, zy]], secret: n }).then(applySync) : Promise.resolve())
+				.then(() => { show(); sitePopup(`<p>Cette zone est maintenant <b>${SECRECY[n].short}</b>.</p>`); }, e => { show(); sitePopup(`<p>${esc(e.message)}</p>`); });
 		};
 		const upd = f => {
 			const st = loadState(); const rr = st.rentals[key]; rr.rights = rr.rights || []; f(rr.rights);
@@ -296,9 +309,10 @@ if (requireRegistered()) {
 		}
 		const r = s.rentals[key] && s.rentals[key].until > Date.now() ? s.rentals[key] : { name: (s.rentals[key] || {}).name || '', desc: '' };
 		const from = Math.max(Date.now(), r.until || 0);
-		r.until = rentEnd(from, o);
+		const until = rentEnd(from, o);
+		s.stats.rentDays += soloRent(s, key, r, r.until > Date.now(), Math.round((until - from) / 86400000));
+		r.until = until;
 		s.rentals[key] = r;
-		s.stats.rentDays += Math.round((r.until - from) / 86400000);
 		w.tokens -= o.price;
 		w.history.unshift({ date: Date.now(), n: -o.price, label: `Kube : location de la zone [${zx}][${zy}]` });
 		saveState(s); saveWallet(w);

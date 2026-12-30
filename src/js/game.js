@@ -16,6 +16,7 @@ import { TouchControls } from './touch.js';
 import { avatarLook } from './look.js';
 import { FlashLoad } from './flashload.js';
 import { controlPrefs, museumPrefs, keyBindings, keyName, keyLayout, learnKey, KEYS_KEY, KEY_ACTIONS } from './reglages.js';
+import { soloRent } from './rentdays.js';
 import { onServerSync, applySync, rentalsMap, pushState, SHOP, gpsOk, zoneRight, historyDaily, WATER_LABEL } from './save.js';
 import { canRentZone, loadState, saveState, defaultState, today, newDay, loadWallet, saveWallet, loadForums, saveForums, REWARDS, POWER, ZONE, BAG_SIZES, PHOTO_SIZES, START_ZONES, isPublicZone } from './save.js';
 
@@ -1568,6 +1569,7 @@ export class Game {
 							}
 							for (const [cx, cy, cz] of cube) this.store.set(cx, cy, cz, 0);
 							const r = st.rentals[k] && st.rentals[k].until > Date.now() ? st.rentals[k] : { name: '', desc: '', rights: [] };
+							soloRent(st, k, r, r.until > Date.now(), 100, true);
 							r.until = Math.max(Date.now(), r.until || 0) + 100 * 86400000;
 							r.exile = true;
 							st.rentals[k] = r;

@@ -82,6 +82,7 @@ serveur). `public/` et `build/` ne sont pas dans le dépôt : à reconstruire ap
 | `src/boutique.html` | Objets en jetons Muxxu (prix d'origine pour les objets d'origine) |
 | `src/jetons.html` | Porte-monnaie : cadeau de bienvenue et bonus quotidien |
 | `src/louer.html` | Location d'une zone : nom, description, droits des autres joueurs (poser, prendre, dormir, gérer) |
+| `src/meszones.html` | Toutes mes zones louées, et leur confidentialité (publique, invisible sur mon profil, invisible partout) |
 | `src/mapage.html` | Fiche du joueur : statistiques, récompenses, équipement, collection des kubes, photos |
 | `src/photos.html`, `src/photo.html` | Photos des joueurs, commentaires et « J'aime » |
 | `src/forums.html`, `src/forum.html` | Forum de Kube et forums de zone (ouverts par un kube Forum) |

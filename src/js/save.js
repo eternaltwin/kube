@@ -129,6 +129,14 @@ export async function pushState({ keepalive = false, menu = false } = {}) {
 // droit k (put, take, sleep, manage) du joueur w (portefeuille) dans la zone louée r d'un autre, comme le serveur
 // (game/zones.mjs, rentalRight) : sa ligne à lui d'abord ; sinon ses groupes (r.grp), « Mes amis » (r.friend : ses droits d'ami
 // Eternaltwin du locataire) — tous deux calculés par le serveur — et « Tout le monde » (poser et prendre seulement)
+// confidentialité d'une zone louée (rentals.secret), dans l'ordre 0, 1, 2 : icône, nom, ce que ça cache (pages louer, meszones, mapage)
+export const SECRECY = [
+	{ icon: 'img/icons/oeil.svg', name: 'Publique', short: 'publique', desc: 'Visible sur votre fiche publique et sur la carte.' },
+	{ icon: 'img/icons/map.gif', name: 'Invisible sur mon profil', short: 'invisible sur votre profil', desc: 'Absente de votre fiche publique. Sur la carte, son nom et le vôtre s’affichent, seulement aux joueurs qui ont découvert la zone.' },
+	{ icon: 'img/icons/oeil-barre.svg', name: 'Invisible partout', short: 'invisible partout', desc: 'Ni son nom ni le vôtre sur la carte des autres joueurs et sur votre fiche publique. Dans le jeu, ils restent affichés sur place et juste autour.' },
+];
+export const secrecyOf = r => r.secret === true ? 2 : SECRECY[r.secret] ? r.secret : 0;   // true : ancienne case du jeu solo
+export const secrecySelect = (n, attrs = '') => `<select ${attrs}>${SECRECY.map((l, i) => `<option value="${i}"${i === n ? ' selected' : ''}>${l.name}</option>`).join('')}</select>`;
 export const FRIENDS = '@amis';
 export function zoneRight(r, w, k) {
 	const me = (w.pseudo || '').toLowerCase(), list = r.rights || [];

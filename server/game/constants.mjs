@@ -118,7 +118,10 @@ export const RENT_OFFERS = { special: { days: 14, price: 40 }, week: { days: 7, 
 // Exil (mégakube de 27 Téléports) : à EXILE_REACH zones au plus, sur chaque coordonnée, d'une zone louée ou publique (Twinpedia)
 export const EXILE_REACH = 500;
 export const RENT_REACH = 1;   // une nouvelle location se fait depuis la zone ou une des 8 autour, pas à distance
-// zones « secrètes » des autres : envoyées seulement aux joueurs qui y ont des droits ou qui sont à SECRET_SEE zones au plus
+// confidentialité d'une zone louée (rentals.secret) : publique ; invisible sur la fiche publique du locataire (la carte la montre à ceux
+// qui l'ont découverte) ; invisible partout
+export const SECRET_NONE = 0, SECRET_PROFILE = 1, SECRET_ALL = 2;
+// zones « secrètes » des autres (1 et 2) : envoyées seulement aux joueurs qui y ont des droits ou qui sont à SECRET_SEE zones au plus
 export const SECRET_SEE = 3;
 
 // ------------------------------------------------------------------ anti-triche (voir anticheat.mjs)

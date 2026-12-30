@@ -1,18 +1,19 @@
 // Location de zones 32 x 32 : louer, prolonger, droits donnés aux autres joueurs, exil (mégakube de 27 Téléports).
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, trim, str, mbSubstr, tsSec, time, ymdhis } from '../core/values.mjs';
-import { EXILE_REACH, B_TELEPORT } from '../game/constants.mjs';
-import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows, myGroups, FRIENDS, GROUP_RE } from '../game/zones.mjs';
+import { EXILE_REACH, B_TELEPORT, SECRET_NONE, SECRET_PROFILE, SECRET_ALL } from '../game/constants.mjs';
+import { activeRental, rentalRight, rentNear, canRent, rentalsAll, rentalsFor, isPublicZone, exileReachOk, exileOrphans, zoneAllows, myGroups, FRIENDS, GROUP_RE } from '../game/zones.mjs';
 import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mjs';
 import { playCheck, actPos } from '../game/anticheat.mjs';
 import { needMeLocked, needMember, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
+import { rentSpan, rentClose } from '../game/rentlog.mjs';
 import { gameCfg, rentOffers } from '../game/settings.mjs';
 import { friendsOn, friendIds, refreshFriends, FRESH_PAGE } from '../game/friends.mjs';
 
 // nouvelle location (ou exil) d'une zone : la ligne d'une ancienne location d'un AUTRE joueur, finie, est remise à neuf (nom,
 // description, droits, photo, secret) ; prolonger sa propre zone garde tout
-// une zone obtenue est d'abord cachée de la fiche publique (secret = 1) ; le locataire peut décocher la case dans louer
-const RENT_UPSERT = `INSERT INTO rentals (zx, zy, player_id, until, exile, secret) VALUES (?, ?, ?, ?, ?, 1)
+// une zone obtenue est d'abord cachée de la fiche publique (secret = 1, SECRET_PROFILE) ; le locataire choisit ensuite (louer, meszones)
+const RENT_UPSERT = `INSERT INTO rentals (zx, zy, player_id, until, exile, end_day, secret) VALUES (?, ?, ?, ?, ?, ?, 1)
 	ON CONFLICT (zx, zy) DO UPDATE SET until = EXCLUDED.until,
 		exile = CASE WHEN EXCLUDED.exile = 1 THEN 1 WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.exile ELSE 0 END,
 		name = CASE WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.name ELSE '' END,
@@ -20,6 +21,7 @@ const RENT_UPSERT = `INSERT INTO rentals (zx, zy, player_id, until, exile, secre
 		rights = CASE WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.rights ELSE NULL END,
 		secret = CASE WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.secret ELSE 1 END,
 		photo_id = CASE WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.photo_id ELSE NULL END,
+		end_day = EXCLUDED.end_day,
 		player_id = EXCLUDED.player_id`;
 
 // date de fin + n mois (comme strtotime('+n month') : le 31 janvier + 1 mois tombe début mars)
@@ -69,12 +71,39 @@ export async function rent(ctx) {
 	const from = cur ? tsSec(cur.until) : time();
 	const until = o.days ? from + o.days * 86400 : addMonths(from, o.months);
 	await rentLimits(ctx, manager ? await ctx.db.one('SELECT * FROM players WHERE id = ?', [cur.player_id]) : me, zx, zy, until, !mine && !manager, !manager);
-	if (manager) await ctx.db.q('UPDATE rentals SET until = ? WHERE zx = ? AND zy = ?', [ymdhis(until), zx, zy]);
-	else await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 0]);
-	await addTokens(ctx, me.id, -o.price, `Kube : location de la zone [${zx}][${zy}]`);
-	const days = Math.round((until - from) / 86400);
-	await ctx.db.q('UPDATE players SET st_rent = st_rent + ? WHERE id = ?', [days, me.id]);   // récompenses « jours de location »
+	const days = await ctx.transaction(async () => {
+		// days : jours jamais comptés pour lui dans cette zone (récompenses « Jours de location »), pas forcément toute la durée
+		const { end, days } = await rentSpan(ctx, me.id, zx, zy, cur, Math.round((until - from) / 86400));
+		if (manager) await ctx.db.q('UPDATE rentals SET until = ?, end_day = ? WHERE zx = ? AND zy = ?', [ymdhis(until), end, zx, zy]);
+		else await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 0, end]);
+		await addTokens(ctx, me.id, -o.price, `Kube : location de la zone [${zx}][${zy}]`);
+		if (days) await ctx.db.q('UPDATE players SET st_rent = st_rent + ? WHERE id = ?', [days, me.id]);
+		return days;
+	});
 	return { ok: true, until: until * 1000, days, rentals: await rentalsFor(ctx, me, true) };
+}
+
+// niveau de confidentialité envoyé par la page ; true / false : ancienne case à cocher (page restée ouverte, applications), cochée = ne
+// change rien à une zone déjà cachée, sinon la cache partout
+function secretIn(v, cur) {
+	if (typeof v === 'boolean') return v ? cur || SECRET_ALL : SECRET_NONE;
+	if (![SECRET_NONE, SECRET_PROFILE, SECRET_ALL].includes(v)) fail('Niveau de confidentialité inconnu.');
+	return v;
+}
+// page « Mes zones » : confidentialité de plusieurs de SES zones d'un coup ({ zones: [[zx, zy], …], secret }), sans toucher au reste.
+// Tout ou rien : une zone qui n'est pas (ou plus) à lui annule la demande.
+export async function rentSecret(ctx) {
+	const me = await needMeLocked(ctx);
+	const secret = secretIn(ctx.in.secret, SECRET_ALL);
+	const zones = new Map(vals(ctx.in.zones).filter(z => Array.isArray(z) && z.length === 2 && z.every(n => Number.isInteger(n) && Math.abs(n) < 2 ** 31)).map(z => [z.join(), z]));
+	if (!zones.size || zones.size > 2000) fail('Choisissez au moins une zone.');
+	const list = [...zones.values()];
+	await ctx.transaction(async () => {
+		const r = await ctx.db.q(`UPDATE rentals SET secret = ? WHERE player_id = ? AND until > CURRENT_TIMESTAMP
+			AND (zx, zy) IN (SELECT * FROM unnest(?::int[], ?::int[]))`, [secret, me.id, list.map(z => z[0]), list.map(z => z[1])]);
+		if (r.rowCount !== list.length) fail(list.length > 1 ? 'Une de ces zones n\'est plus à vous.' : 'Cette zone n\'est pas à vous.');
+	});
+	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
 }
 
 export async function rentUpdate(ctx) {
@@ -107,8 +136,8 @@ export async function rentUpdate(ctx) {
 		rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: owner && bool(g.manage) });
 	}
 	const list = [...rights, ...managers.values()].slice(0, 60);
-	// secret : la zone n'apparaît pas sur la fiche publique du locataire ; absent = inchangé. Réservé au locataire.
-	const secret = owner && Object.hasOwn(ctx.in, 'secret') ? (bool(ctx.in.secret) ? 1 : 0) : int(r.secret);
+	// secret : confidentialité (0, 1, 2) ; absent = inchangé (null). Réservé au locataire.
+	const secret = owner && Object.hasOwn(ctx.in, 'secret') ? secretIn(ctx.in.secret, int(r.secret)) : null;
 	// photo de la zone : une de SES photos (locataire ou gérant), prise dans cette zone, visible ; 0 = aucune ; absente = inchangée
 	let photo = r.photo_id;
 	if (Object.hasOwn(ctx.in, 'photo')) {
@@ -116,8 +145,28 @@ export async function rentUpdate(ctx) {
 		if (photo && !(await ctx.db.val('SELECT 1 FROM photos WHERE id = ? AND player_id = ? AND zx = ? AND zy = ? AND hidden = 0', [photo, me.id, zx, zy])))
 			fail('Choisissez une de vos photos prises dans cette zone.');
 	}
-	await ctx.db.q('UPDATE rentals SET name = ?, descr = ?, rights = ?, secret = ?, photo_id = ? WHERE zx = ? AND zy = ?',
+	await ctx.db.q('UPDATE rentals SET name = ?, descr = ?, rights = ?, secret = COALESCE(?, secret), photo_id = ? WHERE zx = ? AND zy = ?',
 		[ctx.text('name', 40), ctx.text('desc', 300), jenc(list), secret, photo, zx, zy]);
+	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
+}
+
+// Délouer : la location disparaît tout de suite, avec tout ce qu'elle portait (nom, description, droits, photo de la zone, exil), sans
+// remboursement. Le locataire seulement, pas ses gérants. Les kubes, le forum de la zone et les photos des joueurs restent ; les
+// zones voisines déjà louées aussi, même si plus rien de public ou de loué ne les touche (comme à la fin normale d'une location).
+export async function rentEnd(ctx) {
+	const me = await needMeLocked(ctx);
+	await lockWorld(ctx);   // comme rent : personne ne loue à côté (adjacence) ou cette zone pendant ce temps
+	const zx = ctx.int('zx'), zy = ctx.int('zy'), r = await activeRental(ctx, zx, zy);
+	if (!r || r.player_id !== me.id) fail('Cette zone n\'est pas à vous.');
+	const all = await rentalsAll(ctx);
+	await ctx.transaction(async () => {
+		// ses « Jours de location » lui restent ; l'historique évite de les recompter s'il reloue avant la fin prévue
+		await rentClose(ctx, r);
+		// voisins cachés avec cet exil : ils ne doivent pas apparaître sur la carte de tous parce qu'il s'en va
+		for (const o of exileOrphans(all, all.find(o => o.zx === zx && o.zy === zy))) await ctx.db.q('UPDATE rentals SET exile = 1 WHERE zx = ? AND zy = ?', [o.zx, o.zy]);
+		await ctx.db.q('DELETE FROM rentals WHERE zx = ? AND zy = ?', [zx, zy]);
+		await ctx.db.q("DELETE FROM notifs WHERE player_id = ? AND kind = 'rent' AND zx = ? AND zy = ?", [me.id, zx, zy]);   // « expire bientôt »
+	});
 	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
 }
 
@@ -147,7 +196,8 @@ export async function exile(ctx) {
 	await rentLimits(ctx, me, zx, zy, until, !r, true);
 	await ctx.transaction(async () => {
 		for (const [x, y, z] of cells) await writeBlock(ctx, me, x, y, z, 0);
-		await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 1]);
+		const { end } = await rentSpan(ctx, me.id, zx, zy, r, 100, true);
+		await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 1, end]);
 		await ctx.db.q('UPDATE players SET exiles_total = exiles_total + 1 WHERE id = ?', [me.id]);   // récompenses « Exils »
 	});
 	forgetUndo(await ctx.session(), cells);   // les Téléports retirés : U ne défait plus la pose du dernier

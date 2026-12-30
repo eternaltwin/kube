@@ -520,16 +520,14 @@ if (requireRegistered()) {
 			.map(([k, r]) => { const [zx, zy] = k.split(',').map(Number); return { ...r, zx, zy }; });
 		const have = new Set(rentals.map(r => r.zx + ',' + r.zy));
 		for (const r of (mzr && mzr.rentals) || [])
-			if (r.until > Date.now() && !have.has(r.zx + ',' + r.zy)) rentals.push({ ...r, rights: [], anon: true });
+			if (r.until > Date.now() && !have.has(r.zx + ',' + r.zy)) rentals.push({ ...r, rights: [] });   // cachées de la fiche de leur locataire, dans les zones que je connais ; anon : invisibles partout
 		const mine = rentals.filter(r => !r.anon && (!r.ownerId || r.ownerId === w.id));
 		// zones partagées : des droits à mon nom, à un de mes groupes (r.grp), ou à « Mes amis » si je suis un ami Eternaltwin du locataire (r.friend)
 		const shared = rentals.filter(r => r.ownerId && r.ownerId !== w.id && ((r.rights || []).some(g => (g.name || '').toLowerCase() === pseudo) || r.friend || r.grp));
 		const isMine = new Set(mine), isShared = new Set(shared);
 		// zones d'un autre joueur où j'ai le droit de dormir : en orange (contour, point, étiquette, bouton)
 		const sleepOk = r => isShared.has(r) && zoneRight(r, w, 'sleep');
-		// locations secrètes des autres joueurs : affichées sans nom ni locataire
-		const anon = r => r.anon || (r.secret && !w.admin && !isMine.has(r) && !isShared.has(r));
-		const rentTxt = r => (anon(r) ? 'Zone louée' : `${r.name || 'Sans nom'} (louée par ${r.owner || w.pseudo})`) + (r.exile ? ' — exil' : '');
+		const rentTxt = r => (r.anon ? 'Zone louée' : `${r.name || 'Sans nom'} (louée par ${r.owner || w.pseudo})`) + (r.exile ? ' — exil' : '');
 		const rentedAt = new Map(rentals.map(r => [r.zx + ',' + r.zy, r]));
 		// côtés à tracer, en zones : ceux qui ne touchent pas une autre zone du même locataire (un seul contour par terrain) ;
 		// comme au survol, rien pour les zones inconnues du joueur
@@ -537,7 +535,7 @@ if (requireRegistered()) {
 		// zones louées montrées au zoom normal : les miennes et celles où j'ai des droits partout, les autres si je connais la zone
 		const rentShown = r => r && (isMine.has(r) || isShared.has(r) || visible.has(r.zx + ',' + r.zy));
 		// terrain : un locataire ; les zones où je peux dormir (orange) et les exils des autres (vert olive) forment des terrains à part
-		const tenant = (zx, zy) => { const r = rentedAt.get(zx + ',' + zy); return rentShown(r) ? (sleepOk(r) ? 'dodo:' + r.ownerId : r.exile && !isMine.has(r) ? 'exil' : anon(r) ? 'anon' : r.ownerId || myId) : null; };
+		const tenant = (zx, zy) => { const r = rentedAt.get(zx + ',' + zy); return rentShown(r) ? (sleepOk(r) ? 'dodo:' + r.ownerId : r.exile && !isMine.has(r) ? 'exil' : r.anon ? 'anon' : r.ownerId || myId) : null; };
 		const isSleep = t => typeof t === 'string' && t.startsWith('dodo:');
 		const rentedEdges = [], myEdges = [], sleepEdges = [], exileEdges = [];   // entre une zone du joueur et celle d'un voisin : le trait du joueur
 		for (const { zx, zy } of rentedAt.values()) {

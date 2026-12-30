@@ -3,7 +3,7 @@
 // en mémoire et des joueurs écriraient dans l'ancien monde pendant le ménage) :
 //   node tools/reset_world.mjs           -> montre ce qui serait fait
 //   node tools/reset_world.mjs --go      -> le fait
-// Gardé : comptes, jetons, objets, inventaires, kubes découverts (reconstitués AVANT d'effacer l'historique), photos, forum.
+// Gardé : comptes, jetons, objets, inventaires, locations de zones et leur historique, kubes découverts (reconstitués AVANT d'effacer l'historique), photos, forum.
 // Effacé : kubes posés / pris (world_edits, edit_log), positions et points de réveil (tout le monde repart d'une île de départ),
 // zones découvertes par les Dolmens (elles étaient dans l'ancien monde), cache du monde (<KUBE_WORLD_CACHE>/u0/).
 import fs from 'node:fs';

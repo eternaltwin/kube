@@ -693,18 +693,29 @@ ul.zones p.zoneby img.swatch { margin-left: 8px; }
 ul.zones p.zoneby span { font-size: 9pt; color: #0b376e; }
 /* cadenas (17 px) et minuteur (22 px) dans le même emplacement de 22 px : icônes l'une sous l'autre, textes alignés */
 ul.zones p.porig img, ul.zones p.zoneleft img { width: 22px; height: 22px; object-fit: none; vertical-align: middle; margin-right: 2px; }
-/* Ma page : mes zones louées (et gérées) sous la position, chacune mène à sa page de gestion */
+/* Ma page : bouton vers mes zones, et leur nombre par confidentialité */
 #myzones h2 { margin-top: 14px; }
-ul.myzones { margin: 4px 0 0 0; padding: 0; list-style: none; }
-ul.myzones li { margin: 0 0 6px 0; }
-ul.myzones a { display: flex; align-items: center; gap: 5px; font-size: 10pt; color: #0b376e; text-decoration: none; }
-ul.myzones a:hover span { text-decoration: underline; }
+#myzones p { margin: 6px 0 0 0; }
+#myzones p span { display: flex; align-items: center; gap: 5px; margin: 0 0 3px 0; font-size: 8.5pt; color: #0b376e; }
+#myzones img, .zsecicon { width: 18px; height: 18px; object-fit: contain; vertical-align: middle; }
+#myzones .soon, table.zlist small.soon { color: #c0101a; font-weight: bold; }
+/* page Mes zones : une ligne par zone, confidentialité (icône et liste) modifiable sur place */
+table.table.zlist { width: 100%; }
+table.table.zlist td { vertical-align: middle; }
+table.table.zlist td.zsec { white-space: nowrap; }
+table.table.zlist td.zact { white-space: nowrap; }
+table.table.zlist td.zact a.button { display: inline-block; width: 74px; margin: 0 2px; }
+table.table.zlist td.zname { text-align: left; }
+.zbulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px 0; font-size: 10pt; color: #0b376e; }
+.zbulk a.button { margin: 0; }
+.zlegend { margin: 0 0 12px 0; padding: 0; list-style: none; font-size: 9pt; color: #0b376e; }
+.zlegend li { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px 0; }
+.zlegend img { flex: none; }
 /* page Louer : temps restant (style timer d'origine), la montre centrée dans un encadré net */
 table.maininfo .timer { display: inline-block; line-height: 20px; padding: 2px 10px 2px 28px; border-radius: 3px; background-position: 5px center;
 	background-color: rgba(255, 255, 255, .25); }
 table.maininfo.zoneinfo th { vertical-align: top; padding-top: 6px; }   /* page Louer : chaque titre en face de la première ligne de son champ */
-ul.myzones li.soon small, table.maininfo .timer.soon { color: #c0101a; }   /* location qui expire bientôt (moins de 7 jours) */
-ul.myzones small { display: block; margin-left: 21px; font-size: 8pt; color: #3f2f6b; }
+table.maininfo .timer.soon { color: #c0101a; }   /* location qui expire bientôt (moins de 7 jours) */
 /* Ma page / fiche joueur : titres Récompenses, Équipement, Position, Mes zones en gras (normal dans l'original) */
 table.plsheet h2 { font-weight: bold; }
 /* page du jeu : options réservées aux admins / au jeu en ligne (classes posées par jouer.js avant l'affichage de la page) ;

@@ -996,7 +996,7 @@ async function locations() {
 		<div class="seg" id="l-old"><button data-v="0" class="${rq.old ? '' : 'on'}">En cours</button><button data-v="1" class="${rq.old ? 'on' : ''}">+ finies depuis 30 jours</button></div>
 	</div>
 	<div class="card"><table class="list"><tr><th>Zone</th><th>Nom</th><th>Locataire</th><th>Jusqu'au</th><th></th></tr>
-	${list.map(l => `<tr data-z="${l.zx},${l.zy}"><td>[${l.zx}][${l.zy}]${l.exile ? '<span class="badge">exil</span>' : ''}${l.secret ? '<span class="badge">secrète</span>' : ''}</td>
+	${list.map(l => `<tr data-z="${l.zx},${l.zy}"><td>[${l.zx}][${l.zy}]${l.exile ? '<span class="badge">exil</span>' : ''}${l.secret ? `<span class="badge">${l.secret === 1 ? 'hors profil' : 'secrète'}</span>` : ''}</td>
 		<td>${esc(l.name || '')}</td><td><a href="#" data-pid="${l.pid}">${esc(l.pseudo)}</a></td>
 		<td>${dt(l.until)}${l.until < now ? ' <span class="badge banned">finie</span>' : ''}</td>
 		<td><input type="number" class="tp" value="30" data-days> j <button class="ghost" data-do="extend">Prolonger</button>

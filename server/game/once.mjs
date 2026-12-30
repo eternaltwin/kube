@@ -18,6 +18,10 @@
 import { Db } from '../core/db.mjs';
 
 export const TASKS = [
+	// zones louées avant les trois niveaux de confidentialité : cochées « secrètes », elles étaient cachées de la fiche ET de la carte.
+	// Elles gardent cette promesse (niveau 2) ; ensuite 1 veut dire « invisible sur le profil » et n'est plus jamais converti
+	{ id: '2026-12-29-zones-secretes-niveau-2', label: 'Zones louées déjà secrètes : « Invisible partout »',
+		run: async db => `${(await db.q('UPDATE rentals SET secret = 2 WHERE secret = 1')).rowCount} zone(s)` },
 ];
 
 // au démarrage (index.mjs), après la vérification du schéma

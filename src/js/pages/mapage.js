@@ -1,6 +1,6 @@
 // Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight } from '../save.js';
+import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight, SECRECY, secrecyOf } from '../save.js';
 import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
@@ -103,22 +103,15 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	} else {
 		document.getElementById('pos').innerHTML = (s.px === null ? 'Pas encore arrivé dans le monde.' : `Zone [${Math.floor(s.px / 32)}][${Math.floor(s.py / 32)}]`)
 			+ '<br><small style="font-size:8pt;opacity:.75">Visible uniquement par vous.</small>';
-		// mes zones louées (et celles que je gère) sous la position : un clic ouvre la page de gestion (louer)
-		const mine = Object.entries(s.rentals || {}).filter(([, r]) => r.until > Date.now() && (!r.ownerId || r.ownerId === w.id || zoneRight(r, w, 'manage')))
-			.sort((a, b) => a[1].until - b[1].until);
-		if (mine.length) {
-			const box = document.getElementById('myzones');
-			box.style.display = '';
-			box.querySelector('ul').innerHTML = mine.map(([k, r]) => {
-				const [zx, zy] = k.split(',').map(Number);
-				const ms = r.until - Date.now(), d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mn = Math.floor(ms / 60000) % 60;
-				const left = d ? `${d} j ${h} h` : `${h} h ${String(mn).padStart(2, '0')}`;
-				const other = r.ownerId && r.ownerId !== w.id;
-				return `<li${ms < RENT_SOON ? ' class="soon"' : ''}><a href="louer?zx=${zx}&zy=${zy}" title="Gérer cette zone"><img src="img/icons/gerer.gif" alt="">
-					<span><b>[${zx}][${zy}]</b> ${r.name ? esc(r.name) : 'Zone louée'}</span></a>
-					<small>${other ? `Zone de ${esc(r.owner)} · ` : ''}expire dans ${left}</small></li>`;
-			}).join('');
-		}
+		// mes zones louées (et celles que je gère) : un bouton vers leur page (meszones), avec leur nombre par confidentialité
+		const mine = Object.values(s.rentals || {}).filter(r => r.until > Date.now() && (!r.ownerId || r.ownerId === w.id)), box = document.getElementById('myzones');
+		const managed = Object.values(s.rentals || {}).filter(r => r.until > Date.now() && r.ownerId && r.ownerId !== w.id && zoneRight(r, w, 'manage')).length;
+		const soon = mine.filter(r => r.until - Date.now() < RENT_SOON).length, zones = n => `${n} zone${n > 1 ? 's' : ''}`;
+		box.style.display = '';
+		box.querySelector('p').innerHTML = [...SECRECY.map((l, i) => [l, mine.filter(r => secrecyOf(r) === i).length]).filter(([, n]) => n)
+			.map(([l, n]) => `<span title="${esc(l.desc)}"><img src="${l.icon}" alt=""> ${zones(n)} ${l.short.replace(/^(publique|invisible)/, n > 1 ? '$1s' : '$1')}</span>`),
+			managed ? `<span><img src="img/icons/gerer.gif" alt=""> ${zones(managed)} à gérer pour un autre joueur</span>` : '',
+			soon ? `<span class="soon">${soon > 1 ? `${soon} locations expirent` : 'Une location expire'} bientôt</span>` : ''].join('');
 	}
 	// avatar personnalisé (en ligne, comptes inscrits) : recadré en carré 110 x 110 dans le navigateur, puis envoyé
 	const avImg = document.getElementById('avatarimg'), avFile = document.getElementById('avatarfile');

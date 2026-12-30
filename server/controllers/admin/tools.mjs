@@ -6,7 +6,9 @@
 //   musee      : Monde d'origine, état et fabrication depuis l'archive d'Eternaltwin (game/musee.mjs)
 //   forumImport : anciens sujets du forum recopiés sur le forum d'Eternaltwin (forum relié, game/etforum.mjs)
 import { fail } from '../../core/context.mjs';
-import { int, sameName, ts } from '../../core/values.mjs';
+import { int, sameName, ts, tsSec, time } from '../../core/values.mjs';
+import { lockWorld } from '../../game/players.mjs';
+import { rentSpan, rentClose } from '../../game/rentlog.mjs';
 import { worldBase } from '../../game/world.mjs';
 import { connected } from '../../realtime.mjs';
 import { lastMaintenance } from '../../maintenance.mjs';
@@ -88,21 +90,25 @@ export async function rentals(ctx) {
 		FROM rentals r JOIN players p ON p.id = r.player_id
 		WHERE r.until > CURRENT_TIMESTAMP ${old ? "- INTERVAL '30' DAY" : ''} ORDER BY r.until DESC LIMIT 1000`);
 	return { list: rows.map(r => ({ zx: r.zx, zy: r.zy, until: ts(r.until),
-		name: r.name, exile: !!r.exile, secret: !!r.secret, pid: r.player_id, pseudo: r.pseudo })) };
+		name: r.name, exile: !!r.exile, secret: int(r.secret), pid: r.player_id, pseudo: r.pseudo })) };
 }
 
 export async function rentalSet(ctx) {
 	const zx = ctx.int('zx'), zy = ctx.int('zy');
+	await lockWorld(ctx);   // comme les locations des joueurs (historique, game/rentlog.mjs)
 	const r = await ctx.db.one('SELECT * FROM rentals WHERE zx = ? AND zy = ?', [zx, zy]);
 	if (!r) fail('Pas de location sur cette zone.', 404);
 	switch (ctx.str('do', 20)) {
 		case 'extend': {   // jours en plus (ou en moins) ; une location finie repart d'aujourd'hui
 			const days = ctx.int('days');
 			if (!days || Math.abs(days) > 3650) fail('Nombre de jours : de -3650 à 3650, sauf 0.');
-			await ctx.db.q(`UPDATE rentals SET until = GREATEST(until, CURRENT_TIMESTAMP) + (? * INTERVAL '1 day') WHERE zx = ? AND zy = ?`, [days, zx, zy]);
+			// jours offerts : pas comptés dans les récompenses du locataire
+			const { end } = await rentSpan(ctx, r.player_id, zx, zy, tsSec(r.until) > time() ? r : null, days, true);
+			await ctx.db.q(`UPDATE rentals SET until = GREATEST(until, CURRENT_TIMESTAMP) + (? * INTERVAL '1 day'), end_day = ? WHERE zx = ? AND zy = ?`, [days, end, zx, zy]);
 			break;
 		}
 		case 'end':
+			await rentClose(ctx, r);
 			await ctx.db.q("UPDATE rentals SET until = CURRENT_TIMESTAMP - INTERVAL '1' SECOND WHERE zx = ? AND zy = ?", [zx, zy]);
 			break;
 		case 'give': {   // à un autre joueur (les droits donnés aux autres restent)
@@ -111,6 +117,7 @@ export async function rentalSet(ctx) {
 			if (!p || !sameName(p.pseudo, pseudo)) fail(`Aucun joueur « ${pseudo} ».`, 404);
 			if (p.is_guest) fail('Un visiteur ne peut pas louer de zone.');
 			if (p.banned) fail('Ce joueur est banni.');
+			await rentClose(ctx, r);
 			await ctx.db.q('UPDATE rentals SET player_id = ? WHERE zx = ? AND zy = ?', [p.id, zx, zy]);
 			break;
 		}
