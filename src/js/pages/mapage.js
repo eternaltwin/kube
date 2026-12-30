@@ -1,5 +1,5 @@
 // Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
-import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch, setMainGroup } from '../site.js';
 import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight } from '../save.js';
 import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
@@ -44,10 +44,17 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	if (P) s.discovered = { length: s.discovered };   // le serveur n'envoie que le nombre de zones découvertes
 	document.getElementById('pseudo').textContent = w.pseudo;
 	document.getElementById('since').textContent = new Date(s.created).toLocaleDateString('fr-FR');
-	// son groupe : sur sa fiche, au-dessus de ses locations ; sur Ma page, sous le bouton « Réglages » (le sien : donné avec le compte, site.js)
-	const g = P ? P.group : net.group;
-	if (g) (P ? document.getElementById('pos').previousElementSibling : document.getElementById('settingslink')).insertAdjacentHTML(P ? 'beforebegin' : 'afterend',
-		`<h2${P ? '' : ' class="plgrouph"'}>Groupe</h2><p class="plgroup"><a href="groupe?t=${encodeURIComponent(g.tag)}">${esc(g.name)}</a></p>`);
+	// ses groupes : sur sa fiche, au-dessus de ses locations ; sur Ma page, sous le bouton « Réglages » (les siens : donnés avec le compte, site.js)
+	const gs = (P ? P.groups : net.groups) || [];
+	if (gs.length) (P ? document.getElementById('pos').previousElementSibling : document.getElementById('settingslink')).insertAdjacentHTML(P ? 'beforebegin' : 'afterend',
+		`<h2${P ? '' : ' class="plgrouph"'}>Groupe${gs.length > 1 ? 's' : ''}</h2><p class="plgroup">${gs.map(g => `<a href="groupe?t=${encodeURIComponent(g.tag)}">${esc(g.name)}</a>`).join('<br>')}</p>${P ? '' : `<p class="plmain"><label for="gmain">Groupe principal</label> <select id="gmain"
+			title="Le tag de ce groupe s'affiche devant votre pseudo, au chat et dans le jeu">${gs.map(x => `<option value="${x.id}">${esc(x.tag)}</option>`).join('')}<option value="0">Aucun (tag caché)</option></select></p>`}`);
+	const gmain = document.getElementById('gmain');
+	if (gmain) {
+		const cur = () => { gmain.value = net.groupTag ? String(net.group.id) : '0'; };
+		cur();
+		gmain.onchange = () => setMainGroup(+gmain.value).catch(e => sitePopup(`<p>${esc(e.message)}</p>`)).then(cur);
+	}
 	// points de récompenses, avec le kube de la couleur du pseudo (comme au forum) ; un admin a ses points, sans kube
 	// (ligne « Points » en tête des statistiques, remplie plus bas : ici pour un autre joueur, à la réponse de « rewards » pour soi)
 	const ptsLine = (pts, color, name, admin) => { const c = document.getElementById('ptsline'); c.innerHTML = (admin ? '' : kubeColor(color, name)) + fmtPts(pts); c.closest('tr').style.display = ''; };

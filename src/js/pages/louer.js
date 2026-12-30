@@ -67,7 +67,7 @@ if (requireRegistered()) {
 	let typed = false;
 	box.addEventListener('input', () => { typed = true; });
 	const late = () => { if (!typed) render(); };
-	// mon groupe (groups_mine : liste d'un groupe au plus), pour lui donner des droits ; null avant la réponse
+	// mes groupes (groups_mine), pour leur donner des droits ; null avant la réponse
 	let myGroups = null;
 	const isGroup = p => /^#\d+$/.test(p.name || '');
 	const groupName = p => p.tag ? `<span class="gtag">${esc(p.tag)}</span> <b>${esc(p.gname)}</b>` : '<i>Groupe dissous</i> <small>(à retirer)</small>';
@@ -156,9 +156,9 @@ if (requireRegistered()) {
 				${(r.rights || []).map((p, i) => !isGroup(p) ? '' : `<tr class="grow" title="Tous les membres du groupe, même ceux qui entreront plus tard. La ligne d'un joueur passe avant celle de son groupe."><td>${groupName(p)}</td>
 					${RIGHTS.map(k => `<td><input type="checkbox" data-i="${i}" data-k="${k}"${p[k] ? ' checked' : ''}${locked(p, k) ? ' disabled' : ''}></td>`).join('')}
 					<td>${locked(p) ? '' : `<a href="#" data-del="${i}"><img src="img/icons/suppr.gif" alt="Retirer"></a>`}</td></tr>`).join('')}
-				${groupsFree.length ? `<tr class="grow"><td title="Mon groupe : ses ${groupsFree[0].n} membres reçoivent ces droits">${groupName({ tag: groupsFree[0].tag, gname: groupsFree[0].name })}</td>
-					<td><input type="checkbox" id="gput" checked></td><td><input type="checkbox" id="gtake" checked></td><td><input type="checkbox" id="gsleep"></td><td><input type="checkbox" id="gmanage"${manager ? ' disabled' : ''}></td>
-					<td><a href="#" class="button" id="gadd" style="width:70px">Ajouter</a></td></tr>` : ''}
+				${groupsFree.map((g, i) => `<tr class="grow" data-gfree="${i}"><td title="Mon groupe : ses ${g.n} membres reçoivent ces droits">${groupName({ tag: g.tag, gname: g.name })}</td>
+					<td><input type="checkbox" data-g="put" checked></td><td><input type="checkbox" data-g="take" checked></td><td><input type="checkbox" data-g="sleep"></td><td><input type="checkbox" data-g="manage"${manager ? ' disabled' : ''}></td>
+					<td><a href="#" class="button" data-gadd style="width:70px">Ajouter</a></td></tr>`).join('')}
 				<tr><td><input id="rname" maxlength="20" placeholder="Pseudo du joueur" style="width:130px" autocomplete="off"></td>
 					<td><input type="checkbox" id="rput" checked></td><td><input type="checkbox" id="rtake" checked></td><td><input type="checkbox" id="rsleep"></td>
 					<td><input type="checkbox" id="rmanage"${manager ? ' disabled' : ''}></td>
@@ -224,12 +224,11 @@ if (requireRegistered()) {
 			if (!n || n === '*' || n === FRIENDS || n.startsWith('#')) return;
 			upd(list => list.push({ name: n.slice(0, 20), put: document.getElementById('rput').checked, take: document.getElementById('rtake').checked, sleep: document.getElementById('rsleep').checked, manage: !manager && document.getElementById('rmanage').checked }));
 		};
-		const gadd = document.getElementById('gadd');
-		if (gadd) gadd.onclick = e => {
+		box.querySelectorAll('[data-gfree]').forEach(tr => tr.querySelector('[data-gadd]').onclick = e => {
 			e.preventDefault();
-			const g = groupsFree[0];
-			upd(list => list.push({ name: g.line, tag: g.tag, gname: g.name, put: document.getElementById('gput').checked, take: document.getElementById('gtake').checked, sleep: document.getElementById('gsleep').checked, manage: !manager && document.getElementById('gmanage').checked }));
-		};
+			const g = groupsFree[+tr.dataset.gfree], on = k => tr.querySelector(`[data-g="${k}"]`).checked;
+			upd(list => list.push({ name: g.line, tag: g.tag, gname: g.name, put: on('put'), take: on('take'), sleep: on('sleep'), manage: !manager && on('manage') }));
+		});
 		const rname = document.getElementById('rname');
 		if (rname) {
 			pseudoComplete(rname, 'one');   // Tab complète le pseudo

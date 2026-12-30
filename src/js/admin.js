@@ -1588,10 +1588,11 @@ async function settings() {
 			row('Prix de création', num('grp_create', 0, 1000000), D.grp_create, 'en jetons (0 : gratuit)'),
 			row('Âge du compte', num('grp_new_days', 0, 3650), D.grp_new_days, 'jours d\'ancienneté du compte pour créer un groupe (0 : dès l\'inscription)'),
 			row('Places de départ', num('grp_slots', 1, 100), D.grp_slots, 'membres d\'un groupe, chef compris, avant les places achetées'),
-			row('Prix d\'une place en plus', num('grp_slot_price', 0, 1000000), D.grp_slot_price, 'en jetons, payés par le chef'),
+			row('Prix d\'une place en plus', num('grp_slot_price', 0, 1000000), D.grp_slot_price, 'en jetons, payés par le chef ou l\'admin du groupe qui l\'achète'),
 			row('Places au plus', num('grp_max_slots', 1, 100), D.grp_max_slots, 'places de départ et achetées comprises'),
 			row('Pages d\'un groupe', num('grp_pages', 0, 1000), D.grp_pages, 'pages écrites par le chef, les adjoints et les membres, au plus'),
 			row('Pages d\'un membre', num('grp_pages_member', 0, 1000), D.grp_pages_member, 'pages qu\'un simple membre écrit au plus (le chef et les adjoints : sans limite à part celle du groupe)'),
+			row('Groupes par joueur', num('grp_per_player', 1, 20), D.grp_per_player, 'groupes dont un même joueur fait partie au plus, ceux dont il est chef compris (1 : un seul) ; baissé, personne n\'est renvoyé'),
 			row('Chat des groupes', chk('grp_chat'), yes(D.grp_chat), 'onglet « Groupe » du chat du jeu, lu par les seuls membres du groupe (décoché : l\'onglet disparaît)'),
 		])}
 		${rules('Photos', 'Anti-triche des photos : le serveur refait chaque photo en petit avec le vrai monde et les vraies textures, et la compare (photos truquées, captures collées).', [

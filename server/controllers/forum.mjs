@@ -72,7 +72,7 @@ export async function forumReadAll(ctx) {
 	const me = await needMember(ctx, 'suivre le forum.');
 	me.forum_from = (await ctx.db.val('SELECT MAX(id) FROM forum_posts')) || 1;   // même objet que celui relu par forumList
 	await ctx.db.q('UPDATE players SET forum_from = ? WHERE id = ?', [me.forum_from, me.id]);
-	await ctx.db.q('DELETE FROM forum_reads WHERE player_id = ?', [me.id]);
+	await ctx.db.q('DELETE FROM forum_reads WHERE player_id = ? AND thread_id > 0', [me.id]);   // (< 0 : sujets des groupes)
 	return forumList(ctx);
 }
 

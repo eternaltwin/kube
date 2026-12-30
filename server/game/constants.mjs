@@ -37,8 +37,9 @@ export const GAME_DEFAULTS = {
 	// comptes d'avant Eternaltwin non reliés (server/controllers/etwin.mjs) ; coupée : son joueur est créé directement
 	etwin_ask: true,
 	// groupes (server/controllers/groupes.mjs) : création ouverte ; prix de création ; places de départ ; prix d'une place en plus,
-	// achetée par le chef ; places au plus ; âge du compte (jours) pour créer un groupe ; pages d'un groupe, et d'un membre ; chat du groupe
-	grp_open: true, grp_create: 500, grp_slots: 4, grp_slot_price: 200, grp_max_slots: 10, grp_new_days: 7, grp_pages: 30, grp_pages_member: 5, grp_chat: true,
+	// achetée par un chef ou un admin du groupe ; places au plus ; âge du compte (jours) pour créer un groupe ; pages d'un groupe, et d'un membre ; chat du groupe ;
+	// groupes d'un même joueur au plus (1 : un seul, comme avant)
+	grp_open: true, grp_create: 500, grp_slots: 4, grp_slot_price: 200, grp_max_slots: 10, grp_new_days: 7, grp_pages: 30, grp_pages_member: 5, grp_chat: true, grp_per_player: 4,
 	// case « Joueurs » décochée : le joueur est aussi caché aux autres (server/controllers/game.mjs, server/realtime.mjs) ; coupée : elle ne
 	// cache les autres que sur son écran, il reste visible (seul l'admin « Invisible » se cache)
 	hide_self: false,

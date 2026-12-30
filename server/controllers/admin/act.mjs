@@ -7,7 +7,7 @@ import { lockMe, addTokens, hashPassword, itemsOut } from '../../game/players.mj
 import { invGet, invPut, invOut } from '../../game/anticheat.mjs';
 import { publish } from '../../realtime.mjs';
 import { msgCreate } from '../../game/messages.mjs';
-import { groupsForget } from '../../game/groupes.mjs';
+import { groupsForget, groupsLock } from '../../game/groupes.mjs';
 import { dropPhotoFiles, dropAvatarFile } from '../../game/photos.mjs';
 
 const PSEUDO_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
@@ -136,6 +136,7 @@ export async function act(ctx, me) {
 // suppression définitive du compte et de tout ce qu'il a publié (ses kubes posés restent dans le monde, sans auteur)
 async function deletePlayer(ctx, pid) {
 	const photos = (await ctx.db.rows('SELECT id FROM photos WHERE player_id = ?', [pid])).map(r => r[0]);
+	if (!(await groupsLock(ctx, pid))) fail('Serveur occupé : réessayez dans un instant.', 503);   // un de ses groupes change au même instant
 	await ctx.transaction(async () => {
 		if (photos.length) {
 			await ctx.db.q('DELETE FROM photo_likes WHERE photo_id = ANY(?::int[])', [photos]);

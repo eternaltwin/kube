@@ -7,6 +7,7 @@ import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mj
 import { playCheck, actPos } from '../game/anticheat.mjs';
 import { needMeLocked, needMember, lockWorld, addTokens, rewardPoints } from '../game/players.mjs';
 import { gameCfg, rentOffers } from '../game/settings.mjs';
+import { logRights, logRent } from '../game/groupe-journal.mjs';
 import { friendsOn, friendIds, refreshFriends, FRESH_PAGE } from '../game/friends.mjs';
 
 // nouvelle location (ou exil) d'une zone : la ligne d'une ancienne location d'un AUTRE joueur, finie, est remise à neuf (nom,
@@ -71,6 +72,7 @@ export async function rent(ctx) {
 	await rentLimits(ctx, manager ? await ctx.db.one('SELECT * FROM players WHERE id = ?', [cur.player_id]) : me, zx, zy, until, !mine && !manager, !manager);
 	if (manager) await ctx.db.q('UPDATE rentals SET until = ? WHERE zx = ? AND zy = ?', [ymdhis(until), zx, zy]);
 	else await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 0]);
+	await logRent(ctx, me, zx, zy, cur ? 'prolong' : 'zone');   // journal des groupes qui ont des droits dans la zone
 	await addTokens(ctx, me.id, -o.price, `Kube : location de la zone [${zx}][${zy}]`);
 	const days = Math.round((until - from) / 86400);
 	await ctx.db.q('UPDATE players SET st_rent = st_rent + ? WHERE id = ?', [days, me.id]);   // récompenses « jours de location »
@@ -118,6 +120,7 @@ export async function rentUpdate(ctx) {
 	}
 	await ctx.db.q('UPDATE rentals SET name = ?, descr = ?, rights = ?, secret = ?, photo_id = ? WHERE zx = ? AND zy = ?',
 		[ctx.text('name', 40), ctx.text('desc', 300), jenc(list), secret, photo, zx, zy]);
+	await logRights(ctx, me, zx, zy, r.rights, list);
 	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
 }
 
@@ -148,6 +151,7 @@ export async function exile(ctx) {
 	await ctx.transaction(async () => {
 		for (const [x, y, z] of cells) await writeBlock(ctx, me, x, y, z, 0);
 		await ctx.db.q(RENT_UPSERT, [zx, zy, me.id, ymdhis(until), 1]);
+		await logRent(ctx, me, zx, zy, r ? 'prolong' : 'zone');
 		await ctx.db.q('UPDATE players SET exiles_total = exiles_total + 1 WHERE id = ?', [me.id]);   // récompenses « Exils »
 	});
 	forgetUndo(await ctx.session(), cells);   // les Téléports retirés : U ne défait plus la pose du dernier

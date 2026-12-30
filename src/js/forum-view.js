@@ -165,7 +165,7 @@ export function mountForum(root, group = null) {
 		async list(page) {
 			const r = await api('group_forum', { t: G, ...(page > 1 ? { page } : {}) });
 			group.power = r.power;
-			return { page: r.page, pages: r.pages, unread: 0, rows: r.threads };
+			return { page: r.page, pages: r.pages, unread: r.unreadThreads || 0, rows: r.threads };
 		},
 		async get(id) {
 			try { const r = await api('group_topic', { t: G, s: id }); group.power = r.power; return { ...r.thread, posts: r.posts }; } catch (e) { return null; }
@@ -176,6 +176,7 @@ export function mountForum(root, group = null) {
 		del: (id, post) => api('group_post_delete', { t: G, id: post.id }),
 		edit: (id, post, text, title) => api('group_post_edit', { t: G, id: post.id, text, title }),
 		pin: (id, on) => api('group_topic_pin', { t: G, s: id, on: on ? 1 : 0 }),
+		follow: (id, on) => api('group_follow', { t: G, s: id, on: on ? 1 : 0 }),
 		lock: (id, on) => api('group_topic_lock', { t: G, s: id, on: on ? 1 : 0 }),
 	};
 	const leader = () => !!group && group.power >= 1;   // chef ou adjoint du groupe (ou administrateur)
@@ -248,9 +249,9 @@ export function mountForum(root, group = null) {
 			<thead><tr><th class="forummainth"><span>Sujet</span></th><th class="forummesth"><span>Rép.</span></th>
 				<th class="forumauthorth"><span>Auteur</span></th><th class="forumdateth"><span>Dernier message</span></th></tr></thead>
 			<tbody>
-			${rows.map(t => `<tr class="${t.sticky || t.pinned ? 'sticky' : t.unread === undefined ? 'treaded_false' : t.unread ? 'treaded_false unread' : 'treaded_true'}" data-t="${t.id}"${t.unread ? ' data-new="1"' : ''}>
+			${rows.map(t => `<tr class="${t.sticky || t.pinned ? 'sticky' : t.unread === undefined ? 'treaded_false' : t.unread || t.vote ? 'treaded_false unread' : 'treaded_true'}" data-t="${t.id}"${t.unread ? ' data-new="1"' : ''}>
 					<td class="title">${t.sticky || t.closed ? '<img src="img/icons/locked.gif" alt=""> ' : ''}<a class="title" href="${at(TP + '=' + t.id)}${t.unread ? '#new' : ''}"> ${esc(t.title)}</a></td>
-					<td class="msgcount">${t.replies}${t.unread ? ` <span class="fnew" title="${t.unread} message${t.unread > 1 ? 's' : ''} que vous n'avez pas encore lu${t.unread > 1 ? 's' : ''}">+${t.unread}</span>` : ''}</td>
+					<td class="msgcount">${t.replies}${t.unread ? ` <span class="fnew" title="${t.unread} message${t.unread > 1 ? 's' : ''} que vous n'avez pas encore lu${t.unread > 1 ? 's' : ''}">+${t.unread}</span>` : ''}${t.vote ? ' <span class="fnew" title="Nouveau vote au sondage">vote</span>' : ''}</td>
 					<td class="user">${isMod(t) || t.ext ? esc(t.author) : `<a href="${userPage(t.author, t.pid)}">${esc(t.author)}</a>`}</td>
 					<td class="date">${esc(t.last.author)}${t.last.date ? ', ' + when(t.last.date) : ''}</td></tr>`).join('')}
 			</tbody>
@@ -259,7 +260,7 @@ export function mountForum(root, group = null) {
 		root.querySelectorAll('a.fpg').forEach(a => a.onclick = e => { e.preventDefault(); list(+a.dataset.p).then(() => window.scrollTo(0, 0)); });
 		root.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = e => { if (!e.target.closest('a')) goTo(at(TP + '=' + tr.dataset.t) + (tr.dataset.new ? '#new' : '')); });
 		const ra = document.getElementById('readall');
-		if (ra) ra.onclick = e => { e.preventDefault(); api('forum_read_all').then(() => list(pg), err => sitePopup(`<p>${esc(err.message)}</p>`)); };
+		if (ra) ra.onclick = e => { e.preventDefault(); (G ? api('group_read_all', { t: G }) : api('forum_read_all')).then(() => list(pg), err => sitePopup(`<p>${esc(err.message)}</p>`)); };
 	}
 
 	// un sujet
@@ -322,6 +323,7 @@ export function mountForum(root, group = null) {
 			${G ? '' : `<li class="veryright"><a href="${base}" class="buttongreen">« Sujets</a></li>`}
 			${G && leader() ? `<li class="nright"><a href="#" class="buttongreen" id="fpin">${t.pinned ? 'Détacher' : 'Épingler'}</a></li>
 				<li class="nright"><a href="#" class="buttongreen" id="flock">${t.closed ? 'Déverrouiller' : 'Verrouiller'}</a></li>` : ''}
+			${G && t.follow !== undefined ? `<li class="nright"><a href="#" class="buttongreen" id="ffollow" title="${t.follow ? 'Vous êtes prévenu (cloche) quand quelqu\'un répond' : 'Être prévenu (cloche) quand quelqu\'un répond dans ce sujet'}">${t.follow ? 'Ne plus suivre' : 'Suivre'}</a></li>` : ''}
 			${G && t.closed ? '<li class="nright fclosed"><img src="img/icons/locked.gif" alt=""> Sujet verrouillé</li>' : ''}
 			${canReply ? `<li class="nright"><a href="#reply" class="buttongreen"><img src="img/muxxu/basic/fwrite.gif" alt=""> Répondre</a></li>` : (!me && !builtin && !t.sticky && !t.closed ? guestNote() : '')}
 			${etLine(t.etwin)}
@@ -379,6 +381,8 @@ export function mountForum(root, group = null) {
 		if (t.poll) showPoll(id, t.poll);
 		const pin = document.getElementById('fpin');
 		if (pin) pin.onclick = e => { e.preventDefault(); data.pin(id, !t.pinned).then(() => thread(id, pg), err => sitePopup(`<p>${esc(err.message)}</p>`)); };
+		const fol = document.getElementById('ffollow');
+		if (fol) fol.onclick = e => { e.preventDefault(); data.follow(id, !t.follow).then(() => thread(id, pg), err => sitePopup(`<p>${esc(err.message)}</p>`)); };
 		const lock = document.getElementById('flock');
 		if (lock) lock.onclick = e => { e.preventDefault(); data.lock(id, !t.closed).then(() => thread(id, pg), err => sitePopup(`<p>${esc(err.message)}</p>`)); };
 		const send = document.getElementById('fsend');

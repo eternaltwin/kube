@@ -2,14 +2,16 @@
 //   - journal des kubes posés / pris (edit_log) de plus de 30 jours : il ne sert qu'aux envois récents et aux statistiques de
 //     l'admin, l'état du monde est dans world_edits. Par paquets de 50 000 lignes, sans bloquer la table ;
 //   - notifications de plus de 60 jours ;
+//   - journal des groupes de plus de 60 jours ;
 //   - essais de connexion ratés de plus d'un jour, sessions finies ;
 //   - traces de connexion (doubles comptes) de plus de 90 jours ;
 //   - fichiers bruts du monde (2 Mo) qui ont leur version compressée.
-// Et toutes les 30 minutes : le sol du niveau le plus bas des zones publiques se régénère (game/publicfloor.mjs).
+// Et toutes les 30 minutes : les locations ouvertes à un groupe qui se terminent bientôt (journal du groupe), et le sol du niveau le plus bas des zones publiques se régénère (game/publicfloor.mjs).
 import { Db } from './core/db.mjs';
 import { prune as pruneSessions } from './core/session.mjs';
 import { pruneRaw } from './game/world.mjs';
 import { regenPublicFloor } from './game/publicfloor.mjs';
+import { logRentEnds, LOG_DAYS } from './game/groupe-journal.mjs';
 import { startEtForum, stopEtForum } from './game/etforum.mjs';
 
 const DAY = 86400000;
@@ -32,6 +34,7 @@ export async function maintenance() {
 		}
 		await db.q("DELETE FROM admin_log WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '365' DAY");
 		await db.q("DELETE FROM notifs WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '60' DAY");   // la liste ne montre que 30 jours
+		await db.q(`DELETE FROM groupe_journal WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '${LOG_DAYS}' DAY`);
 		await db.q('DELETE FROM server_errors WHERE at < ?', [Date.now() - 30 * DAY]);   // journal des erreurs : 30 jours
 		await db.q("DELETE FROM player_traces WHERE last_at < CURRENT_TIMESTAMP - INTERVAL '90' DAY");
 		const fails = (await db.q("DELETE FROM login_fails WHERE at < CURRENT_TIMESTAMP - INTERVAL '1' DAY")).rowCount;
@@ -58,11 +61,17 @@ async function floorTick() {
 	} catch (e) { console.error('Kube sol des zones publiques :', e?.message || e); }
 }
 
+// journal des groupes : locations qui se terminent bientôt
+async function rentEndsTick() {
+	const db = new Db();
+	try { await logRentEnds(db); } catch (e) { console.error('Kube journal des groupes :', e?.message || e); } finally { await db.release().catch(() => { }); }
+}
+
 export function startMaintenance() {
 	const run = () => { maintenance(); timer = setTimeout(run, DAY); timer.unref(); };
 	timer = setTimeout(run, 5 * 60000);   // pas au démarrage même : le serveur a mieux à faire
 	timer.unref();
-	floorTimer = setInterval(floorTick, 30 * 60000);
+	floorTimer = setInterval(() => { floorTick(); rentEndsTick(); }, 30 * 60000);
 	floorTimer.unref();
 	startEtForum();   // forum relié à celui d'Eternaltwin : relu en arrière-plan (mentions)
 }

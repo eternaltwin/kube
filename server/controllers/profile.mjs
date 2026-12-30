@@ -6,6 +6,7 @@ import { foundGet, discoveredGet } from '../game/anticheat.mjs';
 import { rentalsAll } from '../game/zones.mjs';
 import { avatarUrl, me as meOf, needMember, rewardPoints, chatColorOf } from '../game/players.mjs';
 import { twinoidOut, twinoidFetch, TwinoidError } from '../game/twinoid.mjs';
+import { groupBrief } from '../game/groupes.mjs';
 import { etwinCfg } from '../config.mjs';
 
 // Le joueur est donné par son numéro (id), le seul repère qui ne change jamais ; ou par son compte Eternaltwin (etwin : lien depuis
@@ -54,8 +55,7 @@ export async function playerPage(ctx) {
 		// zones « secrètes » : jamais
 		rentals: rentals.filter(r => r.ownerId === p.id && !r.secret).map(r => ({ zx: r.zx, zy: r.zy, name: r.name ?? '' })),
 		twinoid: twinoidOut(p.twinoid),
-		group: await ctx.db.one(`SELECT g.tag, g.name, g.color FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id
-			WHERE m.player_id = ?`, [p.id]),
+		...await groupBrief(ctx, p.id).then(({ group, groups }) => ({ group, groups })),   // ses groupes, et le premier (sans les demandes)
 		// photos privées : sans leurs coordonnées (comme photo_list)
 		photos: photos.map(r => ({
 			id: r.id, title: r.title, zx: r.private ? null : r.zx, zy: r.private ? null : r.zy,

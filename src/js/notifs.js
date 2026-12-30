@@ -17,6 +17,8 @@ const ICON = {
 	patch: '<img class="ic" src="img/icons/tuto.gif" alt="">',
 	group: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
 	ginvite: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gask: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gok: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
+	gtopic: '<img class="ic" src="img/icons/forum.gif" alt="">',
+	gchef: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gdiss: '<img class="ic ic17" src="img/icons/membres.gif" alt="">', gdissno: '<img class="ic ic17" src="img/icons/membres.gif" alt="">',
 	gno: '<img class="ic" src="img/icons/locked.gif" alt="">',
 	msg: '<img class="ic ic17" src="img/icons/message.gif" alt="">',   // image de 17 px : à sa taille, sinon déformée
 };
@@ -28,7 +30,9 @@ const PREFS = [
 	['rent', 'rent', 'ma location se termine bientôt'],
 	['top', 'top', 'ma photo entre dans les plus aimées'],
 	['patch', 'patch', 'un nouveau patchnote est publié'],
-	['group', 'group', 'invitation, demande ou réponse d\'un groupe'],
+	['group', 'group', 'invitation, demande ou réponse d\'un groupe, place de chef, dissolution'],
+	['gfollow', 'gtopic', 'on répond dans un sujet de groupe que je suis'],
+	['gnews', 'group', 'il y a du nouveau dans mes groupes (icône sur « Groupes »)'],
 	['game', null, 'rappel pendant que je joue'],
 ];
 
@@ -72,11 +76,15 @@ export function notifText(it) {
 		case 'ginvite': return `${who(it)} vous invite dans le groupe ${grp(it)}`;
 		case 'gask': return `${who(it)} demande à entrer dans votre groupe ${grp(it)}`;
 		case 'gok': return `Vous faites maintenant partie du groupe ${grp(it)} !`;
+		case 'gtopic': return `${who(it)} a répondu dans le sujet ${q(it.title)} du groupe ${grp(it)}`;
+		case 'gchef': return `${who(it)} vous a nommé chef du groupe ${grp(it)}`;
+		case 'gdiss': return `${who(it)} demande la dissolution du groupe ${grp(it)} : votre accord de chef est attendu`;
+		case 'gdissno': return `${who(it)} a refusé la dissolution du groupe ${grp(it)} : la demande est annulée`;
 		case 'gno': return `Votre demande pour entrer dans le groupe ${grp(it)} a été refusée.`;
 	}
 	return '';
 }
-export const notifHref = it => it.group ? `groupe?t=${encodeURIComponent(it.group.tag)}${it.kind === 'gask' ? '&o=membres' : ''}` : it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
+export const notifHref = it => it.kind === 'gtopic' ? `groupe?t=${encodeURIComponent(it.group.tag)}&o=forum&s=${it.topic}#new` : it.group ? `groupe?t=${encodeURIComponent(it.group.tag)}${it.kind === 'gask' ? '&o=membres' : it.kind === 'gdiss' || it.kind === 'gdissno' ? '&o=gerer' : ''}` : it.kind === 'patch' ? `nouveautes#p${it.patch}` : it.kind === 'rent' ? `louer?zx=${it.zx}&zy=${it.zy}` : it.kind === 'mention' ? `forums?t=${it.thread}&m=${it.post}` : it.photo ? `photo?id=${it.photo}` : 'mapage';
 const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 // ------------------------------------------------------------------ cloche et enveloppe

@@ -495,6 +495,18 @@ ul.mxlogged li.adminlink a, ul.mxdirectnav li.glink a { position: relative; }
 /* demandes d'entrée dans son groupe : la même pastille sur le lien Groupes */
 ul.mxlogged li.adminlink .modcount, ul.mxdirectnav li.glink .modcount { position: absolute; top: 2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
 	border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 9px/16px Verdana, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+/* du nouveau dans ses groupes : petite enveloppe, à gauche (la pastille des demandes est à droite) */
+ul.mxdirectnav li.glink img.gnews { position: absolute; top: 3px; left: 1px; width: 11px; height: 11px; }
+.gtabs .gcnt { display: inline-block; min-width: 14px; margin-left: 5px; padding: 0 3px; border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 8pt/14px Verdana, sans-serif; text-align: center; }
+.gjournal { list-style: none; margin: 0; padding: 4px 14px; background: #fff; border-radius: 5px; color: #424242; font-size: 9pt; }
+.gjournal li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px dotted #9cc3dc; background: none; }
+.gjournal li:last-child { border-bottom: 0; }
+.gjournal li img { flex: none; width: 14px; height: 14px; align-self: center; }
+.gjournal li span { flex: 1; min-width: 0; }
+.gjournal li small { flex: none; color: #888; }
+.gjournal li.new { font-weight: bold; }
+.gjournal .gdot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; }
+.gjournal a { color: #0d5e93; }
 ul.gallery li.held { cursor: default; opacity: .75; }
 ul.gallery li.held .photometa { color: #8a5a00; }
 /* avatar par défaut (étoile de Muxxu), coins arrondis comme sur Muxxu */
@@ -551,6 +563,11 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 .game .chat-tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
 .game .chat-tabs a { flex: none; white-space: nowrap; color: #cfe0ff; text-decoration: none; padding: 1px 7px; border-radius: 3px; background: rgba(255, 255, 255, .08); }
 .game .chat-tabs a.on { background: #2a78d6; color: #fff; }
+/* plusieurs groupes : choix du salon, sous les onglets */
+.game .chat-groups { display: none; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.game .chat-groups.on { display: flex; }
+.game .chat-groups a { color: #cfe0ff; text-decoration: none; padding: 1px 7px; border-radius: 3px; background: rgba(255, 255, 255, .08); }
+.game .chat-groups a.on { background: #7a4fb0; color: #fff; }
 .game .chat-unread { background: #d03b2f; color: #fff; border-radius: 6px; padding: 0 4px; font-size: 9px; }
 /* trois onglets (Général, Proximité, Zone [x][y]) : dans la vue étroite, l'aide se raccourcit au lieu de faire passer un onglet sur deux lignes */
 .game .chat-help { margin-left: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #8ea3c4; font-size: 9px; }
@@ -1148,6 +1165,8 @@ ul.pseudoComplete li.hint { cursor: default; font-size: 7pt; color: #999; paddin
 /* Ma page, fiche : son groupe, au-dessus de la position (des locations) */
 .plgroup { margin: 4px 0 12px; font-size: 10pt; }
 .plgroup a { color: inherit; text-decoration: none; }
+.plmain { margin: -6px 0 12px; font-size: 8pt; }
+.plmain select { font-size: 8pt; max-width: 100%; }
 h2.plgrouph { margin-top: 14px; }   /* Ma page : sous le bouton « Réglages » */
 .plgroup a:hover { text-decoration: underline; }
 table.gtable a.gman { color: inherit; font-weight: bold; text-decoration: underline; }   /* Zones du groupe : la page de location de la zone */
@@ -1162,6 +1181,7 @@ table.table td.gl { text-align: left; }
 table.table td.gl small { font-size: 8pt; }
 .grank { font-size: 8pt; padding: 1px 6px; border-radius: 8px; background: #eff4f9; border: 1px solid #c7dff0; color: #0d5e93; white-space: nowrap; }
 .grank.chef { background: #fbe9b7; border-color: #e3c96b; color: #7a5a00; }
+.grank.gadm { background: #f6d9c4; border-color: #dba27a; color: #7a3a0a; }
 .grank.adj { background: #e3efc8; border-color: #b6be79; color: #4f5a00; }
 .gswatches { display: inline-flex; gap: 5px; vertical-align: middle; margin-right: 8px; }
 .gsw { width: 26px; height: 26px; border-radius: 4px; border: 2px solid #fff; box-shadow: 0 0 0 1px #454a6b; cursor: pointer; padding: 0; }

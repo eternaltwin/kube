@@ -1,10 +1,11 @@
 // Page « Groupes » (groupes.html, lien de la barre du haut), comme la liste des groupes de Muxxu : tous les groupes, 15 par page,
 // les plus récents d'abord, avec à côté « Chercher un groupe » et « Créer un groupe ». Au-dessus, pour le joueur connecté : ses
-// invitations et son groupe (un seul ; son tag devant le pseudo, ou non). Serveur : server/controllers/groupes.mjs.
-import { siteChrome, net, api, siteReady, prefetch, sitePopup, go } from '../site.js';
+// invitations et ses groupes (r.max au plus ; le tag du principal devant le pseudo, ou aucun). Serveur : server/controllers/groupes.mjs.
+import { siteChrome, net, api, siteReady, prefetch, sitePopup, go, setMainGroup } from '../site.js';
 import { esc } from '../text.js';
 
 const RANK = ['<span class="grank">Membre</span>', '<span class="grank adj">Adjoint</span>', '<span class="grank chef">Chef</span>'];
+const rankHtml = g => g.admin ? '<span class="grank gadm">Admin</span>' : RANK[g.rank];
 const tagHtml = g => `<span class="gtag" style="background:${esc(g.color)}">${esc(g.tag)}</span>`;
 const link = g => `groupe?t=${encodeURIComponent(g.tag)}`;
 const oops = e => sitePopup(`<p>${esc(e.message)}</p>`);
@@ -46,18 +47,18 @@ async function show() {
 		for (const g of r.invites) html += `<div class="ginvite"><img src="img/icons/message.gif" alt="">
 			<span class="grow"><b>${esc(g.by || 'Un membre')}</b> vous invite dans le groupe ${tagHtml(g)} <a href="${link(g)}"><b>${esc(g.name)}</b></a> (${g.n} membre${g.n > 1 ? 's' : ''})</span>
 			<a href="#" class="button" data-yes="${g.id}">Accepter</a> <a href="#" class="button" data-no="${g.id}">Refuser</a></div>`;
-		// mon groupe : une carte (pas un tableau : on n'a qu'un groupe), avec l'image du groupe (sinon sa bannière, recadrée)
-		const g = r.mine;
-		if (g) html += `<h2 class="zsec" style="margin-top:6px">Mon groupe</h2>
-			<div class="gmine" style="--gc:${esc(g.color)}"><a class="gmimg" href="${link(g)}" style="background-image:url('${esc(g.logo || g.banner || `img/accueil/${g.id % 6 + 1}.jpg`)}')"></a>
+		// mes groupes : une carte chacun, avec l'image du groupe (sinon sa bannière, recadrée) ; le principal en premier, son tag s'affiche (ou est caché)
+		if (r.mine.length) html += `<h2 class="zsec" style="margin-top:6px">${r.mine.length > 1 ? 'Mes groupes' : 'Mon groupe'}</h2>`;
+		for (const [i, g] of r.mine.entries()) html += `<div class="gmine" style="--gc:${esc(g.color)}"><a class="gmimg" href="${link(g)}" style="background-image:url('${esc(g.logo || g.banner || `img/accueil/${g.id % 6 + 1}.jpg`)}')"></a>
 				<div class="gmbody">${tagHtml(g)} <a class="gmname" href="${link(g)}">${esc(g.name)}</a>
-					<div class="gmline">${RANK[g.rank]}${g.title ? ` <i>« ${esc(g.title)} »</i>` : ''} · ${g.n} membre${g.n > 1 ? 's' : ''} sur ${g.slots} places
-						${g.asks ? ` · <a class="gmasks" href="${link(g)}&o=membres">${g.asks} demande${g.asks > 1 ? 's' : ''} d'entrée à lire</a>` : ''}</div>
-					<label class="gmshow"><input type="checkbox" id="gshow"${r.showTag ? ' checked' : ''}> Afficher le tag <b>${esc(g.tag)}</b> devant mon pseudo (au chat et dans le jeu)</label></div>
+					<div class="gmline">${rankHtml(g)}${g.title ? ` <i>« ${esc(g.title)} »</i>` : ''} · ${g.n} membre${g.n > 1 ? 's' : ''} sur ${g.slots} places
+						${g.asks ? ` · <a class="gmasks" href="${link(g)}&o=membres">${g.asks} demande${g.asks > 1 ? 's' : ''} d'entrée à lire</a>` : ''}
+						${r.news?.[g.id] ? ` · <a class="gmasks" href="${link(g)}&o=${r.news[g.id].forum ? 'forum' : 'journal'}">du nouveau</a>` : ''}</div>
+					<label class="gmshow"><input type="checkbox" data-main="${g.id}"${!i && r.showTag ? ' checked' : ''}> ${r.mine.length > 1 ? 'Groupe principal : afficher' : 'Afficher'} le tag <b>${esc(g.tag)}</b> devant mon pseudo (au chat et dans le jeu)</label></div>
 				<a class="button" href="${link(g)}">Voir le groupe</a></div>`;
 		if (r.asked.length) html += `<p class="gcount">Demandes envoyées : ${r.asked.map(g => `${tagHtml(g)} <a href="${link(g)}">${esc(g.name)}</a> · <a href="#" data-no="${g.id}">retirer</a>`).join(' ; ')}</p>`;
 	}
-	// les autres groupes, sous un titre comme « Mon groupe » (qui n'apparaît que si l'on a un groupe)
+	// les autres groupes, sous un titre comme « Mon groupe » (qui n'apparaît que si l'on en a un)
 	const form = creating && me && !r.create;
 	if (!form) html += '<h2 class="zsec" style="margin-top:14px">Tous les groupes</h2>';   // le formulaire a son titre
 	html += '<div class="glist"><div class="gleft">' + (form ? createForm(r) : listHtml(r)) + `</div>
@@ -78,8 +79,8 @@ async function show() {
 	on('#gall', () => nav(1, ''));
 	on('#gnew', () => nav(1, find, true));
 	on('#gback', () => nav(page, find));
-	const tagBox = document.getElementById('gshow');
-	if (tagBox) tagBox.onchange = () => api('group_tag', { show: tagBox.checked ? 1 : 0 }).catch(e => { oops(e); show(); });
+	// une seule case cochée à la fois : cocher choisit le groupe principal, décocher cache le tag
+	box.querySelectorAll('[data-main]').forEach(c => c.onchange = () => setMainGroup(c.checked ? +c.dataset.main : 0).catch(oops).then(show));
 	const fform = document.getElementById('gfind');
 	fform.onsubmit = e => { e.preventDefault(); nav(1, fform.f.value.trim()); };
 	on('#gfindgo', () => fform.requestSubmit());
@@ -100,7 +101,7 @@ async function show() {
 function listHtml(r) {
 	const head = find ? `<p class="gfound">${r.total} groupe${r.total > 1 ? 's' : ''} pour « ${esc(find)} » · <a href="#" id="gall">tous les groupes</a></p>` : '';
 	if (!r.groups.length) return head + `<p class="text">${find ? 'Aucun groupe ne correspond.' : 'Aucun groupe pour l\'instant : soyez le premier à en créer un !'}</p>`;
-	return head + `<table class="nicetable glisttable"><thead><tr><th class="thbig">Nom du groupe</th><th class="thnormal">Chef</th><th class="thsmall">Nº</th><th class="thmiddle">Date de création</th></tr></thead>
+	return head + `<table class="nicetable glisttable"><thead><tr><th class="thbig">Nom du groupe</th><th class="thnormal">Chef(s)</th><th class="thsmall">Nº</th><th class="thmiddle">Date de création</th></tr></thead>
 		<tbody>${r.groups.map(g => `<tr data-href="${link(g)}"><td class="title">${tagHtml(g)} <a href="${link(g)}">${esc(g.name)}</a></td>
 			<td>${esc(g.chef)}</td><td>${g.n}</td><td class="date">${when(g.date)}</td></tr>`).join('')}</tbody></table>
 		${r.pages > 1 ? `<div class="gpager">${r.page > 1 ? `<a href="#" data-page="${r.page - 1}" title="Page précédente">◀</a>` : '<span></span>'}

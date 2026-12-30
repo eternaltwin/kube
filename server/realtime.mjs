@@ -461,7 +461,7 @@ export function publish(m) {
 			if (c.w === 'main' && c.id !== m.by && (c.x === null ? c.adm : Math.hypot(c.x - x0, c.y - y0) < c.editNear)) send(ws, msg);
 	} else if (t === 'chat') {   // message du chat (général, ou d'une zone : seulement les joueurs qui s'y trouvent)
 		const zone = m.zone, src = m.from, to = Array.isArray(m.to) ? new Set(m.to) : null;
-		const msg = JSON.stringify({ t: 'chat', ch: m.ch, zone: zone ?? null, m: m.m ?? null });
+		const msg = JSON.stringify({ t: 'chat', ch: m.ch, zone: zone ?? null, ...(m.grp ? { grp: m.grp } : {}), m: m.m ?? null });
 		for (const [ws, c] of clients) {
 			// salon du musée (m) : seulement les visiteurs du musée ; général et zone : seulement le vrai monde
 			if ((c.w === 'museum') !== (m.ch === 'm')) continue;
