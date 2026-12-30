@@ -1,5 +1,5 @@
 // Interface du jeu : inventaire, jauge, mini-carte, infos de zone, popups — d'après Interface.hx, Minimap.hx et style.css
-import { B, K_SPECIAL, blockMapColors, kubeRank } from './blocks.js';
+import { B, K_SPECIAL, blockMapColors, kubeRank, kubeMax } from './blocks.js';
 import { KIND_LABELS } from './worldgen.js';
 import { mapTop } from './zones.js';
 import { ZONE, START_ZONES, withSmileys, loadWallet, pinColor, pinsAllowed, gpsOk, zoneRight } from './save.js';
@@ -133,7 +133,7 @@ export class UI {
 			el.appendChild(img);
 			const n = this.game.state.inv[id];
 			const cnt = document.createElement('span');
-			cnt.className = 'count' + (n === 0 ? ' zero' : n >= max ? ' full' : '');
+			cnt.className = 'count' + (n === 0 ? ' zero' : n >= kubeMax(id, max) ? ' full' : '');
 			cnt.textContent = n;
 			el.appendChild(cnt);
 			this.onPick(el, () => this.game.selectBlock(id));
@@ -263,8 +263,13 @@ export class UI {
 		const g = this.game;
 		const z = g.zoneOf(g.px, g.py);
 		const rent = g.rentalOf(z.zx, z.zy);
+		// zone d'un mégakube de Dolmen : elle révèle ses alentours à quiconque y entre
+		const mega = g.megaZones && g.megaZones.has(z.zx + ',' + z.zy) ? 'Mégakube de Dolmen : révèle les zones des alentours' : '';
+		// forum permanent (mégakube de Forum) : un bouton, dans un autre onglet (la partie est sauvegardée : la page relit la position)
+		const forum = g.zoneForums && g.zoneForums.has(z.zx + ',' + z.zy)
+			? `<div class="zforum"><a class="button" href="forum?zx=${z.zx}&zy=${z.zy}" target="_blank" rel="noopener" title="Forum de la zone">Forum</a></div>` : '';
 		const rentTime = left => `${Math.floor(left / 86400)}j ${Math.floor(left / 3600) % 24}h ${Math.floor(left / 60) % 60}min ${String(left % 60).padStart(2, '0')}s`;
-		const key = z.zx + ',' + z.zy + (rent ? ':' + JSON.stringify([rent.name, rent.owner, rent.ownerId, rent.desc, rent.rights]) : '');
+		const key = z.zx + ',' + z.zy + (rent ? ':' + JSON.stringify([rent.name, rent.owner, rent.ownerId, rent.desc, rent.rights]) : '') + (mega ? ':mega' : '') + (forum ? ':forum' : '');
 		// même zone, même location : seul le temps restant change, chaque seconde. Le reste du cadre n'est pas réécrit, sinon
 		// un clic sur un lien (pseudo, Gérer) se perdait quand le cadre changeait entre l'appui et le relâchement.
 		if (key === this.zoneKey) {
@@ -304,11 +309,13 @@ export class UI {
 				<div class="name">${esc(rent.name || 'Sans nom')}</div>
 				<div class="user">Louée par ${who}</div>
 				${sees ? `<div class="timer">${time}</div>` : ''}
+				${mega ? `<div class="user">${mega}</div>` : ''}
+				${forum}
 				${rent.desc ? `<div class="desc">${withSmileys(rent.desc)}</div>` : ''}`;
-			more = `<b>${esc(rent.name || 'Sans nom')}</b><br>Louée par ${who}${sees ? `<br><span class="timer">${time}</span>` : ''}<br><br><i>${withSmileys(rent.desc || '')}</i>`;
+			more = `<b>${esc(rent.name || 'Sans nom')}</b><br>Louée par ${who}${sees ? `<br><span class="timer">${time}</span>` : ''}${mega ? `<br>${mega}` : ''}${forum || '<br>'}<br><i>${withSmileys(rent.desc || '')}</i>`;
 		} else {
 			html += `<div class="pos">${pos} <a class="button rent" href="louer?zx=${z.zx}&zy=${z.zy}" target="_blank" rel="noopener">Louer</a></div>
-				<div class="desc">Non habitée</div>`;
+				<div class="desc">Non habitée</div>${mega ? `<div class="user">${mega}</div>` : ''}${forum}`;
 		}
 		if (more) html += `<div class="more"><a class="button" href="#">+</a></div>`;
 		this.info.innerHTML = html + '</div>';

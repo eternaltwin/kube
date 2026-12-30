@@ -239,9 +239,9 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	const { img, meta } = await atlasReq;
 	const blocks = buildBlockTable(meta);
 	const list = document.getElementById('kubes');
-	// le Coffre et le Dolmen ne se ramassent pas (ils s'activent) : hors collection, cités en dessous
+	// le Coffre (il s'ouvre) et le Dolmen (zone louée seulement) : hors collection, cités en dessous
 	document.getElementById('count').textContent = `(${collected(s.found).length} / ${COLLECTION})`;
-	document.getElementById('kubenote').textContent = `Le ${NOT_COLLECTABLE.map(id => blocks[id] && blocks[id].label).reverse().join(' et le ')} ne se ramassent pas : ils ne comptent pas dans la collection.`;
+	document.getElementById('kubenote').textContent = `Le ${NOT_COLLECTABLE.map(id => blocks[id] && blocks[id].label).reverse().join(' et le ')} ne comptent pas dans la collection.`;
 	for (const b of blocks.filter(Boolean).sort((x, y) => kubeRank(x.id) - kubeRank(y.id))) {   // Super Ressort après le Ressort
 		if (NOT_COLLECTABLE.includes(b.id)) continue;
 		const known = s.found.includes(b.id);

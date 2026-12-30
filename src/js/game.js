@@ -1,6 +1,6 @@
 // Boucle de jeu — portage de Kube.hx (Motion Twin, CC BY-NC-SA 4.0)
 // Les règles absentes du code client (serveur non publié) suivent Twinpedia : twin.tithom.fr/muxxu/kube
-import { B, SOILS, buildBlockTable, K_INVISIBLE } from './blocks.js';
+import { B, SOILS, buildBlockTable, K_INVISIBLE, DOLMEN_BAG, kubeMax } from './blocks.js';
 import { ZSIZE, Perlin, KIND_LABELS } from './worldgen.js';
 import { ZoneStore } from './zones.js';
 import { VIS_PAD, GLASS_BONUS } from './vision.js';
@@ -37,13 +37,19 @@ const TEXTS = {
 	cant_put_on_water: 'Vous ne pouvez pas poser de kube directement sur l\'eau.',
 	fixed_block: 'Vous ne pouvez pas poser un kube par dessus un kube béton.',
 	take_fixed_block: 'Les kubes béton ne peuvent être pris que dans une zone louée.',
-	take_dolmen: 'Les dolmens sont inamovibles et éternels.',
+	take_dolmen: 'Les Dolmens ne se ramassent que dans une zone louée.',
+	bag_dolmen: `Vous ne pouvez pas transporter plus de ${DOLMEN_BAG} kubes Dolmen à la fois.`,
+	put_dolmen: 'Un Dolmen ne se pose que dans une zone louée.',
+	mega_dolmen: 'Mégakube de Dolmen ! Quiconque entre dans cette zone découvre désormais les zones des alentours.',
+	mega_near: 'Un mégakube de Dolmen révèle déjà la région : plus de mégakube de Sombre ni de Dolmen ici.',
 	cant_teleport: 'Aucun téléporteur libre n\'est aligné avec celui-ci.',
 	drown: 'Vous vous retrouvez à nouveau sur terre, vous vous êtes noyé, ou ce n\'était qu\'un rêve ??',
 	lava: 'Vous vous retrouvez à nouveau sur terre... La lave, ça brûle ! Ou ce n\'était qu\'un mauvais rêve ??',
 	loading: 'Chargement du Monde...',
+	mega_enter: 'Un mégakube de Dolmen veille ici : les zones des alentours apparaissent sur votre carte !',
 	dolmen_new: 'Vous touchez le Dolmen : les zones des alentours apparaissent sur votre carte !',
 	dolmen_old: 'Toucher ce Dolmen ne vous sera pas utile : vous avez déjà découvert les zones des alentours !',
+	mega_forum: 'Mégakube de Forum ! Cette zone a désormais un forum permanent : le bouton « Forum » est dans sa description.',
 	cant_edit_zone: 'Cette zone est louée par un autre joueur : vous ne pouvez pas la modifier.',
 	beton_place: 'Un kube béton ne peut être posé que collé à un autre kube béton.',
 	beton_public: 'On ne peut pas poser de kube béton dans une zone publique.',
@@ -52,7 +58,7 @@ const TEXTS = {
 };
 // exil (mégakube de 27 Téléports) : au plus à 500 zones, sur chaque coordonnée, d'une zone louée ou publique (EXILE_REACH, server/game/constants.mjs)
 const EXILE_REACH = 500;
-const DOLMEN_DEL_ENERGY = 10;   // énergie pour supprimer un Dolmen en doublon (même valeur que dans server/controllers/game.mjs)
+const DOLMEN_MIN = 3;           // Dolmens l'un sur l'autre pour révéler la carte (même valeur que dans server/controllers/game.mjs)
 const HOLD_SKIP = new Set([B.BChest, B.BDolmen, B.BMessage]);   // jamais pris / ouverts en continu (voir HOLD_DELAY)
 
 // textes du tutoriel (les trois premiers sont ceux du jeu, relevés sur une vidéo de 2011)
@@ -74,6 +80,7 @@ const CHEST_LOOT = [
 // mégakubes : 27 kubes identiques en 3x3x3 (Twinpedia, « Les mégakubes »)
 const MEGAKUBES = new Map([
 	[B.BDolpart, [B.BDolmen, 3]],
+	[B.BDolmen, [0, 0]],   // rien n'est posé : la zone révèle ses alentours (table dolmen_megas du serveur)
 	[B.BAmethyste, [B.BFog, 3]],
 	[B.BGold, [B.BLight, 3]],
 	[B.BEmeraude, [B.BShade, 3]],
@@ -84,6 +91,7 @@ const MEGAKUBES = new Map([
 	[B.BTeleport, null],
 	[B.BCrate, [B.BMTwin, 1]],
 	[B.BMulticol, [B.BMTwin, 1]],
+	[B.BMessage, [0, 0]],   // rien n'est posé : la zone gagne un forum permanent
 	[B.BJump, [B.BSuperJump, 3]],   // ajout (2026-12-18, idée d'un joueur) : 3 Super Ressorts, qui sautent deux fois plus haut
 ]);
 
@@ -176,6 +184,16 @@ export class Game {
 		// balise GPS : [{ pseudo, x, y }] des amis réciproques (centre de leur kube), flèches vertes sur la mini-carte (ui.js)
 		this.gpsFriends = [];
 		this.store.onGps = l => { this.gpsFriends = l.map(([, pseudo, x, y]) => ({ pseudo, x: x + 0.5, y: y + 0.5 })); };
+		// zones d'un mégakube de Dolmen connues (« zx,zy ») : en ligne, le serveur le dit en y entrant (onMega) ; en solo, la sauvegarde
+		this.megaZones = new Set(net.logged || this.museum ? [] : this.state.dolmenMegas || []);
+		this.store.onMega = m => {
+			this.megaZones.add(m.z.join(','));
+			if (m.discovered) this.state.discovered = m.discovered;
+			if (m.added) this.ui.notice(TEXTS.mega_enter);
+		};
+		// zones au forum permanent connues (« zx,zy ») : en ligne, le serveur le dit quand on y est ; en solo, la sauvegarde
+		this.zoneForums = new Set(net.logged || this.museum ? [] : this.state.zoneForums || []);
+		this.store.onForum = z => this.zoneForums.add(z.join(','));
 		this.store.pollExtra = () => {
 			if (!this.ready) return {};
 			const extra = { pos: [this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU], hide: this.hiddenToOthers() ? 1 : 0 };
@@ -400,6 +418,7 @@ export class Game {
 		this.store.onRefused = reasons => {
 			if (reasons.includes('energie')) { this.state.power = 0; this.noEnergy(); }
 			else if (reasons.includes('zone')) this.ui.warning(TEXTS.cant_edit_zone);
+			else if (reasons.includes('dolmen')) this.ui.warning('Les Dolmens ne se ramassent et ne se posent que dans une zone louée.');
 			else if (reasons.includes('cadence')) this.ui.warning("Doucement ! Trop de kubes d'un coup, attendez quelques secondes.");
 			else this.ui.warning('Action refusée par le serveur.');
 		};
@@ -1304,14 +1323,16 @@ export class Game {
 			if (!block) return;
 			this.tutoEvent('touch', block);
 			switch (block) {
-				case B.BDolmen:
+				case B.BDolmen: {
 					if (this.isDown('ShiftLeft', 'ShiftRight') || long) {
 						// admin : Maj + clic (tactile : appui long) enlève le Dolmen kube par kube, partout, au lieu de le toucher
 						if (net.me && net.me.admin) break;
-						// joueur : dans une zone louée, Maj + clic supprime un Dolmen en doublon (ses 3 kubes), confirmé par un 2e Maj + clic
-						this.deleteDolmen(s.x, s.y, s.z); return;
+						// joueur : dans une zone louée, Maj + clic ramasse le kube Dolmen, le dernier de la zone aussi
+						if (!this.dolmenZone(this.zoneOf(s.x, s.y))) { this.ui.warning(TEXTS.take_dolmen); return; }
+						break;
 					}
 					this.touchDolmen(s.x, s.y, s.z); return;
+				}
 				case B.BMessage:
 					// le kube Forum ouvre le forum de sa zone ; on ne le prend qu'avec Maj + clic (tactile : appui long)
 					if (!this.isDown('ShiftLeft', 'ShiftRight') && !long) { this.openForum(s.x, s.y); return; }
@@ -1336,7 +1357,7 @@ export class Game {
 				}
 			}
 			// Dolmen enlevé par un admin : il disparaît, il ne va pas dans le sac
-			if (block !== B.BDolmen && !this.updateInventory(block, 1)) { this.ui.warning(TEXTS.inv_full); return; }
+			if (!(block === B.BDolmen && net.me && net.me.admin) && !this.updateInventory(block, 1)) { this.ui.warning(block === B.BDolmen ? TEXTS.bag_dolmen : TEXTS.inv_full); return; }
 			st.stats.taken++;
 			if (block !== B.BDolmen && !st.found.includes(block)) st.found.push(block);
 		} else {
@@ -1353,6 +1374,8 @@ export class Game {
 				}
 			// zone publique : on n'y pose pas de béton (on ne l'y prend pas non plus : seulement dans une zone louée) ; les admins, si
 			if (build === B.BFixed && !admin && isPublicZone(zs.zx, zs.zy)) { this.ui.warning(TEXTS.beton_public); return; }
+			// Dolmen ramassé : ne se repose que là où il pourra être repris ; les admins, partout
+			if (build === B.BDolmen && !admin && !this.dolmenZone(zs)) { this.ui.warning(TEXTS.put_dolmen); return; }
 			// kube béton : seulement collé à un autre kube béton, dans une zone louée aussi (Kube.hx) ; les admins, partout
 			if (build === B.BFixed && !(net.me && net.me.admin)
 				&& ![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => this.get(s.x + dx, s.y + dy, s.z + dz) === B.BFixed)) {
@@ -1418,7 +1441,7 @@ export class Game {
 
 	updateInventory(id, count, force) {
 		const inv = this.state.inv;
-		const max = this.invMax();
+		const max = kubeMax(id, this.invMax());
 		let k = inv[id];
 		if (k === undefined) k = 0;
 		if (count < 0 && k <= 0) return false;
@@ -1462,8 +1485,20 @@ export class Game {
 		this.state.stats.chests++;
 	}
 
+	// zone où un Dolmen se ramasse et se repose : louée, jamais publique (le serveur vérifie aussi)
+	dolmenZone(z) { return !!this.rentalOf(z.zx, z.zy) && !isPublicZone(z.zx, z.zy); }
+
 	touchDolmen(x, y, z) {
 		const st = this.state;
+		// un groupe d'au moins DOLMEN_MIN Dolmens l'un sur l'autre (le serveur vérifie aussi)
+		let n = 1;
+		for (let k = z - 1; k > 0 && this.get(x, y, k) === B.BDolmen; k--) n++;
+		for (let k = z + 1; k < ZSIZE && this.get(x, y, k) === B.BDolmen; k++) n++;
+		if (n < DOLMEN_MIN) {
+			this.ui.warning(`Il faut au moins ${DOLMEN_MIN} Dolmens l'un sur l'autre pour révéler la carte.`
+				+ (this.dolmenZone(this.zoneOf(x, y)) ? `\n${this.touchMode ? 'Appui long' : 'Maj + clic'} pour le ramasser.` : ''));
+			return;
+		}
 		// en ligne : le serveur vérifie le Dolmen et tient la liste des zones découvertes (la carte du site ne montre qu'elles)
 		if (net.logged) {
 			api('dolmen', { x, y, z, play: net.play, pos: [this.px, this.py, this.pz] }).then(r => {
@@ -1474,55 +1509,27 @@ export class Game {
 			}, e => this.ui.warning(e.message));
 			return;
 		}
-		const c = this.zoneOf(x, y);
+		const c = this.zoneOf(x, y), added = this.discoverAround(c.zx, c.zy);
+		this.ui[added ? 'notice' : 'warning'](added ? TEXTS.dolmen_new : TEXTS.dolmen_old);
+	}
+	// solo : les 5 x 5 zones autour deviennent connues ; renvoie le nombre de nouvelles
+	discoverAround(zx, zy) {
+		const st = this.state;
 		let added = 0;
 		for (let dx = -2; dx <= 2; dx++)
 			for (let dy = -2; dy <= 2; dy++) {
-				const k = (c.zx + dx) + ',' + (c.zy + dy);
+				const k = (zx + dx) + ',' + (zy + dy);
 				if (!st.discovered.includes(k)) { st.discovered.push(k); added++; }
 			}
-		this.ui[added ? 'notice' : 'warning'](added ? TEXTS.dolmen_new : TEXTS.dolmen_old);
+		return added;
 	}
-
-	// Dolmen en doublon supprimé (Maj + clic, tactile : appui long) : seulement en ligne, dans une zone louée où l'on peut construire,
-	// s'il y a un autre Dolmen dans la même zone ; coûte DOLMEN_DEL_ENERGY d'énergie ; toute la tour disparaît (rien dans
-	// le sac). Le serveur vérifie tout (action dolmen_del, server/controllers/game.mjs) : à blanc (dry) au 1er Maj + clic, qui annonce
-	// qu'il faut confirmer ; le 2e Maj + clic sur le même Dolmen (10 s au plus) le supprime.
-	deleteDolmen(x, y, z) {
-		if (!net.logged) { this.ui.warning(TEXTS.take_dolmen); return; }
-		const zs = this.zoneOf(x, y);
-		if (!this.rentalOf(zs.zx, zs.zy)) { this.ui.warning('On ne peut supprimer un Dolmen en doublon que dans une zone louée.'); return; }
-		if (!this.zoneAllows(zs.zx, zs.zy, true) || !this.zoneAllows(zs.zx, zs.zy, false)) { this.ui.warning(TEXTS.cant_edit_zone); return; }
-		const cost = DOLMEN_DEL_ENERGY * this.BLOCK_POWER;
-		if (this.power < cost - 1e-6) { this.ui.warning(`Pas assez d'énergie : il en faut ${DOLMEN_DEL_ENERGY} pour supprimer un Dolmen.`); return; }
-		if (this._dolmenDel) return;
-		// inf : option admin « Énergie illimitée » (le serveur ne l'écoute que pour un admin)
-		const data = () => ({ x, y, z, pos: [this.px, this.py, this.pz], ...(this.state.infinite ? { inf: 1 } : {}) });
-		// 2e Maj + clic sur le même Dolmen, dans les 10 secondes : la suppression est confirmée
-		const p = this._dolmenAsk;
-		this._dolmenAsk = null;
-		if (p && p.x === x && p.y === y && performance.now() - p.at < 10000) {
-			this._dolmenDel = true;
-			const cells = [];
-			for (let k = p.z0; k <= p.z1; k++) cells.push([x, y, k, 0]);
-			this.store.megakube('dolmen_del', data(), cells).then(res => {
-				if (!this.state.infinite) this.state.power = Math.max(0, this.state.power - cost);
-				if (res && res.energy !== undefined && this.store.onEnergy) this.store.onEnergy(res.energy);
-				this.lastBlock = null;
-				this.ui.notice('Dolmen supprimé.');
-			}, e => {
-				for (const [cx, cy, cz] of cells) this.store.setRemote(cx, cy, cz, B.BDolmen);
-				this.ui.warning(e.message);
-			}).finally(() => { this._dolmenDel = false; });
-			return;
-		}
-		// 1er Maj + clic : le serveur vérifie à blanc (dry), puis le jeu annonce qu'il faut confirmer
-		this._dolmenDel = true;
-		api('dolmen_del', { ...data(), dry: 1, play: net.play }).then(r => {
-			this._dolmenAsk = { x, y, z0: r.z0, z1: r.z1, at: performance.now() };
-			// message court (le cadre est petit), dans sa propre couleur : une question, pas une erreur
-			this.ui.ask(`${this.touchMode ? 'Appui long' : 'Maj + clic'} encore pour supprimer ce Dolmen (−${DOLMEN_DEL_ENERGY} énergie)`);
-		}, e => this.ui.warning(e.message)).finally(() => { this._dolmenDel = false; });
+	// solo : entrer dans la zone d'un mégakube de Dolmen (en ligne : le serveur, réponse du polling, onMega)
+	enterMega() {
+		if (net.logged || !this.megaZones.size) return;
+		const z = this.zoneOf(this.px, this.py), k = z.zx + ',' + z.zy;
+		if (k === this._megaIn) return;
+		this._megaIn = k;
+		if (this.megaZones.has(k) && this.discoverAround(z.zx, z.zy)) this.ui.notice(TEXTS.mega_enter);
 	}
 
 	// mégakube : 27 kubes identiques en 3x3x3 se transmutent ; le résultat apparaît sur la colonne centrale
@@ -1538,10 +1545,20 @@ export class Game {
 					if (!full) continue;
 					const res = MEGAKUBES.get(id);
 					// pas de Dolmen dans une zone publique (zone de départ) ; les admins, si (le serveur refuse aussi : action mk)
-					if (res && res[0] === B.BDolmen && !(net.me && net.me.admin)) {
+					if (((res && res[0] === B.BDolmen) || id === B.BDolmen) && !(net.me && net.me.admin)) {
 						const zz = this.zoneOf(ox + 1, oy + 1);
 						if (isPublicZone(zz.zx, zz.zy)) { this.ui.warning('Pas de Dolmen dans une zone publique.'); return; }
 					}
+					// ni de mégakube de Sombre ou de Dolmen dans les 5 x 5 zones autour d'un mégakube de Dolmen (en ligne : le serveur le dit)
+					const megaZ = this.zoneOf(ox + 1, oy + 1);
+					if (!net.logged && (id === B.BDolmen || id === B.BDolpart)
+						&& [...this.megaZones].some(k => { const [x, y] = k.split(',').map(Number); return Math.abs(x - megaZ.zx) <= 2 && Math.abs(y - megaZ.zy) <= 2; })) {
+						this.ui.warning(TEXTS.mega_near); return;
+					}
+					if (!net.logged && id === B.BDolmen && !this.dolmenZone(megaZ)) { this.ui.warning('Un mégakube de Dolmen ne se fabrique que dans une zone louée.'); return; }
+					const fk = megaZ.zx + ',' + megaZ.zy;   // mégakube de Forum : une seule fois par zone
+					if (id === B.BMessage && isPublicZone(megaZ.zx, megaZ.zy)) { this.ui.warning('Pas de forum permanent dans une zone publique.'); return; }
+					if (id === B.BMessage && this.zoneForums.has(fk)) { this.ui.warning('Cette zone a déjà un forum permanent.'); return; }
 					const cube = [];
 					for (let i = 0; i < 27; i++) cube.push([ox + i % 3, oy + ((i / 3) | 0) % 3, oz + ((i / 9) | 0)]);
 					// en ligne, le serveur refait la transformation lui-même (anti-triche) ; s'il refuse, tout revient comme avant
@@ -1582,12 +1599,21 @@ export class Game {
 						const cells = cube.map(c => [...c, 0]);
 						for (let k = 0; k < res[1]; k++) cells.push([ox + 1, oy + 1, oz + k, res[0]]);
 						online('mk', { x: ox, y: oy, z: oz, id, pos: [this.px, this.py, this.pz] }, cells).then(r => {
+							if (r && r.mega) { this.store.onMega(r.mega); this.ui.notice(TEXTS.mega_dolmen); }
+							if (r && r.forum) { this.store.onForum(r.forum); this.ui.notice(TEXTS.mega_forum); }
 							// Dolmen posé dans une zone sans Dolmen : jetons
 							if (r && r.won) { applySync({ tokens: r.tokens }); this.ui.notice(`Premier Dolmen de la région : +${r.won} jeton${r.won > 1 ? 's' : ''} !`); }
 						}, () => { });
 					} else {
 						for (const [cx, cy, cz] of cube) this.store.set(cx, cy, cz, 0);
 						for (let k = 0; k < res[1]; k++) this.store.set(ox + 1, oy + 1, oz + k, res[0]);
+						if (id === B.BDolmen) {
+							this.megaZones.add(megaZ.zx + ',' + megaZ.zy);
+							this.state.dolmenMegas = [...this.megaZones];
+							this._megaIn = null;   // découverte aussi par celui qui y est déjà
+							this.ui.notice(TEXTS.mega_dolmen);
+						}
+						if (id === B.BMessage) { this.zoneForums.add(fk); this.state.zoneForums = [...this.zoneForums]; this.ui.notice(TEXTS.mega_forum); }
 					}
 					this.state.stats.megakubes++;
 					this.lastBlock = null;
@@ -1814,6 +1840,7 @@ export class Game {
 		if (!this.flying) this.state.stats.distance += moved / Math.max(1, this.state.walkSpeed || 1);
 		const far = Math.max(Math.abs(this.px), Math.abs(this.py));   // record d'éloignement : le plus loin du centre du monde en x ou en y
 		if (far > this.state.stats.farthest) this.state.stats.farthest = far;
+		this.enterMega();
 		if (this.walking || this.pushPower === old || moved > speed * dt * 0.5) this.pushPower = 0;
 	}
 

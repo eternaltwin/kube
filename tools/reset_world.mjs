@@ -35,6 +35,8 @@ await run(async () => {
 		await db.begin();
 		await db.q('DELETE FROM world_edits');
 		await db.q('DELETE FROM edit_log');
+		for (const t of ['dolmen_moved', 'dolmen_megas', 'dolmen_mega_seen']) await db.q(`DELETE FROM ${t}`);
+		await db.q('DELETE FROM zone_forums');   // les kubes Forum étaient dans l'ancien monde
 		for (const p of players) {
 			const s0 = jdec(p.state, {}), s = isObj(s0) && !Array.isArray(s0) ? s0 : {};
 			for (const k of ['px', 'py', 'pz', 'dayStart', 'discovered']) delete s[k];

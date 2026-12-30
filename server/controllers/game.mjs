@@ -2,12 +2,13 @@
 import crypto from 'node:crypto';
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, jencDb, int, float, bool, empty, isObj, isNumeric, obj, vals, looseEq, round, time, ymd, tsSec, parisDay, parisTz } from '../core/values.mjs';
-import { POWER, B_WATER, B_CHEST, B_LAVA, B_DOLMEN, B_FIXED, B_TELEPORT, REACH, UNDO_REACH, RATE_MAX, ENERGY_SLACK, TP_CHAIN, MEGAKUBES, SWIM_MAX } from '../game/constants.mjs';
+import { POWER, B_WATER, B_CHEST, B_LAVA, B_DOLMEN, B_FIXED, B_MESSAGE, B_TELEPORT, REACH, UNDO_REACH, RATE_MAX, ENERGY_SLACK, TP_CHAIN, MEGAKUBES, SWIM_MAX } from '../game/constants.mjs';
 import { gameCfg, announceGet } from '../game/settings.mjs';
-import { activeRental, zoneAllows, rentalsFor, isPublicZone } from '../game/zones.mjs';
+import { activeRental, zoneAllows, rentalsFor, isPublicZone, zoneForum } from '../game/zones.mjs';
 import { worldBlock, worldBlocks, blockAt, blockNear, writeBlock, addrOf, forgetUndo } from '../game/world.mjs';
 import { visCenter, visRange } from '../game/vision.mjs';
 import { tileDist } from '../../src/js/vision.js';
+import { kubeMax } from '../../src/js/blocks.js';
 import {
 	playCheck, claimTake, claimSave, actPos, cheat, counters, energyCap, energyLeft, energyShown, energyPower, bagSize, invGet, invPut, invOut, foundGet,
 	discoveredGet, discoveredAdd, startAllowed, checkPosition, acCols, chestRoll, placeRule, itemsOf, moveSpeed, acExempt,
@@ -152,7 +153,7 @@ export async function poll(ctx) {
 	const withPos = isObj(input.pos);
 	const me = withPos ? await needMeLocked(ctx) : await needMe(ctx);   // position : une à la fois (compteurs anti-triche)
 	playCheck(me, input, withPos);   // position envoyée : seulement par la partie ouverte
-	let players = [], correct = null, center = null;
+	let players = [], correct = null, center = null, mega = null, forum = null;
 	const pos = withPos ? vals(input.pos) : null;
 	if (pos && pos.length >= 4) {
 		let [x, y, z] = pos.slice(0, 3).map(float);
@@ -184,6 +185,10 @@ export async function poll(ctx) {
 			vis_x = ?, vis_y = ?, vis_at = CURRENT_TIMESTAMP(3),
 			st_dist = st_dist + ?, st_tp = st_tp + ?, ${acSql} WHERE id = ?`, [idle, x, y, z, ang, hide, gfx, x, y, walk, tpn, ...acArgs, me.id]);
 		center = [x, y];
+		const fz = [Math.floor(x / 32), Math.floor(y / 32)];
+		mega = await megaEnter(ctx, me, ...fz);   // zone d'un mégakube de Dolmen
+		// zone au forum permanent : le jeu montre son bouton dans la description de la zone
+		if (await zoneForum(ctx, ...fz)) forum = fz;
 		// le relais n'affiche que près d'elle, et contrôle la vitesse avec v (realtime.mjs, speedOk)
 		if (!acExempt(me)) publish({ t: 'sp', pid: me.id, x: round(x, 2), y: round(y, 2), v: round(moveSpeed(me), 3), sm: SWIM_MAX * (bool(itemsOf(me).swimsuit) ? 2 : 1) });
 		// caché aux autres : un joueur ne voit alors personne non plus ; seul un admin (option « Invisible ») voit sans être vu
@@ -213,7 +218,7 @@ export async function poll(ctx) {
 	// 6e champ = 1 : révélation d'un filon (modification sans joueur)
 	const out = {
 		edits: res.map(r => [Number(r[0]), r[1], r[2], r[3], r[4], r[5] === null ? 1 : 0]), rev,
-		vis: center ? [round(center[0], 2), round(center[1], 2), range] : null, players, correct, energy: await energyShown(ctx, me),
+		vis: center ? [round(center[0], 2), round(center[1], 2), range] : null, players, correct, energy: await energyShown(ctx, me), ...(mega ? { mega } : {}), ...(forum ? { forum } : {}),
 	};
 	if (input.nf && !me.is_guest) out.nf = await notifCount(ctx, me);   // notifications (enveloppe, rappel en jeu), toutes les ~20 s
 	// balise GPS (Boussole niveau 4) : amis réciproques en train de jouer [id, pseudo, x, y], pour la mini-carte, toutes les ~10 s
@@ -241,7 +246,7 @@ export async function set(ctx) {
 	let undoRec = sess.get('undo') ?? null;   // dernière action annulable (touche U) : [case, kube d'avant, heure, kube mis]
 	let taken = 0, placed = 0, chests = 0, dry = false;
 	const inv = admin ? null : await invGet(ctx, me);
-	const bag = bagSize(me), cap = await energyCap(ctx, me);
+	const bag = bagSize(me), room = b => (inv[b] ?? 0) < kubeMax(b, bag), cap = await energyCap(ctx, me);
 	const chestCap = int((await gameCfg(ctx)).chests);
 	// admin : son énergie est comptée comme celle des autres, sauf avec l'option « Énergie illimitée » (envoyée par le jeu)
 	const adminInf = admin && !empty(input.inf);
@@ -317,19 +322,23 @@ export async function set(ctx) {
 				// la case a changé depuis (autre joueur...) : l'action ne peut plus être défaite, elle est oubliée (le clic suivant dans
 				// cette case est une action normale, pas une annulation refusée pendant le reste de la minute)
 				if (cur !== put) { refused.push([x, y, z, 'annulation']); undoRec = null; continue; }
-				if (put !== 0 && (inv[put] ?? 0) >= bag) { refused.push([x, y, z, 'sac']); continue; }
+				if (put !== 0 && !room(put)) { refused.push([x, y, z, 'sac']); continue; }
 				if (put === 0 && (inv[b] ?? 0) < 1) why = 'inventaire';   // kube pris (Eau comprise) puis annulé : il doit être rendu
 			} else if (chest) {
 				if (cur !== B_CHEST) why = 'kofre'; else b = chestRoll();   // le contenu du Coffre est tiré ici, pas par le jeu
 			} else if (b === 0) {
-				// l'Eau se prend, comme dans l'original (seuls le Coffre et le Dolmen s'activent au lieu d'être pris)
-				if (cur === 0 || cur === B_CHEST || cur === B_DOLMEN) why = 'prise';
-				else if ((inv[cur] ?? 0) >= bag) { refused.push([x, y, z, 'sac']); continue; }   // sac plein (décalage possible, pas une triche)
+				// l'Eau se prend, comme dans l'original (seul le Coffre s'ouvre au lieu d'être pris) ; le Dolmen, seulement dans une zone
+				// louée (refus sans note : la location a pu finir à l'instant)
+				if (cur === 0 || cur === B_CHEST) why = 'prise';
+				else if (cur === B_DOLMEN && !(await dolmenZone(ctx, zx, zy))) { refused.push([x, y, z, 'dolmen']); continue; }
+				else if (!room(cur)) { refused.push([x, y, z, 'sac']); continue; }   // sac plein (décalage possible, pas une triche)
 				else if (cur === B_FIXED && !(await activeRental(ctx, zx, zy))) why = 'beton';   // béton : ne se prend que dans une zone louée
 				else if (cur === B_LAVA && !bool(itemsOf(me).lava)) why = 'lave';   // lave sans Protection Kraft : le jeu fait mourir
 			} else {
 				if (cur !== 0 && cur !== B_WATER) why = 'occupe';
 				else if ((inv[b] ?? 0) < 1) why = 'inventaire';
+				// Dolmen ramassé : ne se repose que là où il pourra être repris
+				else if (b === B_DOLMEN && !(await dolmenZone(ctx, zx, zy))) { refused.push([x, y, z, 'dolmen']); continue; }
 				else if (b === B_FIXED && !admin && isPublicZone(zx, zy)) why = 'beton';   // pas de béton posé dans une zone publique
 				else why = await placeRule(ctx, x, y, z, b, { rented: !!(await activeRental(ctx, zx, zy)), admin });   // collé à un kube, règles du béton (comme Game.click)
 			}
@@ -384,6 +393,7 @@ export async function set(ctx) {
 			else { me.energy_used++; undoRec = [key, await worldBlock(ctx, x, y, z), time(), b]; }
 		}
 		await writeBlock(ctx, me, x, y, z, b);
+		if (b === B_DOLMEN || cur === B_DOLMEN) await ctx.db.q('INSERT INTO dolmen_moved (x, y) VALUES (?, ?) ON CONFLICT DO NOTHING', [x, y]);
 		// Coffre ouvert : la dernière action dans cette case (sa pose) ne peut plus être annulée. Sinon, dans la minute, prendre le
 		// kube sorti du Coffre (la case revient vide, comme avant la pose) était pris pour une annulation de la pose, et refusé.
 		if (chest && undoRec && undoRec[0] === `${x},${y},${z}`) undoRec = null;
@@ -413,6 +423,21 @@ export async function set(ctx) {
 }
 
 const DOLMEN_PUBLIC = 'Pas de Dolmen dans une zone publique.';   // même texte dans src/js/game.js (checkMegakube)
+// Dolmen ramassé ou reposé à la main : zone louée seulement (le droit de prendre ou de poser est vérifié à part, zoneAllows)
+const dolmenZone = async (ctx, zx, zy) => !isPublicZone(zx, zy) && !!(await activeRental(ctx, zx, zy));
+// Mégakube de Dolmen : la zone révèle les 5 x 5 zones autour d'elle à quiconque y entre. Dans ces mêmes 5 x 5 zones, plus de
+// mégakube de Sombre ni de Dolmen, pour personne : ils ne révéleraient presque rien de plus.
+const megaNear = async (ctx, zx, zy) => !!(await ctx.db.val('SELECT 1 FROM dolmen_megas WHERE zx BETWEEN ? AND ? AND zy BETWEEN ? AND ? LIMIT 1',
+	[zx - 2, zx + 2, zy - 2, zy + 2]));
+// position acceptée par le serveur (poll) dans une de ces zones : null, ou { z: [zx, zy] }, avec added et discovered à la première
+// entrée du joueur. Mêmes effets qu'un Dolmen touché, sans jetons.
+async function megaEnter(ctx, me, zx, zy) {
+	if (!(await ctx.db.val('SELECT 1 FROM dolmen_megas WHERE zx = ? AND zy = ?', [zx, zy]))) return null;
+	const r = await ctx.db.q('INSERT INTO dolmen_mega_seen (player_id, zx, zy) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [me.id, zx, zy]);
+	if (!r.rowCount) return { z: [zx, zy] };
+	const added = await discoveredAdd(ctx, me, zx, zy);
+	return { z: [zx, zy], added, discovered: discoveredGet(me) };
+}
 // ============================================================ mégakube : 27 kubes identiques en 3 x 3 x 3, transformés par le serveur
 export async function mk(ctx) {
 	const me = await needMeLocked(ctx);
@@ -438,13 +463,29 @@ export async function mk(ctx) {
 	for (const b of (await worldBlocks(ctx, cells)).values()) if (b !== id) fail('Mégakube incomplet.');
 	const [res, n] = MEGAKUBES[id];
 	// pas de Dolmen dans une zone publique (zone de départ) ; les admins, si. Rien n'est changé : les 27 kubes restent.
-	if (res === B_DOLMEN && !me.is_admin && isPublicZone(Math.floor((ox + 1) / 32), Math.floor((oy + 1) / 32))) fail(DOLMEN_PUBLIC);
+	const mzx = Math.floor((ox + 1) / 32), mzy = Math.floor((oy + 1) / 32), mega = id === B_DOLMEN;   // zone du kube du milieu
+	if ((mega || res === B_DOLMEN) && !me.is_admin && isPublicZone(mzx, mzy)) fail(DOLMEN_PUBLIC);
+	if ((mega || res === B_DOLMEN) && await megaNear(ctx, mzx, mzy)) fail('Un mégakube de Dolmen révèle déjà la région : plus de mégakube de Sombre ni de Dolmen ici.');
+	if (mega && !(await activeRental(ctx, mzx, mzy))) fail('Un mégakube de Dolmen ne se fabrique que dans une zone louée.');
+	// mégakube de Forum : un forum permanent pour la zone du kube du milieu, une seule fois ; jamais dans une zone publique. Refusé avant
+	// de toucher au monde : les 27 kubes restent.
+	const forum = id === B_MESSAGE ? [mzx, mzy] : null;
+	if (forum && isPublicZone(...forum)) fail('Pas de forum permanent dans une zone publique.');
+	if (forum && await zoneForum(ctx, ...forum)) fail('Cette zone a déjà un forum permanent.');
 	for (const [x, y, z] of cells) await writeBlock(ctx, me, x, y, z, 0);
 	forgetUndo(await ctx.session(), cells);
 	// Dolmen posé là où aucun autre ne révèle déjà la carte (5 x 5 zones autour) : des jetons, regardé avant de le poser
-	const won = res === B_DOLMEN && !(await dolmenNear(ctx, ox + 1, oy + 1)) ? int((await gameCfg(ctx)).dolmen_mk) : 0;
+	const won = res === B_DOLMEN && !(await dolmenNear(ctx, ox + 1, oy + 1)) && !(await dolmenMovedNear(ctx, mzx, mzy)) ? int((await gameCfg(ctx)).dolmen_mk) : 0;
 	for (let k = 0; k < n; k++) await writeBlock(ctx, me, ox + 1, oy + 1, oz + k, res);
 	await ctx.db.q('UPDATE players SET mk_day = mk_day + 1, mk_total = mk_total + 1 WHERE id = ?', [me.id]);
+	if (mega) {
+		await ctx.db.q('INSERT INTO dolmen_megas (zx, zy) VALUES (?, ?)', [mzx, mzy]);
+		return { ok: true, mega: await megaEnter(ctx, me, mzx, mzy) };   // celui qui l'a fabriqué la découvre tout de suite
+	}
+	if (forum) {
+		await ctx.db.q('INSERT INTO zone_forums (zx, zy) VALUES (?, ?)', forum);
+		return { ok: true, forum };
+	}
 	if (won > 0) {
 		await addTokensDaily(ctx, me.id, won, 'Dolmens posés dans une zone vierge');
 		return { ok: true, won, tokens: int(await ctx.db.val('SELECT tokens FROM players WHERE id = ?', [me.id])) };
@@ -464,50 +505,24 @@ async function dolmenNear(ctx, x, y, skip = false, r = 2) {
 	});
 }
 
-// ============================================================ Dolmen en doublon supprimé (Maj + clic dans une zone louée)
-// Règles : zone louée où le joueur peut poser et prendre ; un autre Dolmen dans la même zone (32 x 32 ; autre colonne ou empilé) ; 10 d'énergie ; le Dolmen touché (3 kubes) disparaît,
-// rien ne va dans le sac. dry : vérifie seulement (le jeu demande ensuite confirmation).
-const DOLMEN_DEL_ENERGY = 10;   // même valeur que DOLMEN_DEL_ENERGY dans src/js/game.js
-export async function dolmenDel(ctx) {
-	const me = await needMeLocked(ctx);
-	playCheck(me, ctx.in, true);
-	const dry = !empty(ctx.in.dry);
-	if (!dry) await lockWorld(ctx);
-	await counters(ctx, me);
-	const x = ctx.int('x'), y = ctx.int('y'), z = ctx.int('z');
-	// la distance avant de lire la case (comme l'action dolmen : pas de sondage de la carte)
-	const c = await actPos(ctx, me, ctx.in);
-	if (z < 1 || z > 31 || (!me.is_admin && (!c || Math.hypot(x + 0.5 - c[0], y + 0.5 - c[1]) > 12))) fail('Dolmen trop loin.');
-	const zx = Math.floor(x / 32), zy = Math.floor(y / 32);
-	if (!(await activeRental(ctx, zx, zy))) fail('On ne peut supprimer un Dolmen que dans une zone louée.');
-	if (!(await zoneAllows(ctx, me, zx, zy, true)) || !(await zoneAllows(ctx, me, zx, zy, false))) fail('Zone louée par un autre joueur : vous n\'avez pas le droit d\'y construire.');
-	// les kubes Dolmen qui se suivent dans la colonne, au-dessus et en dessous de la case touchée
+// un Dolmen a-t-il été ramassé ou reposé à la main dans les 5 x 5 zones autour (zx, zy) ?
+const dolmenMovedNear = async (ctx, zx, zy) => !!(await ctx.db.val('SELECT 1 FROM dolmen_moved WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? LIMIT 1',
+	[(zx - 2) * 32, (zx + 3) * 32 - 1, (zy - 2) * 32, (zy + 3) * 32 - 1]));
+// kubes Dolmen qui se suivent dans la colonne x, y, autour de la hauteur z : [du plus bas, au plus haut], null s'il n'y en a pas en z
+async function dolmenRun(ctx, x, y, z) {
 	const col = [];
 	for (let k = 1; k <= 31; k++) col.push([x, y, k]);
 	const w = await worldBlocks(ctx, col), at = k => w.get(`${x},${y},${k}`);
-	if (at(z) !== B_DOLMEN) fail('Il n\'y a pas de Dolmen ici.');
-	// un Dolmen fait toujours 3 kubes (mégakube de Sombre) : une colonne de 6, 9... kubes, ce sont des Dolmens posés les uns sur les
-	// autres. La colonne est découpée par 3 depuis le bas ; seul le Dolmen de la case touchée est supprimé (s'il lui manque des kubes,
-	// on enlève ce qui reste de lui : il ne reste jamais de kube seul)
+	if (at(z) !== B_DOLMEN) return null;
 	let b0 = z, b1 = z;
 	while (b0 > 1 && at(b0 - 1) === B_DOLMEN) b0--;
 	while (b1 < 31 && at(b1 + 1) === B_DOLMEN) b1++;
-	const z0 = b0 + Math.floor((z - b0) / 3) * 3, z1 = Math.min(z0 + 2, b1);
-	// en doublon : un autre Dolmen dans la même zone, empilé sur la même colonne ou dans une autre
-	if (b1 - b0 <= z1 - z0 && !(await dolmenNear(ctx, x, y, true, 0))) fail('Ce Dolmen n\'est pas en doublon : aucun autre Dolmen dans cette zone.');
-	const inf = me.is_admin && !empty(ctx.in.inf);
-	if (!inf && (await energyLeft(ctx, me)) < DOLMEN_DEL_ENERGY) fail(`Pas assez d'énergie : il en faut ${DOLMEN_DEL_ENERGY} pour supprimer un Dolmen.`);
-	const n = z1 - z0 + 1;
-	if (dry) return { ok: true, n, z0, z1, cost: DOLMEN_DEL_ENERGY };
-	for (let k = z0; k <= z1; k++) await writeBlock(ctx, me, x, y, k, 0);
-	if (!inf) await ctx.db.q('UPDATE players SET energy_used = energy_used + ? WHERE id = ?', [DOLMEN_DEL_ENERGY, me.id]);
-	// un Dolmen reposé plus tard au même endroit sera un nouveau Dolmen (jetons du premier contact)
-	await ctx.db.q('DELETE FROM dolmen_touched WHERE x = ? AND y = ?', [x, y]);
-	me.energy_used = int(me.energy_used) + (inf ? 0 : DOLMEN_DEL_ENERGY);
-	return { ok: true, n, z0, z1, energy: inf ? await energyCap(ctx, me) : await energyLeft(ctx, me) };
+	return [b0, b1];
 }
 
 // ============================================================ Dolmen touché : les zones autour (5 x 5) sont révélées sur la carte
+// Il en faut DOLMEN_MIN l'un sur l'autre : c'est ce que donne un mégakube de Sombre (il n'y a pas de Dolmen dans le terrain d'origine)
+const DOLMEN_MIN = 3;   // même valeur dans src/js/game.js
 export async function dolmen(ctx) {
 	const me = await needMeLocked(ctx);   // deux Dolmens touchés au même instant : les zones du premier étaient perdues
 	playCheck(me, ctx.in, true);
@@ -517,12 +532,14 @@ export async function dolmen(ctx) {
 	// plausible, sinon la dernière connue du serveur (actPos).
 	const c = await actPos(ctx, me, ctx.in);
 	if (z < 1 || z > 31 || (!me.is_admin && (!c || Math.hypot(x + 0.5 - c[0], y + 0.5 - c[1]) > 12))) fail('Dolmen trop loin.');
-	if ((await worldBlock(ctx, x, y, z)) !== B_DOLMEN) fail('Il n\'y a pas de Dolmen ici.');
+	const run = await dolmenRun(ctx, x, y, z);
+	if (!run) fail('Il n\'y a pas de Dolmen ici.');
+	if (run[1] - run[0] < DOLMEN_MIN - 1) fail(`Il faut au moins ${DOLMEN_MIN} Dolmens l'un sur l'autre pour révéler les zones des alentours.`);
 	const added = await discoveredAdd(ctx, me, Math.floor(x / 32), Math.floor(y / 32));
 	// premier contact avec ce Dolmen (une colonne x, y) : des jetons, sauf pour un Dolmen qu'on a posé soi-même, et seulement s'il
-	// fait apparaître au moins une nouvelle zone sur la carte (added)
+	// fait apparaître au moins une nouvelle zone sur la carte (added) ; jamais dans une colonne où un Dolmen a été déplacé à la main
 	const tok = int((await gameCfg(ctx)).dolmen_touch);
-	if (tok > 0 && added > 0) {
+	if (tok > 0 && added > 0 && !(await ctx.db.val('SELECT 1 FROM dolmen_moved WHERE x = ? AND y = ?', [x, y]))) {
 		const [bx, by, a] = addrOf(x, y, z);
 		const owner = await ctx.db.val('SELECT player_id FROM world_edits WHERE gx = ? AND gy = ? AND addr = ?', [bx, by, a]);
 		if (owner === null || int(owner) !== me.id) {

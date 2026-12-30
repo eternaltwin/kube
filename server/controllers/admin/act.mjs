@@ -12,7 +12,7 @@ import { dropPhotoFiles, dropAvatarFile } from '../../game/photos.mjs';
 
 const PSEUDO_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
 // tables où le joueur a écrit : vidées à la suppression du compte
-const OWN_TABLES = ['photos', 'photo_likes', 'photo_comments', 'forum_threads', 'forum_posts', 'zone_posts', 'chat_messages', 'rentals', 'wallet_history', 'cheat_log', 'dolmen_touched', 'notifs', 'msg_members', 'forum_reads', 'api_tokens'];
+const OWN_TABLES = ['photos', 'photo_likes', 'photo_comments', 'forum_threads', 'forum_posts', 'zone_posts', 'chat_messages', 'rentals', 'wallet_history', 'cheat_log', 'dolmen_touched', 'dolmen_mega_seen', 'notifs', 'msg_members', 'forum_reads', 'api_tokens'];
 
 export async function act(ctx, me) {
 	const id = ctx.int('id');

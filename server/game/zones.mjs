@@ -4,6 +4,8 @@ import { START_ZONES, EXILE_REACH, RENT_REACH, SECRET_SEE } from './constants.mj
 import { friendIds, friendsMaybeStale, friendsOn } from './friends.mjs';
 
 export const isPublicZone = (zx, zy) => START_ZONES.some(([x, y]) => x === zx && y === zy);
+// forum permanent de la zone (mégakube de 27 kubes Forum, action mk)
+export const zoneForum = async (ctx, zx, zy) => !!(await ctx.db.val('SELECT 1 FROM zone_forums WHERE zx = ? AND zy = ?', [zx, zy]));
 
 // locations avec le pseudo du locataire, ses amis Eternaltwin (game/friends.mjs) et la photo de la zone (seulement si elle n'a
 // pas été masquée ou supprimée)

@@ -58,7 +58,7 @@ const ACTIONS = {
 	rename: account.rename, avatar_set: account.avatarSet, avatar_remove: account.avatarRemove, chat_quiet: account.chatQuiet, password: account.password,
 	// partie
 	play: game.play, rt_museum: game.rtMuseum, rt_token: game.rtTokenAction, ac_test: game.acTest, save: game.save, poll: game.poll, set: game.set,
-	mk: game.mk, dolmen: game.dolmen, dolmen_del: game.dolmenDel,
+	mk: game.mk, dolmen: game.dolmen,
 	// jetons, boutique, apparence
 	bonus: shop.bonus, bonus5: shop.bonus5, history: shop.historyPage, look_set: shop.lookSet, looks: shop.looks, buy: shop.buy, dtc: shop.dtc, defaults: shop.defaults,
 	shop_prices: shop.shopPricesAction, rewards: shop.rewards, chat_color: shop.chatColorSet, rare: shop.rare, sell: shop.sell,

@@ -1,4 +1,4 @@
-// Page « Forum de la zone » (forum.html), ouverte par un kube Forum.
+// Page « Forum de la zone » (forum.html), ouverte par un kube Forum, ou par le bouton de la zone si son forum est permanent.
 // Forum de zone : on n'y entre que par un kube Forum posé dans la zone (option du portage, le serveur d'origine n'existe plus)
 import { siteChrome, requireRegistered, sitePopup, loadWallet, fileProtocolWarning, formatTools, bindFormatTools, net, api, userPage, siteReady, prefetch } from '../site.js';
 import { loadState, loadForums, saveForums, ZONE, START_ZONES, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls } from '../save.js';
@@ -22,7 +22,8 @@ if (requireRegistered()) {
 	const zname = start ? start.name : rent && rent.until > Date.now() && rent.name ? rent.name : '';
 	document.getElementById('title').innerHTML = `Forum [${zx}][${zy}]${zname ? ' — ' + esc(zname) : ''}`;
 
-	// la zone doit contenir au moins un kube Forum
+	// la zone doit contenir au moins un kube Forum, ou avoir un forum permanent (mégakube de Forum)
+	const permanent = !net.logged && (s.zoneForums || []).includes(key);
 	let forumKubes = 0;
 	// en ligne : le serveur vérifie que l'on est sur place et qu'un kube Forum est posé dans la zone
 	const online = async (action = 'zforum', extra = {}) => {
@@ -51,7 +52,7 @@ if (requireRegistered()) {
 			box.innerHTML = `<p class="text">Ce forum n'est accessible que sur place : rendez-vous dans la zone [${zx}][${zy}] et cliquez sur un <b>kube Forum</b>.</p>`;
 			return;
 		}
-		if (!forumKubes) {
+		if (!forumKubes && !permanent) {
 			box.innerHTML = `<p class="text">Il n'y a aucun <b>kube Forum</b> dans cette zone : son forum est inaccessible.<br><br>
 				Pour discuter ici, posez un kube Forum dans la zone [${zx}][${zy}], puis cliquez dessus.</p>`;
 			return;

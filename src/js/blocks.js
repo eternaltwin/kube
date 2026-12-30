@@ -250,3 +250,7 @@ export function buildBlockTable(atlas) {
 	}
 	return table;
 }
+
+// nombre d'un kube que l'on peut transporter : la taille du sac, sauf les Dolmens, trois au plus quel que soit le sac (jeu et serveur)
+export const DOLMEN_BAG = 3;
+export const kubeMax = (id, bag) => id === B.BDolmen ? Math.min(DOLMEN_BAG, bag) : bag;

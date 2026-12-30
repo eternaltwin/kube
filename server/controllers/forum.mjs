@@ -1,4 +1,5 @@
-// Forum de Kube (lisible sans compte) et forums de zone (sur place, par un kube Forum posé dans la zone).
+// Forum de Kube (lisible sans compte) et forums de zone (sur place, par un kube Forum posé dans la zone, ou
+// par le bouton de la zone si elle a un forum permanent : mégakube de Forum).
 // Forum relié à celui d'Eternaltwin (KUBE_ETWIN_FORUM, game/etforum.mjs) : les sujets sont ceux de la section Kube de son forum,
 // recopiés ici, et on y écrit par Eternaltwin ; les anciens sujets du site (sans etwin_id) gardent ici leurs messages, figés,
 // et leur suite s'écrit là-bas (forumReply, etContinue).
@@ -6,6 +7,7 @@ import { fail } from '../core/context.mjs';
 import { ts, str, trim, mbSubstr, jdec, jencDb } from '../core/values.mjs';
 import { cleanText } from '../game/insultes.mjs';
 import { B_MESSAGE } from '../game/constants.mjs';
+import { zoneForum } from '../game/zones.mjs';
 import { me as meOf, needMe, needMember, lockPlayer, throttle, avatarUrl, chatColorOf, rewardPoints, rewardsPayNow } from '../game/players.mjs';
 import { rollGames, hasGames, rewardCodes } from '../game/jeux.mjs';
 import { mentionNames, notifyMentions } from '../game/notifs.mjs';
@@ -335,10 +337,11 @@ export async function playerSearch(ctx) {
 }
 
 // ------------------------------------------------------------------ forums de zone
-// sur place seulement (les admins : partout), et seulement s'il y a un kube Forum dans la zone
+// sur place seulement (les admins : partout), et seulement si la zone a un forum permanent ou un kube Forum posé
 async function zoneForumOpen(ctx, me, zx, zy) {
 	if (me.is_admin) return;
 	if (me.px === null || Math.floor(me.px / 32) !== zx || Math.floor(me.py / 32) !== zy) fail('Ce forum n\'est accessible que sur place.', 403);
+	if (await zoneForum(ctx, zx, zy)) return;
 	const bx = Math.floor(zx * 32 / 256), by = Math.floor(zy * 32 / 256);
 	const lx = zx * 32 - bx * 256, ly = zy * 32 - by * 256;
 	const has = await ctx.db.val(`SELECT 1 FROM world_edits WHERE gx = ? AND gy = ? AND block = ?

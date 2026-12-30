@@ -36,6 +36,8 @@ export class ZoneStore {
 		}
 		this.outbox = [];            // kubes posés/pris à envoyer au serveur
 		this.onRefused = null;
+		this.onMega = null;   // zone d'un mégakube de Dolmen (réponse du polling)
+		this.onForum = null;   // zone au forum permanent (réponse du polling)
 		this.pollExtra = null;        // données ajoutées au polling (position du joueur)
 		this.onPlayers = null;        // autres joueurs proches, reçus à chaque polling
 		if (live && net.logged) this._poller = setInterval(() => this._poll(), 2000);
@@ -340,6 +342,8 @@ export class ZoneStore {
 			if (r.players && this.onPlayers) this.onPlayers(r.players);
 			if (r.nf && this.onNotif) this.onNotif(r.nf);
 			if (r.gps && this.onGps) this.onGps(r.gps);
+			if (r.mega && this.onMega) this.onMega(r.mega);
+			if (r.forum && this.onForum) this.onForum(r.forum);
 			const mine = new Set(this.pendingEdits().map(e => e[0] + ',' + e[1] + ',' + e[2]));
 			for (const [id, bx, by, addr, block, reveal] of r.edits) {
 				const x = bx * XYSIZE + (addr & 255), y = by * XYSIZE + ((addr >> 8) & 255), z = addr >> 16;

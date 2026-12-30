@@ -61,6 +61,8 @@ export function defaultState() {
 		found: [],                 // kubes découverts (collection)
 		discovered: [],            // zones découvertes "x,y"
 		dolmenZones: [],           // zones révélées par les dolmens (5x5)
+		dolmenMegas: [],           // solo : zones "x,y" d'un mégakube de Dolmen (en ligne : table dolmen_megas)
+		zoneForums: [],            // solo : zones "x,y" au forum permanent (en ligne : table zone_forums)
 		rentals: {},               // zones louées "x,y" -> { until, name, desc }
 		stats: { taken: 0, placed: 0, chests: 0, distance: 0, drowned: 0, burned: 0, teleports: 0, photos: 0, megakubes: 0, waters: 0, rentDays: 0,
 			farthest: 0, playTime: 0 },   // record d'éloignement (max |x|, |y| en kubes ; Ma page l'affiche en zones), temps de jeu (s)
@@ -162,7 +164,7 @@ export function applySync(r) {
 	for (const fn of syncListeners) fn(r);
 }
 
-// collection : le Coffre (73) et le Dolmen (56) ne se ramassent jamais (ils s'activent), elle compte donc 76 kubes (Super Ressort compris)
+// collection : sans le Coffre (73, il s'ouvre) ni le Dolmen (56, ramassable seulement dans une zone louée), elle compte donc 76 kubes (Super Ressort compris)
 export const NOT_COLLECTABLE = [56, 73];
 export const COLLECTION = 76;
 export const collected = found => found.filter(k => !NOT_COLLECTABLE.includes(k));

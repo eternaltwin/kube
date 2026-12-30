@@ -1563,8 +1563,8 @@ async function settings() {
 			row('Bonus quotidien', num('bonus', 0, 100000), D.bonus, 'jetons du bouton « Recevoir », une fois par jour'),
 			row('Bonus régulier', num('bonus5', 0, 100000), D.bonus5, 'jetons en plus du bonus quotidien, à chaque intervalle ci-dessous (0 = désactivé : bloc caché sur la page Jetons)'),
 			row('Intervalle du bonus régulier', sel('bonus5h', EVERY), lab('bonus5h', EVERY), 'à heures fixes, heure de Paris (2 heures : 00h00, 02h00, 04h00…)'),
-			row('Dolmen dans une zone vierge', num('dolmen_mk', 0, 100000), D.dolmen_mk, 'mégakube de Sombre transformé en Dolmen sans autre Dolmen dans les 5 × 5 zones autour (0 : rien)'),
-			row('Nouveau Dolmen touché', num('dolmen_touch', 0, 100000), D.dolmen_touch, 'la première fois qu\'un joueur touche un Dolmen, sauf ceux qu\'il a posés, s\'il dévoile de nouvelles zones (0 : rien)'),
+			row('Dolmen dans une zone vierge', num('dolmen_mk', 0, 100000), D.dolmen_mk, 'mégakube de Sombre transformé en Dolmen sans autre Dolmen, ni Dolmen ramassé ou reposé à la main, dans les 5 × 5 zones autour (0 : rien)'),
+			row('Nouveau Dolmen touché', num('dolmen_touch', 0, 100000), D.dolmen_touch, 'la première fois qu\'un joueur touche un Dolmen, sauf ceux qu\'il a posés et ceux déplacés à la main, s\'il dévoile de nouvelles zones (0 : rien)'),
 		])}
 		${rules('Limites par jour', 'Par joueur et par jour (jour du jeu, minuit heure de Paris).', [
 			row('Kubes par jour', num('energy', 1, 10000), D.energy, 'énergie : kubes pris ou posés par jour, sans les Gants de terrassier (+25 par niveau)'),
