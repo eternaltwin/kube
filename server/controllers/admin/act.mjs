@@ -8,7 +8,7 @@ import { invGet, invPut, invOut } from '../../game/anticheat.mjs';
 import { publish } from '../../realtime.mjs';
 import { msgCreate } from '../../game/messages.mjs';
 import { groupsForget } from '../../game/groupes.mjs';
-import { dropPhotoFiles, dropAvatarFile } from '../../game/photos.mjs';
+import { dropPhotoFiles, dropAvatarFile, removeAvatar } from '../../game/photos.mjs';
 
 const PSEUDO_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
 // tables où le joueur a écrit : vidées à la suppression du compte
@@ -123,9 +123,7 @@ export async function act(ctx, me) {
 			return { ok: true, photos: ids.length };
 		}
 		case 'avatar':
-			await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);
-			await ctx.db.q('UPDATE players SET avatar = 0 WHERE id = ?', [pid]);
-			await dropAvatarFile(pid);
+			await removeAvatar(ctx.db, pid);
 			break;
 		default: fail('Action inconnue.');
 	}
@@ -151,7 +149,7 @@ async function deletePlayer(ctx, pid) {
 		await ctx.db.q('DELETE FROM msg_posts WHERE player_id = ? AND thread_id IN (SELECT t.id FROM msg_threads t WHERE NOT EXISTS (SELECT 1 FROM msg_members m WHERE m.thread_id = t.id))', [pid]);
 		await ctx.db.q('UPDATE world_edits SET player_id = NULL WHERE player_id = ?', [pid]);
 		await ctx.db.q('UPDATE edit_log SET player_id = NULL WHERE player_id = ?', [pid]);
-		await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);
+		for (const t of ['avatar_files', 'avatar_formats']) await ctx.db.q(`DELETE FROM ${t} WHERE player_id = ?`, [pid]);
 		await groupsForget(ctx, pid);   // ses groupes passent à un autre membre
 		await ctx.db.q('DELETE FROM players WHERE id = ?', [pid]);
 	});

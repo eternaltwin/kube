@@ -71,7 +71,7 @@ try {
 }
 
 // ------------------------------------------------------------------ onglets
-const TABS = { dashboard, players, map, photos, moderation, cheats, doubles, degats, locations, annonce, patchnotes, shop, rewards, gifts, settings, journal, serveur };
+const TABS = { dashboard, players, map, photos, moderation, cheats, doubles, degats, locations, annonce, patchnotes, shop, titles, rewards, gifts, settings, journal, serveur };
 let stopTab = null;
 function route() {
 	gen++;
@@ -352,7 +352,8 @@ async function openPlayer(id, onChange) {
 			<div class="row"><span>Message</span><input id="a-msub" maxlength="60" style="flex:1" placeholder="Sujet (facultatif : « Message de l’administration »)"></div>
 			<div class="row"><span></span><textarea id="a-msg" maxlength="2000" rows="3" style="flex:1" placeholder="Arrive dans sa messagerie (enveloppe en haut de la page), signé « Administration » ; sa réponse vous reviendra"></textarea><button data-do="message">Envoyer</button></div>
 			<div class="row"><span>Photos</span>${p.photos ? `<a href="photos" target="_blank" rel="noopener">${p.photos} photo${p.photos > 1 ? 's' : ''}</a> <button class="danger" data-do="photos">Supprimer toutes ses photos</button>` : '<span class="muted">Aucune</span>'}</div>
-			<div class="row"><span>Avatar</span>${p.avatar ? `<img src="${esc(p.avatar)}" alt="" style="width:32px;height:32px;border-radius:4px;vertical-align:middle"> <button class="danger" data-do="avatar">Retirer l'avatar</button>` : '<span class="muted">Aucun</span>'}</div>
+			<div class="row"><span>Avatar</span>${p.avatar || p.avatar40 || p.avatar24 ? `${[[110, p.avatar], [40, p.avatar40], [24, p.avatar24]].filter(([n, u]) => u && (n === 110 || u !== p.avatar)).map(([n, u]) =>
+				`<img src="${esc(u)}" alt="" title="${n} × ${n}" style="width:${n === 110 ? 32 : n}px;height:${n === 110 ? 32 : n}px;border-radius:4px;vertical-align:middle">`).join(' ')} <button class="danger" data-do="avatar">Retirer l'avatar</button>` : '<span class="muted">Aucun</span>'}</div>
 			<div class="row"><span>Pseudo</span><input id="a-pseudo" maxlength="20" value="${esc(p.pseudo)}"><button data-do="rename">Renommer</button></div>
 			<div class="row"><span>Mot de passe</span><input id="a-pass" type="text" placeholder="Nouveau mot de passe"><button data-do="password">Changer</button></div>
 			<div class="row"><span>Rôle</span>${p.id === me.id ? '<span class="muted">C\'est vous.</span>' : `
@@ -933,7 +934,7 @@ async function patchnotes(editId = 0) {
 
 // ================================================================== journal des actions des admins
 const ACTION_LABELS = {
-	act: 'Fiche joueur', shop_set: 'Boutique (kubes rachetés)', prices_set: 'Prix des objets', game_set: 'Réglages du jeu', rewards_set: 'Récompenses',
+	act: 'Fiche joueur', shop_set: 'Boutique (kubes rachetés)', prices_set: 'Prix des objets', game_set: 'Réglages du jeu', rewards_set: 'Récompenses', titles_set: 'Titres',
 	cheat_clear: 'Anti-triche effacé', mod_set: 'Modération', gifts_drop: 'Cadeaux posés', gifts_clear: 'Cadeaux retirés', rollback: 'Dégâts annulés',
 	tokens_all: 'Jetons pour tous', rental_set: 'Location', announce_set: 'Annonce', maintenance_set: 'Maintenance', patchnote_save: 'Patchnote', patchnote_delete: 'Patchnote supprimé', status: 'Erreurs effacées', musee_build: 'Musée fabriqué', forum_import_start: 'Forum recopié sur Eternaltwin',
 };
@@ -1274,6 +1275,51 @@ async function shopPrices() {
 }
 
 // ================================================================== récompenses : jetons donnés
+// titres des joueurs : nom, compteur et palier (server/game/titres.mjs)
+async function titles() {
+	let r = await api('admin_titles'), flash = '';
+	const draw = () => {
+		const opts = s => Object.entries(r.stats).map(([k, l]) => `<option value="${esc(k)}"${k === s ? ' selected' : ''}>${esc(l)}</option>`).join('');
+		main.innerHTML = `<h1>Titres</h1>
+		${flash}
+		<p class="muted">Un joueur gagne un titre en atteignant son palier, puis en choisit un sur Ma page, avec l'icône d'une de ses récompenses. Un titre gagné le reste,
+			même si son palier monte ensuite. Renommé, il change chez tous ceux qui le portent ; supprimé, il disparaît partout.</p>
+		<div class="card">
+			<div class="toolbar"><button class="ghost" data-add="0">Ajouter un titre</button></div>
+			<table class="list"><tr><th>Titre</th><th>Compteur</th><th class="num">Palier</th><th class="num">Porté par</th><th></th></tr>
+			${r.list.map((t, i) => `<tr data-i="${i}"><td><input class="t-name" maxlength="25" value="${esc(t.name)}" aria-label="Titre" style="width:190px">${t.gain ? ' <small class="muted" title="Donné aussi par le même succès de l\'ancien Kube de Twinoid">Twinoid</small>' : ''}</td>
+				<td><select class="t-stat" aria-label="Compteur">${opts(t.stat)}</select></td>
+				<td class="num"><input class="t-n" type="number" min="1" max="1000000000" step="1" value="${esc(String(t.n))}" aria-label="Palier" style="width:110px"></td>
+				<td class="num muted">${t.used || ''}</td><td><a href="#" data-del="${i}">supprimer</a></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucun titre.</td></tr>'}
+			</table>
+			<div class="toolbar" style="margin-top:10px"><button id="save">Enregistrer</button><button class="ghost" data-add="1">Ajouter un titre</button><button class="ghost" id="reset">Revenir aux titres d'origine</button></div>
+		</div>`;
+		const read = () => main.querySelectorAll('tr[data-i]').forEach(tr => Object.assign(r.list[+tr.dataset.i], { name: tr.querySelector('.t-name').value.trim(), stat: tr.querySelector('.t-stat').value, n: +tr.querySelector('.t-n').value }));
+		main.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+			read(); flash = '';
+			const end = b.dataset.add === '1';
+			r.list[end ? 'push' : 'unshift']({ k: '', name: '', stat: Object.keys(r.stats)[0], n: 1 });
+			draw();
+			const all = main.querySelectorAll('.t-name'); all[end ? all.length - 1 : 0].focus();
+		});
+		main.querySelectorAll('[data-del]').forEach(a => a.onclick = e => {
+			e.preventDefault(); read();
+			const t = r.list[+a.dataset.del];
+			if (t.used && !confirm(`« ${t.name} » est porté par ${t.used} joueur(s) : une fois enregistré, il ne s'affichera plus. Le retirer de la liste ?`)) return;
+			r.list.splice(+a.dataset.del, 1); flash = ''; draw();
+		});
+		main.querySelector('#reset').onclick = () => { const used = new Map(r.list.map(t => [t.k, t.used])); r.list = r.defaults.map(t => ({ ...t, used: used.get(t.k) || 0 })); flash = '<div class="msg">Liste d\'origine affichée : elle s\'applique une fois enregistrée.</div>'; draw(); };
+		main.querySelector('#save').onclick = async () => {
+			read();
+			try {
+				r = await api('admin_titles_set', { list: r.list.map(({ k, name, stat, n }) => ({ k, name, stat, n })) });
+				flash = '<div class="msg ok">Titres enregistrés.</div>';
+			} catch (e) { flash = `<div class="msg">${esc(e.message)}</div>`; }
+			draw(); scrollTo(0, 0);
+		};
+	};
+	draw();
+}
 async function rewards() {
 	const r = await api('admin_rewards');
 	const icon = label => (REWARDS.find(x => x.label === label) || {}).icon;

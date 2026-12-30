@@ -888,7 +888,8 @@ export class Game {
 		if (r.rentals) { this.state.rentals = rentalsMap(r.rentals); this.ui.zoneKey = null; }
 		if (r.rewards && r.rewards.length) {
 			const n = r.rewards.reduce((a, [, t]) => a + t, 0);
-			this.ui.notice(`Récompense${r.rewards.length > 1 ? 's' : ''} : +${n} jetons (${r.rewards.map(([l]) => l).join(', ')}) !`);
+			const names = r.rewards.map(([l]) => l).join(', ');   // titres gagnés : sans jetons
+			this.ui.notice(`Récompense${r.rewards.length > 1 ? 's' : ''} : ${n ? `+${n} jetons (${names})` : names} !`);
 		}
 		for (const p of r.pending || []) {
 			if (p.type === 'teleport') this.teleportToZone(p.zx, p.zy);

@@ -9,6 +9,7 @@ import { ts } from '../core/values.mjs';
 import { avatarUrl, throttle, needMember } from '../game/players.mjs';
 import { rewardCodes, rollGames, hasGames } from '../game/jeux.mjs';
 import { topicCount } from '../game/groupes.mjs';
+import { titleOf } from '../game/titres.mjs';
 import { groupOf, rankOf, powerOf, act, ADJ } from './groupes.mjs';
 import { pollIn, pollSave, pollOut, pollVote } from './forum.mjs';
 
@@ -55,13 +56,14 @@ export async function groupTopic(ctx) {
 	const me = await look(ctx);
 	const { g, power } = await reader(ctx, me);
 	const s = await topicOf(ctx, g);
-	const rows = await ctx.db.all(`SELECT m.id, m.text, m.created_at, m.edited_at, p.id AS pid, p.pseudo, p.avatar FROM groupe_messages m
+	const rows = await ctx.db.all(`SELECT m.id, m.text, m.created_at, m.edited_at, p.id AS pid, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24, p.title_key, p.title_icon FROM groupe_messages m
 		LEFT JOIN players p ON p.id = m.player_id WHERE m.sujet_id = ? ORDER BY m.id`, [s.id]);
+	const titleOut = await titleOf(ctx);
 	return {
 		group: { tag: g.tag, name: g.name }, power,
 		thread: { id: s.id, title: s.title, pinned: !!s.sticky, closed: !!s.closed, poll: await pollOut(ctx, -s.id, me, !!s.closed) },
-		posts: rows.map(m => ({ id: m.id, author: m.pseudo ?? 'Ancien joueur', pid: m.pid ?? 0, avatar: m.pid ? avatarUrl({ id: m.pid, avatar: m.avatar }) : null,
-			text: m.text, date: ts(m.created_at), edited: m.edited_at ? ts(m.edited_at) : null })),
+		posts: rows.map(m => ({ id: m.id, author: m.pseudo ?? 'Ancien joueur', ...(m.pid ? { pid: m.pid } : { ext: true }), avatar: m.pid ? avatarUrl({ ...m, id: m.pid }, 40) : null,
+			...titleOut(m), text: m.text, date: ts(m.created_at), edited: m.edited_at ? ts(m.edited_at) : null })),
 	};
 }
 

@@ -8,7 +8,7 @@ import { publish } from '../../realtime.mjs';
 // ------------------------------------------------------------------ journal des actions admin
 // actions qui changent quelque chose (les aperçus et les lectures ne sont pas notés) : condition sur ce qui a été envoyé
 const WRITES = {
-	act: () => true, shop_set: () => true, prices_set: () => true, game_set: () => true, rewards_set: () => true,
+	act: () => true, shop_set: () => true, prices_set: () => true, game_set: () => true, rewards_set: () => true, titles_set: () => true,
 	cheat_clear: () => true, mod_set: () => true, gifts_drop: () => true, gifts_clear: () => true,
 	rollback: i => !!int(i.go ?? 0), tokens_all: i => !!int(i.go ?? 0), rental_set: () => true, announce_set: () => true,
 	maintenance_set: () => true,

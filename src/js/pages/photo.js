@@ -3,7 +3,7 @@
 // la photo, puis les commentaires (ici avec des « J'aime » en plus). Un visiteur sans compte la voit aussi (lien partagé), sans
 // pouvoir aimer, commenter ni modifier.
 import { siteChrome, requireRegistered, isRegistered, loadWallet, sitePopup, formatTools, bindFormatTools, net, userPage, siteReady, prefetch, go } from '../site.js';
-import { SMILEY_BAR, smileySrc, formatPost, previewPost } from '../save.js';
+import { SMILEY_BAR, smileySrc, formatPost, previewPost, titleLine } from '../save.js';
 import { getPhoto, likePhoto, commentPhoto, uncommentPhoto, renamePhoto, deletePhoto } from '../photos.js';
 import { esc } from '../text.js';
 const id = +new URLSearchParams(location.search).get('id');
@@ -54,7 +54,8 @@ if (visitor || requireRegistered()) {
 			<ul class="msg">${p.comments.map((c, i) => `<li class="${i % 2 ? 'even' : ''}"><div class="msgcont"><div class="separator">
 				<div class="header">
 					<div class="avatar40"><div class="corneravatar40"></div><img src="${c.avatar ? esc(c.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></div>
-					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author, c.pid)}">${esc(c.author)}</a></p></div><p class="second"></p></div>
+					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author, c.pid)}">${esc(c.author)}</a></p></div></div>
+					${titleLine(c)}
 					<p class="date">${taken(c.date)}${c.author === me || isAdmin ? ` · <a href="#" data-del="${c.id}">effacer</a>` : ''}</p>
 				</div>
 				<div class="contentforum">${formatPost(c.text, false, true)}</div>

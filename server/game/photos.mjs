@@ -9,6 +9,7 @@ import { fail } from '../core/context.mjs';
 import { pool } from '../core/db.mjs';
 import { s3On, s3Put, s3Get, s3Head, s3Delete } from '../core/s3.mjs';
 import { str } from '../core/values.mjs';
+import { isPng, pngClean } from './png.mjs';
 
 // Photo masquée (supprimée par son auteur ou par la modération, photos.hidden = 1) : son adresse <id>.jpg ne répond plus ; elle
 // reste lisible à <id>.<clé>.jpg et <id>.<clé>_t.jpg, avec une clé secrète tirée de l'identifiant (les numéros se suivent :
@@ -27,6 +28,13 @@ export function jpegData(v) {
 	if (!s || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null;   // base64 strict (comme base64_decode(…, true))
 	const b = Buffer.from(s, 'base64');
 	return b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF ? b : null;
+}
+// PNG envoyé par le navigateur (« data:image/png;base64,… »), exactement size x size : octets vérifiés et nettoyés, ou null
+export function pngData(v, size) {
+	const s = str(v);
+	if (!s.startsWith('data:image/png;base64,') || s.length > 450000) return null;
+	const b = pngClean(Buffer.from(s.slice(22), 'base64'), size);
+	return b && b.length <= 100000 ? b : null;
 }
 // largeur et hauteur d'un JPEG (en-tête SOF), ou null s'il est illisible
 export function jpegSize(b) {
@@ -56,9 +64,12 @@ export async function writeFileAtomic(file, data) {
 }
 
 // ------------------------------------------------------------------ fichiers des images
-// dans le S3 : photos/<id>.jpg, photos/<id>_t.jpg (miniature), avatars/<joueur>.jpg. Celles restées en base d'avant le S3 restent
+// dans le S3 : photos/<id>.jpg, photos/<id>_t.jpg (miniature), avatars/<joueur>.jpg (même quand c'est un PNG : le type est lu
+// dans l'image) et avatars/<joueur>_<taille>.png. Celles restées en base d'avant le S3 restent
 // lisibles jusqu'à ce que moveImagesToS3 les y ait recopiées.
-const photoObj = (id, thumb) => `photos/${id}${thumb ? '_t' : ''}.jpg`, avatarObj = pid => `avatars/${pid}.jpg`;
+const photoObj = (id, thumb) => `photos/${id}${thumb ? '_t' : ''}.jpg`, avatarObj = (pid, size = 110) => `avatars/${pid}${size === 110 ? '.jpg' : `_${size}.png`}`;
+export const AVATAR_SIZES = [110, 40, 24];   // 110 : image principale
+const mime = b => isPng(b) ? 'image/png' : 'image/jpeg';
 // images d'un groupe envoyées par son chef : bannière (banners) et image du groupe (logos), chacune dans sa table
 const GROUP_IMAGES = { banners: 'groupe_banners', logos: 'groupe_logos' }, groupObj = (kind, gid) => `${kind}/${gid}.jpg`;
 
@@ -70,10 +81,28 @@ export async function savePhotoFiles(db, id, img, thumb) {
 		throw e;
 	}
 }
-export async function saveAvatarFile(db, pid, img) {
-	if (!s3On) return db.upsert('avatar_files', { player_id: pid, img }, ['player_id'], ['img']);
-	await s3Put(avatarObj(pid), img);
-	await db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid]);   // l'ancien, pas encore recopié : il ne doit plus revenir
+async function saveAvatarFile(db, pid, size, img) {
+	if (s3On) {
+		await s3Put(avatarObj(pid, size), img, mime(img));
+		await dropAvatarRow(db, pid, size);   // l'ancien, pas encore recopié : il ne doit plus revenir
+	} else if (size === 110) await db.upsert('avatar_files', { player_id: pid, img }, ['player_id'], ['img']);
+	else await db.upsert('avatar_formats', { player_id: pid, size, img }, ['player_id', 'size'], ['img']);
+}
+const dropAvatarRow = (db, pid, size) => size === 110 ? db.q('DELETE FROM avatar_files WHERE player_id = ?', [pid])
+	: db.q('DELETE FROM avatar_formats WHERE player_id = ? AND size = ?', [pid, size]);
+// image d'un avatar (size : une de AVATAR_SIZES) et sa version : l'heure, pour ne jamais reprendre celle d'une image retirée, que
+// les navigateurs ont encore en cache
+export async function saveAvatar(db, pid, size, img, png) {
+	await saveAvatarFile(db, pid, size, img);
+	const col = size === 110 ? 'avatar' : `avatar${size}`;
+	await db.q(`UPDATE players SET ${col} = GREATEST(${col} + 1, EXTRACT(EPOCH FROM now())::int)${size === 110 ? `, avatar_px = ${png ? 1 : 0}` : ''} WHERE id = ?`, [pid]);
+}
+export async function removeAvatar(db, pid, sizes = AVATAR_SIZES) {
+	for (const size of sizes) {
+		await dropAvatarRow(db, pid, size);
+		await db.q(`UPDATE players SET ${size === 110 ? 'avatar = 0, avatar_px = 0' : `avatar${size} = 0`} WHERE id = ?`, [pid]);
+	}
+	await dropAvatarFile(pid, sizes);
 }
 // image d'un groupe envoyée par son chef (kind : banners ou logos)
 export async function saveGroupImage(db, kind, gid, img) {
@@ -91,15 +120,15 @@ export async function dropPhotoFiles(ids) {
 	for (const id of ids) for (const thumb of [false, true])
 		await s3Delete(photoObj(id, thumb)).catch(e => console.error('Kube : photo', id, ':', e.message));
 }
-export async function dropAvatarFile(pid) {
-	if (s3On) await s3Delete(avatarObj(pid)).catch(e => console.error('Kube : avatar', pid, ':', e.message));
+export async function dropAvatarFile(pid, sizes = AVATAR_SIZES) {
+	if (s3On) for (const size of sizes) await s3Delete(avatarObj(pid, size)).catch(e => console.error('Kube : avatar', pid, ':', e.message));
 }
-async function imageBytes(obj, sql, id) {
+async function imageBytes(obj, sql, ...ids) {
 	if (s3On) {
 		const b = await s3Get(obj);
 		if (b) return b;
 	}
-	return (await pool.query(sql, [id])).rows[0]?.data ?? null;
+	return (await pool.query(sql, ids)).rows[0]?.data ?? null;
 }
 
 // images restées en base d'avant le S3 : recopiées une à une, relues (taille et empreinte MD5), puis retirées de la base. Au
@@ -109,7 +138,7 @@ export async function moveImagesToS3() {
 	const md5 = b => crypto.createHash('md5').update(b).digest('hex');
 	const copy = async (obj, data, keepNewer) => {
 		if (keepNewer && await s3Head(obj)) return;
-		await s3Put(obj, data);
+		await s3Put(obj, data, mime(data));
 		const h = await s3Head(obj);
 		if (!h || h.size !== data.length || h.etag !== md5(data)) throw new Error(`${obj} relu différent après sa recopie`);
 	};
@@ -128,6 +157,12 @@ export async function moveImagesToS3() {
 				await pool.query('DELETE FROM avatar_files WHERE player_id = $1 AND img = $2', [r.player_id, r.img]);
 				avatars++;
 			}
+		for (let rows; (rows = (await pool.query('SELECT player_id, size, img FROM avatar_formats ORDER BY player_id, size LIMIT 50')).rows).length;)
+			for (const r of rows) {
+				await copy(avatarObj(r.player_id, r.size), r.img, true);
+				await pool.query('DELETE FROM avatar_formats WHERE player_id = $1 AND size = $2 AND img = $3', [r.player_id, r.size, r.img]);
+				avatars++;
+			}
 		for (const [kind, table] of Object.entries(GROUP_IMAGES))
 			for (let rows; (rows = (await pool.query(`SELECT groupe_id, img FROM ${table} ORDER BY groupe_id LIMIT 50`)).rows).length;)
 				for (const r of rows) {
@@ -142,9 +177,9 @@ export async function moveImagesToS3() {
 }
 
 // ------------------------------------------------------------------ images servies
-const PHOTO_URL = /^\/photos\/(\d{1,9})(?:\.([0-9a-f]{20}))?(_t)?\.jpg$/, AVATAR_URL = /^\/avatars\/(\d{1,9})\.jpg$/, GROUP_URL = /^\/(banners|logos)\/(\d{1,9})\.jpg$/;
-function sendJpeg(req, res, data, open) {
-	res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': open ? 'public, max-age=86400' : 'private, no-store' });
+const PHOTO_URL = /^\/photos\/(\d{1,9})(?:\.([0-9a-f]{20}))?(_t)?\.jpg$/, AVATAR_URL = /^\/avatars\/(\d{1,9})(?:\.(?:jpg|png)|_(40|24)\.png)$/, GROUP_URL = /^\/(banners|logos)\/(\d{1,9})\.jpg$/;
+function sendImage(req, res, data, open) {
+	res.set({ 'Content-Type': mime(data), 'Cache-Control': open ? 'public, max-age=86400' : 'private, no-store' });
 	res.send(data);   // ETag fait par express : une image déjà dans le cache du navigateur n'est pas renvoyée (304)
 }
 // <base>uploads/... (routes/site.mjs) ; tout ce qui n'est pas une image connue : 404
@@ -159,17 +194,19 @@ export async function uploadsHandler(req, res, next) {
 			const ok = ph && (key === undefined ? !ph.hidden
 				: ph.hidden && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(photoKey(id))));
 			const data = ok && await imageBytes(photoObj(id, thumb), `SELECT ${thumb ? 'thumb' : 'img'} AS data FROM photo_files WHERE photo_id = $1`, id);
-			return data ? sendJpeg(req, res, data, !ph.hidden) : res.status(404).end();
+			return data ? sendImage(req, res, data, !ph.hidden) : res.status(404).end();
 		}
 		m = AVATAR_URL.exec(req.path);
 		if (m) {
-			const data = await imageBytes(avatarObj(+m[1]), 'SELECT img AS data FROM avatar_files WHERE player_id = $1', +m[1]);
-			return data ? sendJpeg(req, res, data, true) : res.status(404).end();
+			const id = +m[1], size = +(m[2] || 110);
+			const data = size === 110 ? await imageBytes(avatarObj(id), 'SELECT img AS data FROM avatar_files WHERE player_id = $1', id)
+				: await imageBytes(avatarObj(id, size), 'SELECT img AS data FROM avatar_formats WHERE player_id = $1 AND size = $2', id, size);
+			return data ? sendImage(req, res, data, true) : res.status(404).end();
 		}
 		m = GROUP_URL.exec(req.path);
 		if (m) {
 			const data = await imageBytes(groupObj(m[1], +m[2]), `SELECT img AS data FROM ${GROUP_IMAGES[m[1]]} WHERE groupe_id = $1`, +m[2]);
-			return data ? sendJpeg(req, res, data, true) : res.status(404).end();
+			return data ? sendImage(req, res, data, true) : res.status(404).end();
 		}
 		res.status(404).end();
 	} catch (e) { next(e); }

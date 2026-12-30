@@ -3,6 +3,7 @@
 import { fail } from '../core/context.mjs';
 import { pool } from '../core/db.mjs';
 import { jdec, int, isObj, ts } from '../core/values.mjs';
+import { titleOf } from '../game/titres.mjs';
 import { me as meOf, avatarUrl, needMe, needMember, lockMe, throttle } from '../game/players.mjs';
 import { rewardCodes } from '../game/jeux.mjs';
 import { notifyLike, unnotifyLike, notifyComment, unnotifyComment, notifSeenPhoto } from '../game/notifs.mjs';
@@ -162,14 +163,15 @@ async function photoOut(ctx, me, id) {
 	const [ph, likes, comments] = await Promise.all([
 		ctx.db.one(PHOTO, [id]),
 		ctx.db.all('SELECT p.pseudo FROM photo_likes l JOIN players p ON p.id = l.player_id JOIN photos x ON x.id = l.photo_id WHERE l.photo_id = ? AND l.player_id <> x.player_id', [id]),
-		ctx.db.all('SELECT c.id, c.text, c.created_at, p.id AS pid, p.pseudo, p.avatar FROM photo_comments c JOIN players p ON p.id = c.player_id WHERE c.photo_id = ? AND c.hidden = 0 ORDER BY c.id', [id]),
+		ctx.db.all('SELECT c.id, c.text, c.created_at, p.id AS pid, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24, p.title_key, p.title_icon FROM photo_comments c JOIN players p ON p.id = c.player_id WHERE c.photo_id = ? AND c.hidden = 0 ORDER BY c.id', [id]),
 	]);
 	const hidePos = ph.private && ph.player_id !== me.id && !me.is_admin;
+	const titleOut = await titleOf(ctx);
 	return {
 		photo: {
 			id: ph.id, title: ph.title, private: !!ph.private, zx: hidePos ? null : ph.zx, zy: hidePos ? null : ph.zy, w: ph.w, h: ph.h,
 			img: `uploads/photos/${ph.id}.jpg`, author: ph.pseudo, authorId: ph.player_id, date: ts(ph.created_at), likes: likes.map(l => l.pseudo),
-			comments: comments.map(c => ({ id: c.id, author: c.pseudo, pid: c.pid, avatar: avatarUrl({ id: c.pid, avatar: c.avatar }), date: ts(c.created_at), text: c.text })),
+			comments: comments.map(c => ({ id: c.id, author: c.pseudo, pid: c.pid, avatar: avatarUrl({ ...c, id: c.pid }, 40), ...titleOut(c), date: ts(c.created_at), text: c.text })),
 		},
 	};
 }

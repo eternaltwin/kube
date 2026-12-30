@@ -419,6 +419,12 @@ export const REWARDS = [
 	{ k: 'exiles:10', icon: 'img/icons/r_exile10.png', label: 'Exils x10', tokens: 1000, stat: s => 0, n: 10, server: true },
 	{ k: 'beton:100', icon: 'img/icons/r_beton100.png', label: 'Bâtisseur : kubes béton posés x100', tokens: 100, stat: s => 0, n: 100, server: true },
 ];
+// titre d'un joueur, sur une ligne entre son pseudo (ou ses points) et la date : l'icône choisie (p.titleIcon, clé d'une récompense) et le titre. tag, cls : balise
+export function titleLine(p, tag = 'p', cls = 'customtitle') {
+	if (!p?.title) return '';
+	const r = p.titleIcon && REWARDS.find(x => x.k === p.titleIcon);
+	return `<${tag} class="${cls}" title="${esc(p.title)}">${r ? `<img src="${r.icon}" alt=""> ` : ''}${esc(p.title)}</${tag}>`;
+}
 
 // ------------------------------------------------------------------ location de zones (tarifs d'origine, Twinpedia)
 // location qui expire bientôt (moins de 7 jours) : temps restant en rouge (page Louer, Mes zones)

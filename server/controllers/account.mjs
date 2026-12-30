@@ -10,10 +10,10 @@ import { PASS_MIN } from '../game/constants.mjs';
 import { gameCfg, announceGet } from '../game/settings.mjs';
 import { maintenanceGet } from '../game/maintenance-mode.mjs';
 import {
-	me, logIn, needMe, needMember, accountOut, avatarUrl, addTokens, hashPassword, verifyPassword, NO_PASSWORD,
+	me, logIn, needMe, needMember, accountOut, avatarsOut, addTokens, hashPassword, verifyPassword, NO_PASSWORD,
 	guestCookieIssue, guestCookiePlayer, guestCookieClear, loginLimit, lockSignup, traceSeen,
 } from '../game/players.mjs';
-import { jpegData, jpegSize, saveAvatarFile, dropAvatarFile } from '../game/photos.mjs';
+import { AVATAR_SIZES, jpegData, jpegSize, pngData, saveAvatar, removeAvatar } from '../game/photos.mjs';
 import { notifCount } from '../game/notifs.mjs';
 import { etwinPending, pendingConfigAdmin } from './etwin.mjs';
 import { groupBrief } from '../game/groupes.mjs';
@@ -120,24 +120,33 @@ export function rename() {
 	fail('Le pseudo ne peut pas être changé.');   // le pseudo est définitif (seul l'admin peut le changer)
 }
 
-// avatar personnalisé : petite image JPEG déjà recadrée en 110 x 110 par le navigateur
+// avatar personnalisé : format 110 (image principale, défaut), 40 ou 24. Un PNG a exactement la taille du format et est gardé sans
+// perte ; l'image principale peut aussi être un petit JPEG, déjà recadré en 110 x 110 par le navigateur
+const avatarFormat = ctx => {
+	const size = ctx.int('format') || 110;
+	if (!AVATAR_SIZES.includes(size)) fail('Format inconnu.');
+	return size;
+};
 export async function avatarSet(ctx) {
 	const p = await needMember(ctx, 'choisir un avatar.');
-	const img = jpegData(ctx.in.img);
-	if (!img || img.length > 80000) fail('Image invalide (JPEG de 80 Ko au plus).');
-	const size = jpegSize(img);
-	if (!size || size.w > 256 || size.h > 256) fail('Image invalide.');
-	await saveAvatarFile(ctx.db, p.id, img);
-	await ctx.db.q('UPDATE players SET avatar = avatar + 1 WHERE id = ?', [p.id]);
-	return { ok: true, avatar: avatarUrl(await ctx.db.one('SELECT id, avatar FROM players WHERE id = ?', [p.id])) };
+	const size = avatarFormat(ctx), png = pngData(ctx.in.img, size);
+	if (!png) {
+		if (size !== 110) fail(`Image invalide (PNG de ${size} x ${size}).`);
+		const img = jpegData(ctx.in.img);
+		if (!img || img.length > 80000) fail('Image invalide (JPEG de 80 Ko au plus, ou PNG de 110 x 110).');
+		const d = jpegSize(img);
+		if (!d || d.w > 256 || d.h > 256) fail('Image invalide.');
+		await saveAvatar(ctx.db, p.id, size, img, false);
+	} else await saveAvatar(ctx.db, p.id, size, png, true);
+	return avatarsNow(ctx, p.id);
 }
 export async function avatarRemove(ctx) {
 	const p = await needMe(ctx);
-	await ctx.db.q('DELETE FROM avatar_files WHERE player_id = ?', [p.id]);
-	await ctx.db.q('UPDATE players SET avatar = 0 WHERE id = ?', [p.id]);
-	await dropAvatarFile(p.id);
-	return { ok: true };
+	// sans format : toutes ses images
+	await removeAvatar(ctx.db, p.id, ctx.in.format === undefined ? AVATAR_SIZES : [avatarFormat(ctx)]);
+	return avatarsNow(ctx, p.id);
 }
+const avatarsNow = async (ctx, pid) => ({ ok: true, ...avatarsOut(await ctx.db.one('SELECT p.id, p.avatar, p.avatar_px, p.avatar40, p.avatar24 FROM players p WHERE p.id = ?', [pid])) });
 
 // Réglages : annonces du chat général coupées (players.chat_quiet : 1 ses morts, 2 ses succès)
 export async function chatQuiet(ctx) {

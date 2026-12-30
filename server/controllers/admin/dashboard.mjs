@@ -3,7 +3,7 @@ import { fail } from '../../core/context.mjs';
 import { jdec, isObj, vals, ts, ymd, time } from '../../core/values.mjs';
 import { ONLINE_SECONDS } from '../../game/constants.mjs';
 import { RENTAL_SELECT, rentalOut, rentalsAll } from '../../game/zones.mjs';
-import { avatarUrl, history } from '../../game/players.mjs';
+import { avatarsOut, history } from '../../game/players.mjs';
 import { DIR as WORLD_DIR, KEEP_FILE } from '../../game/world.mjs';
 import { ipKey } from '../photos.mjs';
 import fs from 'node:fs';
@@ -109,7 +109,7 @@ export async function player(ctx) {
 	return {
 		player: {
 			...playerRow(p),
-			items: jdec(p.items), lastIp: p.last_ip, avatar: avatarUrl(p),
+			items: jdec(p.items), lastIp: p.last_ip, ...avatarsOut(p),
 			inv: p.is_admin || p.inv === null ? s.inv ?? [] : jdec(p.inv, []), stats: s.stats ?? [], discovered: vals(s.discovered).length,
 			history: hist, photos, posts, edits, rentals: rentals.map(rentalOut),
 		},

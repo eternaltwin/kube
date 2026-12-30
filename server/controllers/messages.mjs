@@ -40,7 +40,7 @@ export async function msgList(ctx) {
 export async function msgThread(ctx) {
 	const me = await needMember(ctx, WHY);
 	const t = await msgMember(ctx, me, ctx.int('id'));
-	const posts = await ctx.db.all(`SELECT x.id, x.text, x.as_admin, x.created_at, x.hidden, p.id AS pid, p.pseudo, p.avatar FROM msg_posts x
+	const posts = await ctx.db.all(`SELECT x.id, x.text, x.as_admin, x.created_at, x.hidden, p.id AS pid, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24 FROM msg_posts x
 		JOIN players p ON p.id = x.player_id WHERE x.thread_id = ? ORDER BY x.id`, [t.id]);
 	await ctx.db.q('UPDATE msg_members SET last_read = ? WHERE thread_id = ? AND player_id = ?', [t.last_post_id, t.id, me.id]);
 	const others = await ctx.db.all('SELECT player_id FROM msg_members WHERE thread_id = ? AND player_id <> ?', [t.id, me.id]);
@@ -53,7 +53,7 @@ export async function msgThread(ctx) {
 			posts: posts.map(x => ({
 				id: x.id, date: ts(x.created_at), mine: x.pid === me.id,
 				author: x.as_admin ? signer(x.as_admin) : x.pseudo, admin: !!x.as_admin, ...(x.as_admin ? {} : { pid: x.pid }),
-				avatar: x.as_admin ? null : avatarUrl({ id: x.pid, avatar: x.avatar }),
+				avatar: x.as_admin ? null : avatarUrl({ ...x, id: x.pid }, 40),
 				text: x.hidden ? null : x.text,   // masqué par la modération
 			})),
 		},

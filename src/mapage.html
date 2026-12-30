@@ -16,10 +16,10 @@
 	<div class="box4top"><div class="box4bg"><div class="box4bottom">
 		<table class="plsheet"><tr>
 			<td class="avatar"><div class="avatar110"><div class="corneravatar110"></div><img src="img/muxxu/basic/avatar.gif" alt="" id="avatarimg"></div>
-				<p class="avatarlinks"><a href="#" id="avatarset">Changer d'avatar</a><span id="avatarrm"> · <a href="#">Retirer</a></span></p>
-				<input type="file" id="avatarfile" accept="image/*" style="display:none"></td>
+				<p class="avatarlinks"><a href="#" id="avatarset">Changer d'avatar</a><span id="avatarrm"> · <a href="#">Retirer</a></span><br><a href="#" id="avatarsizes">Une image par taille</a></p></td>
 			<td class="info1">
 				<h1 class="player"><span id="pseudo"></span><span id="twbadge"></span></h1>
+				<div id="pltitle"></div>
 				<p style="font-size:9pt">Joueur depuis le <span id="since"></span></p>
 				<table class="stats" id="stats"></table>
 			</td>
@@ -29,6 +29,11 @@
 				<div id="chatcolors" style="display:none">
 					<h2>Couleur du pseudo</h2>
 					<div class="chatcols" id="chatcols"></div>
+				</div>
+				<div id="titlebox" hidden>
+					<h2>Titre</h2>
+					<select id="titlesel" title="Affiché sur votre page, dans les forums et sous les photos"></select>
+					<div class="titleicons" id="titleicons"></div>
 				</div>
 				<h2>Équipement</h2>
 				<div class="rewards" id="equip"></div>

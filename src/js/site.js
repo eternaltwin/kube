@@ -35,7 +35,7 @@ export function applyAccount(r) {
 	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
 	saveWallet({ tokens: r.player.tokens, pseudo: r.player.pseudo, registered: true, bonusDay: r.player.bonusDay, bonus5Next: r.player.bonus5Next || 0,
-		history: r.history, admin: r.player.admin, guest: r.player.guest, id: r.player.id, avatar: r.player.avatar });
+		history: r.history, admin: r.player.admin, guest: r.player.guest, id: r.player.id, avatar: r.player.avatar, avatar40: r.player.avatar40, avatar24: r.player.avatar24 });
 	// sauvegarde du serveur (ou partie neuve pour un nouveau compte) ; objets et locations viennent du serveur
 	const st = r.state || defaultState();
 	st.items = r.items || st.items;
@@ -96,7 +96,7 @@ function chromeHtml(here, w, n) {
 			: n.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `
 			<li class="token"><a href="jetons" title="Vos jetons Muxxu">${w.tokens} <img src="img/pixel.gif" class="token" alt=""></a></li>
-			<li class="prevuser"><a href="mapage"><img src="${n.online && w.avatar ? esc(w.avatar) : 'img/muxxu/basic/avatar.gif'}" class="avatar" alt=""> ${esc(w.pseudo)}</a></li>
+			<li class="prevuser"><a href="mapage"><img src="${n.online && (w.avatar24 || w.avatar) ? esc(w.avatar24 || w.avatar) : 'img/muxxu/basic/avatar.gif'}" class="avatar" alt=""> ${esc(w.pseudo)}</a></li>
 			${n.online && w.admin ? `<li class="adminlink"><a href="admin">Admin${modBadge(n)}</a></li>` : ''}
 			${n.online && w.guest ? `<li class="mxconnect signup"><a href="./#inscription" title="Gratuit : votre partie est conservée">Créer mon compte</a></li>` : ''}
 			${n.online ? `<li class="logout"><a href="#" id="mxlogout">Déconnexion</a></li>` : ''}`

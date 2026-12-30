@@ -4,7 +4,8 @@ import { jdec, jenc, int, bool, empty, isObj, vals, ymd, parisDay, parisDayStart
 import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '../game/constants.mjs';
 import { gameCfg, shopPrices, rareShop, rareSell, sellCap, rewardsList } from '../game/settings.mjs';
 import { dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
-import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, addTokensDaily, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
+import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, addTokensDaily, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, ownStats, chatColor } from '../game/players.mjs';
+import { titlesOut } from '../game/titres.mjs';
 import { publish } from '../realtime.mjs';
 
 export async function bonus(ctx) {
@@ -137,10 +138,11 @@ export async function defaults(ctx) {
 	return { display: Object.fromEntries(GAME_DISPLAY.map(k => [k, c[k]])), bonus: int(c.bonus), bonus5: int(c.bonus5), bonus5h: int(c.bonus5h), hideSelf: !!c.hide_self };
 }
 export async function shopPricesAction(ctx) { return { prices: await shopPrices(ctx) }; }
-// jetons de chaque récompense (affichés sur Ma page) et, connecté, celles déjà obtenues
+// jetons de chaque récompense (affichés sur Ma page) et, connecté, celles déjà obtenues, couleurs du pseudo, titres et compteurs
+// visibles de lui seul (stats)
 export async function rewards(ctx) {
 	const p = await currentPlayer(ctx);
-	return { list: await rewardsList(ctx), paid: p ? vals(jdec(p.rewards_paid ?? null, [])) : [], ...(p ? chatColorsOut(p) : {}) };
+	return { list: await rewardsList(ctx), paid: p ? vals(jdec(p.rewards_paid ?? null, [])) : [], ...(p ? { ...chatColorsOut(p), ...await titlesOut(ctx, p), stats: await ownStats(ctx, p) } : {}) };
 }
 // couleurs du pseudo dans le chat : points du joueur, couleur choisie, toutes les couleurs (débloquées ou non)
 const chatColorsOut = p => ({ points: rewardPoints(p), chatColor: p.chat_color || '',

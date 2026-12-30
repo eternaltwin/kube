@@ -158,7 +158,7 @@ export async function groupGet(ctx) {
 	const g = await groupOf(ctx);
 	const images = await imagesOf(ctx, g);
 	const rank = me ? await rankOf(ctx, g.id, me.id) : -1, power = me ? powerOf(me, rank) : -1;
-	const members = await ctx.db.all(`SELECT m.player_id, m.rank, m.title, m.joined_at, p.pseudo, p.avatar, p.id FROM groupe_membres m
+	const members = await ctx.db.all(`SELECT m.player_id, m.rank, m.title, m.joined_at, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24, p.id FROM groupe_membres m
 		JOIN players p ON p.id = m.player_id WHERE m.groupe_id = ? ORDER BY m.rank DESC, m.joined_at, p.id`, [g.id]);
 	const pages = await ctx.db.all('SELECT id, title, author_id FROM groupe_pages WHERE groupe_id = ? ORDER BY id', [g.id]);
 	const pid = ctx.int('p');
@@ -168,7 +168,7 @@ export async function groupGet(ctx) {
 	const out = {
 		group: { ...groupOut(g), ...images, home: g.home, pages: !!g.member_pages, created: ts(g.created_at) },
 		rank, power, me: me?.id ?? null, guest: !!me?.is_guest,
-		members: members.map(m => ({ id: m.id, pseudo: m.pseudo, avatar: avatarUrl(m), rank: Number(m.rank), title: m.title, date: ts(m.joined_at) })),
+		members: members.map(m => ({ id: m.id, pseudo: m.pseudo, avatar: avatarUrl(m, 24), rank: Number(m.rank), title: m.title, date: ts(m.joined_at) })),
 		pages: pages.map(p => ({ id: p.id, title: p.title, authorId: p.author_id })),
 		page: page ? { id: page.id, title: page.title, body: page.body, author: page.pseudo ?? '', authorId: page.author_id, date: ts(page.updated_at) } : null,
 		colors: GROUP_COLORS, max: { pages: int(c.grp_pages), mine: int(c.grp_pages_member), slots: int(c.grp_max_slots) }, slotPrice: int(c.grp_slot_price),
@@ -178,9 +178,9 @@ export async function groupGet(ctx) {
 		out.asked = d ? (d.invite ? 'invite' : 'ask') : null;
 		out.other = rank < 0 && !!(await groupOfPlayer(ctx, me.id));   // déjà dans un autre groupe
 	}
-	if (power >= ADJ) out.asks = (await ctx.db.all(`SELECT d.player_id, d.invite, d.text, d.created_at, p.pseudo, p.avatar, p.id, b.pseudo AS by_pseudo
+	if (power >= ADJ) out.asks = (await ctx.db.all(`SELECT d.player_id, d.invite, d.text, d.created_at, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24, p.id, b.pseudo AS by_pseudo
 		FROM groupe_demandes d JOIN players p ON p.id = d.player_id LEFT JOIN players b ON b.id = d.by_id WHERE d.groupe_id = ? ORDER BY d.created_at`, [g.id]))
-		.map(d => ({ id: d.id, pseudo: d.pseudo, avatar: avatarUrl(d), invite: !!d.invite, text: d.text, by: d.by_pseudo ?? '', date: ts(d.created_at) }));
+		.map(d => ({ id: d.id, pseudo: d.pseudo, avatar: avatarUrl(d, 24), invite: !!d.invite, text: d.text, by: d.by_pseudo ?? '', date: ts(d.created_at) }));
 	// zones où le groupe a des droits : pour ses membres seulement (les zones secrètes y sont, ses membres peuvent y aller)
 	if (rank >= 0 || me?.is_admin) {
 		const line = '#' + g.id;

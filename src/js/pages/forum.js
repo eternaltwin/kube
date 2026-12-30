@@ -1,7 +1,7 @@
 // Page « Forum de la zone » (forum.html), ouverte par un kube Forum.
 // Forum de zone : on n'y entre que par un kube Forum posé dans la zone (option du portage, le serveur d'origine n'existe plus)
 import { siteChrome, requireRegistered, sitePopup, loadWallet, fileProtocolWarning, formatTools, bindFormatTools, net, api, userPage, siteReady, prefetch } from '../site.js';
-import { loadState, loadForums, saveForums, ZONE, START_ZONES, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls } from '../save.js';
+import { loadState, loadForums, saveForums, ZONE, START_ZONES, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls, titleLine } from '../save.js';
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
 import { esc, dateTime } from '../text.js';
@@ -70,7 +70,7 @@ if (requireRegistered()) {
 		[...posts].reverse().forEach(p => {
 			// avatar de l'auteur, comme sur le forum général et les commentaires des photos (sinon l'avatar par défaut)
 			html += `<tr><td class="who"><a class="zav" href="${userPage(p.author, p.pid)}" target="_blank"><img src="${p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></a>
-				<b><a href="${userPage(p.author, p.pid)}" target="_blank">${esc(p.author)}</a></b><br><small>${dateTime(p.date)}</small></td>
+				<b><a href="${userPage(p.author, p.pid)}" target="_blank">${esc(p.author)}</a></b>${titleLine(p) || '<br>'}<small>${dateTime(p.date)}</small></td>
 				<td class="msg">${formatPost(p.text, true)}</td>
 				<td>${(p.author === me && !hasRolls(p.text)) || isAdmin ? `<a href="#" data-del="${p.id}" title="Effacer"><img src="img/icons/suppr.gif" alt="Effacer"></a>` : ''}</td></tr>`;
 		});

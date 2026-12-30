@@ -5,6 +5,7 @@ import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, ts, trim, mbSubstr, time, parisTz } from '../core/values.mjs';
 import { REWARDS, rewardKey, rewardAnnounced, COLLECTION, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
 import { rewardsList, gameCfg } from './settings.mjs';
+import { titlesWin } from './titres.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
 import { publish } from '../realtime.mjs';
@@ -210,7 +211,7 @@ export async function accountOut(ctx, p) {
 // « toutes les 2 heures », « toutes les heures »
 export const bonusEvery = h => h === 1 ? 'toutes les heures' : `toutes les ${h} heures`;
 export function playerOut(p, bonusHours = 2) {
-	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, avatar: avatarUrl(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at), chatQuiet: int(p.chat_quiet ?? 0),
+	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, ...avatarsOut(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at), chatQuiet: int(p.chat_quiet ?? 0),
 		// serveur local de test (KUBE_DEV_LOGIN, voir controllers/devlogin.mjs) : options de triche affichées pour un joueur normal
 		...(process.env.KUBE_DEV_LOGIN === '1' && !p.is_admin ? { dev: true } : {}) };
 }
@@ -226,8 +227,15 @@ export function bonus5Next(at, hours) {
 	if (Math.floor(parisLocal(now) / h) !== slot) return 0;
 	return (slot + 1) * h + parisTz(now) * 60;
 }
-// avatar personnalisé : uploads/avatars/<id>.jpg (110 x 110), version dans players.avatar (0 = aucun)
-export const avatarUrl = p => p.avatar ? `uploads/avatars/${int(p.id)}.jpg?v=${int(p.avatar)}` : null;
+// avatar personnalisé, selon la taille affichée : 110 (fiche), 40 (forums, messages, commentaires), 24 (barre du haut, classement,
+// groupes). Le joueur peut avoir une image à lui pour 40 et 24 (uploads/avatars/<id>_40.png) ; sinon l'image principale, celle de
+// 110 (<id>.jpg, ou <id>.png gardé tel quel). Versions dans players.avatar, avatar40 et avatar24 (0 = aucune)
+export function avatarUrl(p, size = 110) {
+	const own = size === 110 ? 0 : int(p[`avatar${size}`] ?? 0);
+	if (own) return `uploads/avatars/${int(p.id)}_${size}.png?v=${own}`;
+	return p.avatar ? `uploads/avatars/${int(p.id)}.${p.avatar_px ? 'png' : 'jpg'}?v=${int(p.avatar)}` : null;
+}
+export const avatarsOut = p => ({ avatar: avatarUrl(p), avatar40: avatarUrl(p, 40), avatar24: avatarUrl(p, 24) });
 export async function history(ctx, pid) {
 	return (await ctx.db.all('SELECT * FROM wallet_history WHERE player_id = ? ORDER BY id DESC LIMIT 30', [pid]))
 		.map(h => ({ date: ts(h.created_at), n: h.n, label: h.label }));
@@ -272,23 +280,35 @@ export async function addTokensDaily(ctx, pid, n, base) {
 	const k = (Number((/\(×(\d+)\)$/.exec(row.label) || [])[1]) || 1) + 1;
 	await ctx.db.q('UPDATE wallet_history SET n = n + ?, label = ? WHERE id = ?', [n, mbSubstr(`${base} (×${k})`, 0, 120), row.id]);
 }
-// paie les récompenses atteintes et pas encore payées ; renvoie [[libellé, jetons], …]
-export async function rewardsPay(ctx, p) {
+// compteurs de récompenses tenus par le serveur seulement. Montrés au joueur lui-même (Ma page, action rewards), jamais aux autres : ses
+// ventes et ses exils ne regardent que lui (le nombre d'exils dirait qui vient de s'exiler)
+export async function ownStats(ctx, p) {
+	return {
+		posts: Number(await ctx.db.val('SELECT COUNT(*) FROM forum_posts WHERE player_id = ? AND hidden = 0', [p.id])),
+		sold: int(await ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%'", [p.id])),   // jetons gagnés en vendant des kubes
+		exiles: int(p.exiles_total ?? 0),
+		beton: int(p.beton_placed ?? 0),   // Bâtisseur : kubes béton posés (sans ceux repris dans le monde)
+	};
+}
+// compteurs du joueur, ceux des paliers des récompenses et des titres
+export async function rewardStats(ctx, p) {
 	const s = isObj(jdec(p.state, {})) ? jdec(p.state, {}) : {};
 	const st = isObj(s.stats) ? s.stats : {};
 	const count = v => vals(v).length;
-	const v = {
+	return {
 		discovered: p.is_admin ? count(s.discovered) : discoveredGet(p).length,   // zones : liste du serveur
 		found: Math.min(COLLECTION, p.is_admin ? count(s.found) : (await foundGet(ctx, p)).length),   // kubes découverts : liste du serveur
 		edits: p.kubes_taken + p.kubes_placed, chests: p.chests_total, megakubes: p.mk_total,
 		photos: await ctx.db.val('SELECT COUNT(*) FROM photos WHERE player_id = ?', [p.id]),
 		rentDays: int(st.rentDays ?? 0), drowned: int(st.drowned ?? 0), teleports: int(st.teleports ?? 0), distance: int(st.distance ?? 0), waters: int(st.waters ?? 0),
 		playTime: Math.floor(Number(st.playTime ?? 0) / 60) || 0,   // en minutes
-		posts: await ctx.db.val('SELECT COUNT(*) FROM forum_posts WHERE player_id = ? AND hidden = 0', [p.id]),
-		exiles: int(p.exiles_total ?? 0),
-		beton: int(p.beton_placed ?? 0),   // Bâtisseur : kubes béton posés (sans ceux repris dans le monde)
-		sold: int(await ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%'", [p.id])),   // jetons gagnés en vendant des kubes
+		...await ownStats(ctx, p),   // posts, sold, exiles, beton
 	};
+}
+// paie les récompenses atteintes et pas encore payées, et note les titres gagnés ; renvoie [[libellé, jetons], …] (titres : 0 jeton)
+export async function rewardsPay(ctx, p) {
+	const v = await rewardStats(ctx, p);
+	const names = await titlesWin(ctx, p, v), titles = names.length > 3 ? [[`${names.length} titres, à choisir sur Ma page`, 0]] : names.map(n => [`titre « ${n} »`, 0]);
 	const paid = vals(jdec(p.rewards_paid ?? null, []));
 	const tokens = Object.fromEntries((await rewardsList(ctx)).map(r => [r.key, r.tokens]));
 	const add = [], big = [];
@@ -298,11 +318,11 @@ export async function rewardsPay(ctx, p) {
 		paid.push(key); add.push([label, int(tokens[key])]);
 		if (rewardAnnounced(r)) big.push(r);
 	}
-	if (!add.length) return [];
+	if (!add.length) return titles;
 	await ctx.db.q('UPDATE players SET rewards_paid = ? WHERE id = ?', [jenc(paid), p.id]);
 	for (const [label, tok] of add) if (tok > 0) await addTokens(ctx, p.id, tok, 'Récompense : ' + label);
 	if (big.length && !p.is_admin && !p.is_guest && !(p.chat_quiet & 2)) await rewardAnnounce(ctx, p, big.reduce((a, r) => r[2] > a[2] ? r : a));
-	return add.filter(r => r[1] > 0);
+	return [...add.filter(r => r[1] > 0), ...titles];
 }
 // gros succès : annoncé à tous dans le chat général, « /succes clé » (écrit par le serveur seulement, affiché par src/js/chat.js
 // avec l'icône de la récompense). Un seul à la fois : le plus gros, si plusieurs tombent ensemble

@@ -3,7 +3,7 @@
 // et, pour le forum privé d'un groupe (server/controllers/groupe-forum.mjs), dans l'onglet Forum de la page du groupe (pages/groupe.js) :
 // même rendu, seules les données et les adresses changent.
 import { isRegistered, loadWallet, sitePopup, formatTools, bindFormatTools, net, api, userPage, prefetch, go, landAt, current } from './site.js';
-import { loadState, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls } from './save.js';
+import { loadState, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls, titleLine } from './save.js';
 import { esc, fmtPts, pagesNav } from './text.js';
 import { pseudoComplete } from './pseudos.js';
 
@@ -333,6 +333,7 @@ export function mountForum(root, group = null) {
 				<div class="avatar40"><div class="corneravatar40"></div><img src="${isMod(p) ? 'favicon.ico' : p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></div>
 				<div class="writername"><div class="links"><p>${star(p)}${who(p)}</p></div>
 					<p class="second">${second(p)}</p></div>
+				${isMod(p) ? '' : titleLine(p)}
 				<p class="date">${p.date ? longDate(p.date) : ''}${canDel(p) || canEdit(p) ? `<br><span class="postacts">${[canEdit(p) && `<a href="#" data-edit="${i}">modifier</a>`, canDel(p) && `<a href="#" data-del="${i}">effacer</a>`].filter(Boolean).join(' · ')}</span>` : ''}</p>
 			</div>
 			<div class="contentforum" id="post${i}">${withMentions(formatPost(p.text, !p.nogames, true, true), t.mentions).replace(/ici : aide\b/g, 'ici : <a href="aide">aide</a>')}${p.edited ? `<p class="editnote">Message modifié le ${longDate(p.edited)}</p>` : ''}</div>

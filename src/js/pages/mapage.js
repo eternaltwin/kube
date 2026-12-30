@@ -1,10 +1,11 @@
 // Page « Ma page » (mapage.html, aussi joueur?id=N : fiche d'un autre joueur) : statistiques, récompenses, équipement, collection, photos.
 import { siteChrome, requireRegistered, loadAtlas, loadWallet, saveWallet, sitePopup, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
-import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight } from '../save.js';
+import { loadState, saveState, REWARDS, SHOP, resetAll, NOT_COLLECTABLE, COLLECTION, collected, RENT_SOON, zoneRight, titleLine } from '../save.js';
 import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
 import { esc, kubeColor, fmtPts, dateTime } from '../text.js';
+import { ownAvatar, pickAvatar, avatarSizes } from '../avatars.js';
 // page d'un autre joueur (même fichier) : comme la fiche d'origine, lisible par tous ; jamais sa position. Le joueur est donné par
 // son numéro (joueur?id=N), par son compte Eternaltwin (joueur?etwin=..., lien du profil Eternaltwin) ou par son pseudo (joueur?u=...,
 // anciens liens) ; une fois la fiche lue, l'adresse devient joueur?id=N
@@ -48,6 +49,9 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	const g = P ? P.group : net.group;
 	if (g) (P ? document.getElementById('pos').previousElementSibling : document.getElementById('settingslink')).insertAdjacentHTML(P ? 'beforebegin' : 'afterend',
 		`<h2${P ? '' : ' class="plgrouph"'}>Groupe</h2><p class="plgroup"><a href="groupe?t=${encodeURIComponent(g.tag)}">${esc(g.name)}</a></p>`);
+	// titre choisi, sous le pseudo
+	const showTitle = p => { document.getElementById('pltitle').innerHTML = titleLine(p, 'p', 'pltitle'); };
+	if (P) showTitle(P.player);
 	// points de récompenses, avec le kube de la couleur du pseudo (comme au forum) ; un admin a ses points, sans kube
 	// (ligne « Points » en tête des statistiques, remplie plus bas : ici pour un autre joueur, à la réponse de « rewards » pour soi)
 	const ptsLine = (pts, color, name, admin) => { const c = document.getElementById('ptsline'); c.innerHTML = (admin ? '' : kubeColor(color, name)) + fmtPts(pts); c.closest('tr').style.display = ''; };
@@ -61,6 +65,13 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		['Jours de location', st.rentDays], ['Téléportations', st.teleports], ['Mégakubes', st.megakubes],
 		['Photos', st.photos],
 	].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('');
+	// compteurs du serveur, pour suivre les récompenses qui n'ont pas de ligne au-dessus : sur Ma page seulement (la fiche d'un autre
+	// joueur ne les reçoit pas)
+	const drawOwn = o => document.getElementById('stats').insertAdjacentHTML('beforeend', '<tr><td colspan="2" class="ownstats">Visible uniquement par vous</td></tr>' + [
+		['Messages au forum', o.posts, 'Sujets et réponses du forum, sans les messages effacés. Les forums de zone et de groupe ne comptent pas.'],
+		['Kubes béton posés', o.beton, 'Un béton repris dans le monde puis reposé ne compte pas.'],
+		['Jetons gagnés en ventes', o.sold, 'Kubes vendus à la Boutique.'], ['Exils', o.exiles, ''],
+	].map(([a, b, t]) => `<tr title="${t}"><td>${a}</td><td><b>${b}</b></td></tr>`).join(''));
 	if (P) ptsLine(P.player.points || 0, P.player.color, P.player.colorName, P.player.admin);
 	const drawRewards = (tok = {}, paid = new Set()) => {
 		document.getElementById('rewards').innerHTML = REWARDS.map(r => {
@@ -74,8 +85,26 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	if (net.online || P) api('rewards').then(r => {
 		const keys = new Set(P ? P.rewards : r.paid);
 		drawRewards(Object.fromEntries(r.list.map(x => [x.label, x.tokens])), new Set(r.list.filter(x => keys.has(x.key)).map(x => x.label)));
+		if (!P && r.stats) drawOwn(r.stats);
 		if (!P && r.colors) drawChatColors(r);
+		if (!P && r.titles && !me0.guest) drawTitles(r);
 	}).catch(() => {});
+	// titres gagnés (serveur : game/titres.mjs), et icône à mettre devant ; aucun débloqué : la partie reste cachée
+	function drawTitles(r) {
+		const sel = document.getElementById('titlesel');
+		document.getElementById('titlebox').hidden = !r.titles.length;
+		showTitle({ title: r.titles.find(t => t.k === r.title)?.name, titleIcon: r.titleIcon });
+		sel.innerHTML = '<option value="">Aucun titre</option>' + r.titles.map(t => `<option value="${esc(t.k)}">${esc(t.name)}</option>`).join('');
+		sel.value = r.title;
+		const set = o => api('title_set', o).then(x => drawTitles({ paid: r.paid, ...x }), err => { drawTitles(r); sitePopup(`<p>${esc(err.message)}</p>`); });
+		sel.onchange = () => set({ k: sel.value });
+		// icône montrée devant : une de ses récompenses, ou aucune ; seulement avec un titre
+		const box = document.getElementById('titleicons'), won = REWARDS.filter(x => r.paid.includes(x.k));
+		box.hidden = !r.title || !won.length;
+		box.innerHTML = [{ k: '', label: 'Aucune icône' }, ...won].map(x => `<button type="button" data-k="${x.k}" title="${esc(x.label)}"${x.k === r.titleIcon ? ' class="on"' : ''}>${x.icon ? `<img src="${x.icon}" alt="">` : '×'}</button>`).join('');
+		box.querySelectorAll('button').forEach(b => b.onclick = () => set({ icon: b.dataset.k }));
+	}
+	const readTitles = () => api('rewards').then(drawTitles).catch(() => {});   // les stats de Twinoid peuvent en débloquer
 	// couleur du pseudo dans le chat, débloquée par les points de récompenses (1 point pour 10 jetons d'une récompense)
 	function drawChatColors(r) {
 		const box = document.getElementById('chatcolors');
@@ -120,31 +149,19 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 			}).join('');
 		}
 	}
-	// avatar personnalisé (en ligne, comptes inscrits) : recadré en carré 110 x 110 dans le navigateur, puis envoyé
-	const avImg = document.getElementById('avatarimg'), avFile = document.getElementById('avatarfile');
-	if ((net.logged || P) && w.avatar) avImg.src = w.avatar;
+	// avatar personnalisé (en ligne, comptes inscrits) : préparé dans le navigateur puis envoyé (js/avatars.js)
+	const avatars = { avatar: w.avatar, avatar40: w.avatar40, avatar24: w.avatar24 }, hasAvatar = w.avatar || w.avatar40 || w.avatar24;
+	if ((net.logged || P) && w.avatar) document.getElementById('avatarimg').src = w.avatar;
 	if (!net.logged || w.guest || P) document.querySelector('.avatarlinks').style.display = 'none';
-	document.getElementById('avatarrm').style.display = w.avatar ? '' : 'none';
-	document.getElementById('avatarset').onclick = e => { e.preventDefault(); avFile.click(); };
-	avFile.onchange = () => {
-		const f = avFile.files[0];
-		if (!f) return;
-		const img = new Image();
-		img.onload = () => {
-			const c = document.createElement('canvas'); c.width = c.height = 110;
-			const s = Math.min(img.width, img.height), ctx = c.getContext('2d');
-			ctx.imageSmoothingQuality = 'high';
-			ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 110, 110);
-			URL.revokeObjectURL(img.src);
-			api('avatar_set', { img: c.toDataURL('image/jpeg', 0.88) }).then(() => refreshAccount()).then(() => location.reload(),
-				err => sitePopup(`<p>${err.message}</p>`));
-		};
-		img.onerror = () => sitePopup('<p>Cette image ne peut pas être lue.</p>');
-		img.src = URL.createObjectURL(f);
-	};
+	document.getElementById('avatarrm').style.display = hasAvatar ? '' : 'none';
+	const avatarDone = () => refreshAccount().then(() => location.reload());
+	const avatarError = err => sitePopup(`<p>${esc(err.message)}</p>`);
+	document.getElementById('avatarset').onclick = e => { e.preventDefault(); pickAvatar(110).then(r => r && avatarDone(), avatarError); };
+	document.getElementById('avatarsizes').onclick = e => { e.preventDefault(); avatarSizes(avatars, avatarDone); };
 	document.querySelector('#avatarrm a').onclick = e => {
 		e.preventDefault();
-		sitePopup('<p>Retirer votre avatar ?</p>', [['Retirer', () => { api('avatar_remove').then(() => refreshAccount()).then(() => location.reload()); }], ['Annuler', null]]);
+		sitePopup(`<p>Retirer votre avatar${ownAvatar(w.avatar40) || ownAvatar(w.avatar24) ? ' (toutes les tailles)' : ''} ?</p>`,
+			[['Retirer', () => { api('avatar_remove').then(avatarDone, avatarError); }], ['Annuler', null]]);
 	};
 	// jetons d'accès pour les applications non officielles (en ligne, compte inscrit) : création (montré une fois), liste, révocation
 	if (!P && net.logged && !w.guest) {
@@ -185,7 +202,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	// ancien Kube de Twinoid : icône et points à côté du pseudo, détail dans une fenêtre ; grisée sur sa page tant qu'ils ne sont pas récupérés
 	const twEl = document.getElementById('twbadge'), nfr = n => Number(n).toLocaleString('fr-FR');
 	let tw = null, twOwn = false, twSettings = '';
-	const twNote = '<p class="twnote">Statistiques de l\'ancien Kube de Twinoid, gardées par Eternaltwin : un souvenir, sans effet sur ce jeu.</p>';
+	const twNote = '<p class="twnote">Statistiques de l\'ancien Kube de Twinoid, gardées par Eternaltwin : un souvenir, sans effet sur ce jeu (les titres gagnés à l\'époque peuvent s\'afficher).</p>';
 	const twCard = t => `<div class="twcard"><p class="twhead"><b>${nfr(t.points)} points</b>${t.name ? ` <span>· compte Twinoid ${esc(t.name)}</span>` : ''}</p>
 		<table class="twstats">${t.stats.map(x => `<tr><td>${x.icon ? `<img src="img/icons/${x.icon}" alt="">` : ''}</td><td>${esc(x.label)}</td>
 			<td><small>x</small>${nfr(x.n)}</td></tr>`).join('')}</table>
@@ -195,7 +212,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		twEl.innerHTML = tw ? `<a href="#" class="twbadge" title="Ancien Kube de Twinoid : ${nfr(tw.points)} points"><img src="img/icons/twinoid.png" alt="Twinoid">${nfr(tw.points)}</a>`
 			: twOwn ? '<a href="#" class="twbadge none" title="Vous jouiez à Kube sur Twinoid ?"><img src="img/icons/twinoid.png" alt="Twinoid"></a>' : '';
 	};
-	const twImport = () => api('twinoid_import').then(r => { tw = r.twinoid; drawTw(); twOpen(); }, err => sitePopup(`<p>${esc(err.message)}</p>${err.code === 'no_link' && twSettings
+	const twImport = () => api('twinoid_import').then(r => { tw = r.twinoid; drawTw(); twOpen(); readTitles(); }, err => sitePopup(`<p>${esc(err.message)}</p>${err.code === 'no_link' && twSettings
 		? `<p><a href="${esc(twSettings)}" target="_blank" rel="noopener">Ouvrir mes réglages sur eternaltwin.org</a></p>` : ''}`));
 	const twOpen = () => {
 		const title = '<h2 class="twtitle"><img src="img/icons/twinoid.png" alt=""> Ancien Kube <small>(Twinoid)</small></h2>';
@@ -206,7 +223,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		}
 		sitePopup(title + twCard(tw) + twNote, twOwn ? [['Relire', twImport], ['Retirer de ma page', () => {
 			sitePopup('<p>Retirer vos stats de Twinoid de votre page ?</p>', [['Retirer', () => {
-				api('twinoid_remove').then(() => { tw = null; drawTw(); }, err => sitePopup(`<p>${esc(err.message)}</p>`));
+				api('twinoid_remove').then(() => { tw = null; drawTw(); readTitles(); }, err => sitePopup(`<p>${esc(err.message)}</p>`));
 			}], ['Annuler', null]]);
 		}], ['Fermer', null]] : [['Fermer', null]]);
 	};
