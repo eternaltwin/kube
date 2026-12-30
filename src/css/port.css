@@ -61,6 +61,9 @@ a.button { text-align: center; text-decoration: none; }
 /* souffle : la même image passée dans le ColorMatrixFilter de Minimap.hx (rouge et vert x0,7, bleu x2), déjà faite, en dessous */
 .game #gauge-fill.swim { background-position: 0 -22px; }
 .game #minimap { position: absolute; left: 20px; top: 41px; width: 150px; height: 150px; }   /* centre (95,116) : la flèche de la boussole déborde sur le contour */
+.game #known { position: absolute; left: 154px; top: 165px; width: 20px; height: 23px; }   /* zone découverte par un Dolmen (UI.knownZone) */
+.game #known canvas { display: block; width: 20px; height: 22.5px; filter: brightness(1.7) drop-shadow(0 0 1px #fff); }
+.game #known[hidden] { display: none; }
 .game #infos { font-size: 8pt; }
 .game #infos .warning, .game #infos .notice { font-size: 10pt; line-height: 1.15; }   /* taille d'origine (style.css : 10pt hérité) */
 .game #infos .warning { color: #ee3333; }   /* le rouge d'origine, un peu moins vif (red pur : difficile à lire sur le fond sombre) */
@@ -69,6 +72,8 @@ a.button { text-align: center; text-decoration: none; }
 .game #infos a.infoAction { display: inline-block; margin-top: 5px; color: #fff; font: inherit; text-decoration: underline; white-space: nowrap; }
 .game #infos a.infoAction:hover { color: #ffc; }
 .game #infos .zone .pos { color: #ccc; font-size: 8pt; }
+.game .pos a.copypos { color: inherit; text-decoration: none; cursor: copy; }
+.game .pos a.copypos:hover { text-decoration: underline; }
 .game #infos .zone .name { font-weight: bold; font-size: 10pt; }
 .game #infos .zone .desc { font-style: italic; font-size: 8pt; }
 
@@ -96,14 +101,31 @@ a.button { text-align: center; text-decoration: none; }
    Couleurs d'Interface.updateInventory : 0 = #808080, sac plein = #FF0000.
    Position : champ placé à (2, 2) dans son clip, déplacé de (+4, +18) par Interface.hx, bornes (-2, -2)-(28,3, 14,05) : il couvre
    x 4 à 34,3 (centre 19,15, la case fait 40) et y 18 à 34 ; le texte commence 2 px sous son bord (marge de Flash) */
-#inv-slots .count { position: absolute; left: 4.5px; width: 30.3px; top: 20px;   /* +0,5 px : rendu du navigateur comparé au jeu d'origine */ text-align: center; pointer-events: none; font: bold 10px Verdana, sans-serif; line-height: 12px; color: #120153;
+#inv-slots .count, .bagkube .count { position: absolute; left: 4.5px; width: 30.3px; top: 20px;   /* +0,5 px : rendu du navigateur comparé au jeu d'origine */ text-align: center; pointer-events: none; font: bold 10px Verdana, sans-serif; line-height: 12px; color: #120153;
 	text-rendering: geometricPrecision;
 	/* GlowFilter #FFFFCC flou 1,5 force 5 : halo fin qui suit le chiffre (des ombres floues empilées, pas des décalages pleins).
 	   Le GlowFilter noir de la case ne touche que son contour (l'intérieur du kube est opaque), pas le chiffre. */
 	text-shadow: 1px 0 1px #ffc, -1px 0 1px #ffc, 0 1px 1px #ffc, 0 -1px 1px #ffc, 0 0 1px #ffc; }
-#inv-slots .count.zero { color: #808080; }
-#inv-slots .count.full { color: #f00; }
+#inv-slots .count.zero, .bagkube .count.zero { color: #808080; }
+#inv-slots .count.full, .bagkube .count.full { color: #f00; }
 #tip { position: absolute; z-index: 10; display: none; pointer-events: none; white-space: nowrap; background: #fffbe8; color: #0b376e; border: 1px solid #0b376e; border-radius: 4px; padding: 2px 8px; font-size: 8pt; }
+
+/* inventaire complet (touche I, UI.bagWindow) */
+.bagwin { display: flex; flex-direction: column; box-sizing: border-box; width: min(470px, calc(100vw - 24px)); max-height: min(640px, calc(100% - 24px)); padding: 12px 14px; background: #44526F; color: #fff;
+	border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); font: 9pt Verdana, sans-serif; }
+.baghead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.baghead b { font-size: 11pt; }
+.bagsum { color: #ccd3e6; font-size: 8pt; }
+.baghead input { flex: 1 1 140px; min-width: 0; margin: 0; padding: 4px 8px; border: 1px solid #2c3750; border-radius: 4px; font: 9pt Verdana, sans-serif; }
+.touchplay .baghead input { font-size: 16px; }   /* sinon l'iPhone zoome sur le champ */
+.bagclose { padding: 0 6px; color: #fff; font-size: 16pt; line-height: 1; text-decoration: none; }
+.baglist { display: grid; grid-template-columns: repeat(auto-fill, 44px); justify-content: center; gap: 4px 0; padding: 3px 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.baglist p { grid-column: 1 / -1; margin: 12px 0; text-align: center; }
+/* kubes posés à même la fenêtre, comme dans la barre du bas : nombre au milieu, halo blanc au survol et sur le kube choisi */
+.bagkube { position: relative; width: 44px; height: 47px; margin: 0; padding: 1px 2px; border: 0; outline: 0; background: none; cursor: pointer; }
+.bagkube canvas { display: block; width: 40px; height: 45px; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .5)); }
+.bagkube:hover canvas, .bagkube:focus-visible canvas { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+.bagkube.sel canvas { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #fff); }
 
 /* zoom du jeu (option) : agrandi autour de son centre, la place est réservée en dessous */
 .game.zoomed { transform: scale(var(--gz)); transform-origin: 50% 0; margin-bottom: calc(320px * (var(--gz) - 1)); z-index: 5; }
@@ -257,6 +279,14 @@ ul.shop .owned { text-align: center; color: #0c6f28; font-weight: bold; margin-t
 #mapzones button.pinadd:hover { background: #a8352f; }
 #mapzones button.pinadd.on { background: #fff; color: #b51f1a; border-color: #b51f1a; }
 #worldmap.pinmode { cursor: crosshair; }
+/* carte par-dessus le jeu (touche M) : la page Carte dans un cadre, sans la barre, la bannière ni le menu du site */
+.mapwin { position: relative; box-sizing: border-box; width: min(840px, calc(100vw - 24px)); height: min(680px, calc(100% - 24px)); padding: 30px 8px 8px; border-radius: 14px; background: #44526F; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.mapwin iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 8px; background: #4aa3ca; }
+.mapclose { position: absolute; right: 8px; top: 2px; padding: 0 6px; color: #fff; font: 16pt/26px Verdana, sans-serif; text-decoration: none; }
+.ingame :is(.mxtopmenu, .mxbottom, .mxhead > .logo, .mxmainmenu, .siteAnnounce, #tuto) { display: none !important; }
+.ingame :is(body, .mxhead, .mxtopmaincontent, .mxbottommaincontent, .mxbordermaincontent, .mxcontent) { width: auto; min-width: 0; height: auto; margin: 0; padding: 0; background: #4aa3ca; }
+.ingame #page { width: 768px; margin: 0 auto; padding: 6px 0; }
+.ingame #swf_map { margin: 0; padding: 0; background: none; }
 
 /* ma page */
 table.plsheet td { color: #0b376e; }
@@ -737,6 +767,7 @@ body.touchplay > .game { position: fixed; inset: 0; width: auto; height: auto; m
 .touchplay .game #gauge-fill { border-radius: 11px; }   /* sans les coins du cadre de pierre, absent ici */
 .touchplay .game #minimap { left: auto; right: calc(2px + var(--sr)); top: calc(2px + var(--st)); width: 120px; height: 120px; pointer-events: none; z-index: 8;
 	background: radial-gradient(circle closest-side, transparent 83%, #44526F 84% 90%, transparent 91%); }   /* contour : le trou du panneau d'origine */
+.touchplay .game #known { left: auto; right: calc(112px + var(--sr)); top: calc(94px + var(--st)); padding: 3px; border-radius: 8px; background: rgba(43, 53, 87, .8); z-index: 9; }
 .touchplay .game #infos { position: absolute; right: calc(8px + var(--sr)); top: calc(124px + var(--st)); width: 150px; height: auto; max-height: 120px; margin: 0; padding: 5px 7px;
 	box-sizing: border-box; border-radius: 8px; background: rgba(43, 53, 87, .8); z-index: 9; }
 .touchplay .game #infos:empty { display: none; }

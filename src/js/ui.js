@@ -73,6 +73,7 @@ export class UI {
 		this.tip = root.querySelector('#tip');
 		this.mini = root.querySelector('#minimap');
 		this.miniCtx = this.mini.getContext('2d');
+		this.known = root.querySelector('#known');
 		this.scroll = 0;
 		this.icons = new Map();
 		this.selected = 0;
@@ -83,6 +84,7 @@ export class UI {
 		this.photo.onclick = () => game.takePhoto();
 		this.left.onclick = () => { if (this.scroll > 0) { this.scroll -= PAGE; this.redraw(); } };
 		this.right.onclick = () => { if (this.scroll + PAGE < this.invList().length) { this.scroll += PAGE; this.redraw(); } };
+		if (game.touchMode) this.known.onclick = () => this.notice(this.known.title);
 		if (game.touchMode) this.gauge.parentNode.onclick = () => this.notice(this.gauge.parentNode.title);   // pas d'infobulle au doigt
 		this.mapColors = blockMapColors(game.blocks);
 		this.seaColor = (this.mapColors[B.BWater] || { c: [74, 163, 202] }).c;
@@ -109,7 +111,62 @@ export class UI {
 		return Object.keys(inv).map(Number).filter(id => inv[id] !== undefined && this.game.blocks[id]).sort((a, b) => kubeRank(a) - kubeRank(b));
 	}
 
+	// inventaire complet (touche I) : tous les kubes du sac serrés dans une fenêtre, leur nombre au milieu, avec une recherche ; le nom au survol. Un clic (ou Entrée :
+	// le premier trouvé) choisit le kube et referme ; I, Échap ou un clic à côté referment. Le jeu continue derrière.
+	bagWindow() {
+		if (this.bag) { this.bag.close(); return; }
+		const g = this.game, ov = document.createElement('div');
+		ov.className = 'popupOverlay bagOverlay';
+		ov.innerHTML = `<div class="bagwin" role="dialog" aria-label="Inventaire">
+			<div class="baghead"><b>Inventaire</b> <span class="bagsum"></span>
+				<input type="search" placeholder="Chercher un kube" aria-label="Chercher un kube" autocomplete="off" spellcheck="false">
+				<a href="#" class="bagclose" title="Fermer" aria-label="Fermer">×</a></div>
+			<div class="baglist"></div></div>`;
+		const box = ov.querySelector('.baglist'), find = ov.querySelector('input');
+		const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		const pick = id => { close(); g.selectBlock(id); };
+		const found = () => { const q = plain(find.value.trim()); return this.invList().filter(id => plain(g.blocks[id].label).includes(q)); };
+		let key = null;
+		const draw = () => {
+			const inv = g.state.inv, list = found(), max = g.invMax(), k = JSON.stringify([list.map(id => [id, inv[id]]), this.selected, max]);
+			if (k === key) return;
+			key = k;
+			const all = this.invList();
+			ov.querySelector('.bagsum').textContent = `${all.length} sorte${all.length > 1 ? 's' : ''}, ${max} kubes au plus de chaque`;
+			box.innerHTML = list.length ? '' : `<p>${all.length ? 'Aucun kube de ce nom.' : 'Votre inventaire est vide.'}</p>`;
+			for (const id of list) {
+				const b = document.createElement('button'), n = inv[id], img = document.createElement('canvas');
+				b.type = 'button';
+				b.className = 'bagkube' + (this.selected === id ? ' sel' : '');
+				img.width = 80; img.height = 90;
+				img.getContext('2d').drawImage(this.icon(id), 0, 0);
+				b.title = g.blocks[id].label;
+				b.setAttribute('aria-label', `${g.blocks[id].label} : ${n}`);
+				b.innerHTML = `<span class="count${n === 0 ? ' zero' : n >= max ? ' full' : ''}">${n}</span>`;
+				b.prepend(img);
+				b.onclick = () => pick(id);
+				box.append(b);
+			}
+		};
+		const close = () => { ov.remove(); this.bag = null; g.canvas.focus(); };
+		find.oninput = draw;
+		ov.addEventListener('keydown', e => {
+			e.stopPropagation();   // les touches du jeu ne servent pas ici
+			if (e.key === 'Escape' || (!(e.target === find && find.value) && g.bind.inventory.includes(e.code) && !e.repeat)) { e.preventDefault(); close(); }
+			else if (e.key === 'Enter' && e.target === find) { e.preventDefault(); const [id] = found(); if (id) pick(id); }
+		});
+		ov.onclick = e => { if (e.target === ov) close(); };
+		ov.querySelector('.bagclose').onclick = e => { e.preventDefault(); close(); };
+		g.keys.clear();
+		this.bag = { draw, close };
+		draw();
+		(document.fullscreenElement || document.body).appendChild(ov);   // en plein écran, seul l'élément du jeu est affiché
+		// la recherche prend le curseur tout de suite ; pas au doigt, le clavier du téléphone cacherait la liste
+		(g.touchMode ? ov.querySelector('.bagclose') : find).focus();
+	}
+
 	redraw() {
+		if (this.bag) this.bag.draw();
 		let list = this.invList();
 		if (this.scroll >= list.length) this.scroll = Math.max(0, Math.floor((list.length - 1) / PAGE) * PAGE);
 		const max = this.game.invMax(), touch = this.game.touchMode;
@@ -258,6 +315,34 @@ export class UI {
 		return ov;
 	}
 
+	// Carte par-dessus le jeu (touche M) : la page Carte elle-même, sans la barre ni le menu du site (carte?jeu, voir carte.html), chargée à
+	// chaque ouverture et retirée ensuite. Le jeu continue derrière. M, Échap ou un clic à côté la referment.
+	mapWindow() {
+		if (this.map) { this.map(); return; }
+		const g = this.game, ov = document.createElement('div');
+		ov.className = 'popupOverlay';
+		ov.innerHTML = '<div class="mapwin"><a href="#" class="mapclose" title="Fermer" aria-label="Fermer">×</a><iframe title="Carte" src="carte?jeu"></iframe></div>';
+		const frame = ov.querySelector('iframe');
+		const close = this.map = () => { removeEventListener('keydown', onKey, true); ov.remove(); this.map = null; g.canvas.focus(); };
+		// les touches vont au cadre quand il a le curseur, sinon à la page du jeu : mêmes règles des deux côtés
+		const onKey = e => {
+			if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !/^(checkbox|button)$/.test(e.target.type) && e.key !== 'Escape') return;
+			// Échap annule d'abord la pose d'un repère (js/pages/carte.js)
+			if (e.key === 'Escape' && frame.contentDocument?.querySelector('#worldmap.pinmode, #mapzones .pincolors')) return;
+			e.stopPropagation();   // le joueur n'avance pas derrière la carte
+			if (e.key !== 'Escape' && (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !g.bind.map.includes(e.code))) return;
+			e.preventDefault();
+			close();
+		};
+		addEventListener('keydown', onKey, true);
+		frame.onload = () => { frame.contentWindow.addEventListener('keydown', onKey, true); frame.contentWindow.focus(); };
+		ov.onclick = e => { if (e.target === ov) close(); };
+		ov.querySelector('.mapclose').onclick = e => { e.preventDefault(); close(); };
+		g.keys.clear();
+		g.save();   // la carte se centre sur la position enregistrée
+		(document.fullscreenElement || document.body).appendChild(ov);   // en plein écran, seul l'élément du jeu est affiché
+	}
+
 	// infos de zone, comme le panneau HTML d'origine (.game .zone)
 	zoneInfo() {
 		const g = this.game;
@@ -274,7 +359,7 @@ export class UI {
 		this.zoneKey = key;
 		this.zoneTimer = null;
 		const start = g.museum ? null : START_ZONES.find(s => s.zx === z.zx && s.zy === z.zy);
-		const pos = `Zone [${z.zx}][${z.zy}]`;
+		const pos = `<a href="#" class="copypos" title="Copier les coordonnées">Zone [${z.zx}][${z.zy}]</a>`;
 		let html = '<div class="zone">';
 		let more = '';
 		const az = g.museum && g.archiveZones ? g.archiveZones.get(z.zx + ',' + z.zy) : null;
@@ -316,6 +401,9 @@ export class UI {
 		// le bouton Louer est toujours là ; s'il est impossible de louer, on explique pourquoi au milieu de l'écran
 		// Louer / Gérer : dans un autre onglet, la partie est sauvegardée et continue (plein écran compris)
 		this.info.querySelectorAll('a[target=_blank]').forEach(a => { a.onclick = () => { g.save(); }; });
+		// coordonnées : un clic les copie, à coller dans un message
+		const copy = box => box.querySelector('.copypos').addEventListener('click', e => { e.preventDefault(); this.copyPos(e.currentTarget, `[${z.zx}][${z.zy}]`); });
+		copy(this.info);
 		const rb = this.info.querySelector('a.rent');
 		if (rb && !g.canRent(z.zx, z.zy)) rb.onclick = e => {
 			e.preventDefault();
@@ -327,6 +415,7 @@ export class UI {
 			const t = document.getElementById('text');
 			t.innerHTML = `<a href="#" class="close"></a><div class="pos">${pos}</div>${more}`;
 			t.style.display = 'block';
+			copy(t);
 			t.querySelectorAll('a[target=_blank]').forEach(a => { a.onclick = () => { g.save(); }; });
 			// mobile : la grande fenêtre remplace la petite tant qu'elle est ouverte (sinon elles se superposent)
 			if (document.body.classList.contains('touchplay')) this.info.style.visibility = 'hidden';
@@ -334,8 +423,45 @@ export class UI {
 		};
 	}
 
+	// copie les coordonnées de la zone. Le navigateur demande lui-même son autorisation à ce moment-là, s'il lui en faut une ; refusée,
+	// ou page sans HTTPS (pas de navigator.clipboard) : copie à l'ancienne, puis, en dernier recours, le texte est à copier à la main
+	async copyPos(el, text) {
+		let ok = false;
+		try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+			const f = document.createElement('textarea');
+			f.value = text; f.readOnly = true;
+			f.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+			(document.fullscreenElement || document.body).appendChild(f);
+			f.select();
+			try { ok = document.execCommand('copy'); } catch (x) { }
+			f.remove();
+			this.game.canvas.focus();
+		}
+		if (!ok) { prompt('Copiez les coordonnées :', text); return; }
+		if (!el.isConnected) return;   // zone quittée entre-temps
+		const old = el.dataset.pos ??= el.textContent;
+		el.textContent = 'Copié !';
+		clearTimeout(this._copyT);
+		this._copyT = setTimeout(() => { el.textContent = old; }, 1200);
+	}
+
+	// petit Dolmen à côté de la mini-carte : affiché seulement dans une zone déjà découverte par un Dolmen touché
+	knownZone() {
+		const g = this.game, list = g.state.discovered, el = this.known;
+		if (g.museum || !Array.isArray(list)) return;
+		const { zx, zy } = g.zoneOf(g.px, g.py), key = `${zx},${zy}`;
+		// relu seulement en changeant de zone, ou quand la liste change (Dolmen touché, liste du serveur)
+		if (key === this._knownZone && list === this._knownList && list.length === this._knownN) return;
+		this._knownZone = key; this._knownList = list; this._knownN = list.length;
+		el.hidden = !list.includes(key);
+		if (el.hidden || el.title) return;
+		el.title = 'Zone découverte grâce à un Dolmen';
+		el.firstChild.getContext('2d').drawImage(this.icon(B.BDolmen), 0, 0, 40, 45);
+	}
+
 	update(dt) {
 		const g = this.game;
+		this.knownZone();
 		if (this.infoTimer > 0) {
 			this.infoTimer -= dt;
 			if (this.infoTimer <= 0) this.zoneKey = null;

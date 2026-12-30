@@ -36,6 +36,7 @@ const ICONS = {
 	photo: svg('<path d="M3 7h5l1.5-2.5h5L16 7h5v12H3z"/><circle cx="12" cy="13" r="3.6"/>'),
 	watch: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
 	undo: svg('<path d="M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3"/>'),
+	bag: svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'),
 	up: svg('<path d="M12 20V5M5 12l7-7 7 7"/>'),
 	down: svg('<path d="M12 4v15M5 12l7 7 7-7"/>'),
 };
@@ -71,7 +72,7 @@ export class TouchControls {
 		const bt = (id, label, inner, cls = '') => `<button type="button" class="tc-b ${cls}" data-b="${id}" aria-label="${label}">${inner}</button>`;
 		el.innerHTML = `
 			<div class="tc-tools">${bt('menu', 'Menu et options', ICONS.menu)}${document.fullscreenEnabled || !installed() ? bt('full', 'Plein écran', ICONS.full) : ''}${bt('chat', 'Chat', ICONS.chat)}${
-				bt('photo', 'Prendre une photo', ICONS.photo)}${bt('watch', 'Changer l\'heure du monde', ICONS.watch)}${bt('undo', 'Annuler le dernier kube', ICONS.undo)}</div>
+				bt('photo', 'Prendre une photo', ICONS.photo)}${bt('bag', 'Inventaire complet', ICONS.bag)}${bt('watch', 'Changer l\'heure du monde', ICONS.watch)}${bt('undo', 'Annuler le dernier kube', ICONS.undo)}</div>
 			<div class="tc-stick"><div class="tc-base"><i></i></div></div>
 			<div class="tc-acts">${bt('slow', 'Marcher sans tomber', 'Marcher', 'txt')}${bt('run', 'Courir', 'Courir', 'txt')}${bt('auto', 'Marche auto', 'Auto', 'txt')}${bt('down', 'Descendre', ICONS.down)}${bt('jump', 'Sauter', ICONS.up, 'big')}</div>`;
 		game.root.append(el);
@@ -82,6 +83,7 @@ export class TouchControls {
 		// focus tout de suite, dans le geste : sinon l'iPhone n'ouvre pas le clavier
 		tap('chat', () => { if (game.chat.isOpen) game.chat.close(); else if (game.ready) { this.reset(true); game.chat.open(); game.chat.input.focus(); } });
 		tap('photo', () => game.takePhoto());
+		tap('bag', () => { this.reset(true); game.ui.bagWindow(); });
 		tap('watch', () => game.toggled.add('@watch'));
 		tap('undo', () => game.toggled.add('@undo'));
 		tap('auto', () => game.toggled.add('@auto'));
@@ -150,7 +152,7 @@ export class TouchControls {
 	update() {
 		const g = this.game, it = g.state.items;
 		if (!it.baskets) this.run = false;
-		const show = { chat: !!g.chat, photo: !!it.camera, watch: g.hasWatch(), undo: !!g.lastBlock, run: !!it.baskets && !g.flying, slow: !g.flying, down: g.flying };
+		const show = { chat: !!g.chat, photo: !!it.camera, bag: !g.museum, watch: g.hasWatch(), undo: !!g.lastBlock, run: !!it.baskets && !g.flying, slow: !g.flying, down: g.flying };
 		const key = JSON.stringify(show) + this.run + this.slow + !!g.autoWalk;
 		if (key === this._key) return;
 		this._key = key;
