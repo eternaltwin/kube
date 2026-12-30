@@ -28,8 +28,8 @@
 #admin .admintitle { font-size: 18pt; font-variant: small-caps; margin: 0 0 10px; color: var(--navy); }
 #admin h1 { font-size: 13pt; font-variant: small-caps; margin: 6px 0 10px; color: var(--navy); }
 #admin h2 { font-size: 11pt; font-variant: small-caps; margin: 0 0 10px; color: var(--navy); padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-#admin a { color: var(--link); text-decoration: none; }
-#admin a:hover { text-decoration: underline; }
+#admin a:where(:not(.flink)) { color: var(--link); text-decoration: none; }   /* liens écrits dans un texte (aperçus) : comme sur le site */
+#admin a:where(:not(.flink)):hover { text-decoration: underline; }
 #admin .muted { color: #24476f; }
 #admin .card .muted, .drawer .muted { color: var(--text-muted); }
 
@@ -152,6 +152,10 @@
 #admin .field > input, #admin .field > textarea { display: block; width: 100%; box-sizing: border-box; margin: 3px 0 0; }
 #admin .field .smileybar { width: auto; }
 #admin .field .fpreview { max-width: none; }
+/* aperçu de l'écran de maintenance : son fond et ses textes (maintenance-screen.js) */
+#admin .mtpreview { padding: 12px 10px; background: #4ba4cd; color: #0b376e; text-align: center; font: 14px/1.7 Verdana, sans-serif; }
+#admin .mtpreview > strong { display: block; margin-bottom: 8px; font-size: 21px; line-height: 1.3; }
+#admin .mtpreview > div { max-width: 560px; margin: 0 auto; }
 /* tableau de bord : taille du monde */
 #admin .storage .head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 #admin .storage .head h2 { border: 0; margin: 0; padding-bottom: 4px; }

@@ -1,6 +1,6 @@
 // Habillage commun : barre Muxxu, bannière Kube, menu et pied de page.
 // Structure HTML relevée sur les pages d'origine archivées (web.archive.org, kube.muxxu.com 2010-2012).
-import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, formatPost } from './save.js';
+import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, REWARD_RE, formatPost } from './save.js';
 import { net, api as call, prefetch } from './net.js';
 import { esc } from './text.js';
 import { notifChrome, notifClose, notifEarly } from './notifs.js';
@@ -230,7 +230,7 @@ export function fileProtocolWarning(el) {
 // boutons de mise en forme sous une zone de texte (codes **...**, //...//, voir formatPost dans save.js) ; games : bouton des petits jeux (dés...)
 // rewards : bouton « Mes récompenses » (connecté seulement) : insère {r=clé} d'une récompense débloquée
 export function formatTools(id, games = false, rewards = true) {
-	return `<div class="formatbar"><a href="#" data-wrap="**" data-for="${id}" title="Gras : **texte**"><b>G</b></a><a href="#" data-wrap="//" data-for="${id}" title="Italique : //texte//"><i>I</i></a><a href="#" data-wrap="__" data-for="${id}" title="Souligné : __texte__"><u>S</u></a><a href="#" data-wrap="~~" data-for="${id}" title="Barré : ~~texte~~"><s>B</s></a><a href="#" data-wrap="||" data-for="${id}" title="Spoiler, caché tant qu'on ne clique pas dessus : ||texte||"><svg class="spico" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5C3 2 5.4 .8 8 .8S13 2 15 5c-2 3-4.4 4.2-7 4.2S3 8 1 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="5" r="2.3" fill="currentColor"/></svg></a><a href="#" data-quote data-for="${id}" title="Citation : > au début de la ligne">»</a>${games
+	return `<div class="formatbar"><a href="#" data-wrap="**" data-for="${id}" title="Gras : **texte**"><b>G</b></a><a href="#" data-wrap="//" data-for="${id}" title="Italique : //texte//"><i>I</i></a><a href="#" data-wrap="__" data-for="${id}" title="Souligné : __texte__"><u>S</u></a><a href="#" data-wrap="~~" data-for="${id}" title="Barré : ~~texte~~"><s>B</s></a><a href="#" data-wrap="||" data-for="${id}" title="Spoiler, caché tant qu'on ne clique pas dessus : ||texte||"><svg class="spico" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5C3 2 5.4 .8 8 .8S13 2 15 5c-2 3-4.4 4.2-7 4.2S3 8 1 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="5" r="2.3" fill="currentColor"/></svg></a><a href="#" data-quote data-for="${id}" title="Citation : > au début de la ligne">»</a><a href="#" data-link data-for="${id}" title="Lien : [texte](https://adresse)"><svg class="lkico" viewBox="0 0 16 10" aria-hidden="true"><path d="M7 2.2H4.3a2.8 2.8 0 0 0 0 5.6H7M9 2.2h2.7a2.8 2.8 0 0 1 0 5.6H9M5 5h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a>${games
 		? `<a href="#" class="gamesbtn" title="Jeux : dés, pile ou face, cartes..."><img src="img/forum/dices_alone.gif" alt="Jeux"></a><span class="gamesbar">${GAMES
 			.map(([c, im, l]) => `<img src="img/forum/${im}.png" title="${l} : ${c}" data-c="${c}" data-for="${id}" alt="">`).join('')}</span>` : ''}${rewards && net.logged
 		? `<a href="#" class="rewbtn" data-for="${id}" title="Mes récompenses : en montrer une dans le message"><img src="img/icons/play.gif" alt="Récompenses"></a><span class="rewbar"></span><a href="#" class="phobtn" data-for="${id}" title="Mes photos : en montrer une dans le message"><img src="img/icons/photo.gif" alt="Photos"></a><span class="phobar"></span>` : ''}</div>`;
@@ -251,20 +251,44 @@ const insertAt = (t, c) => {
 	t.focus();
 	t.setSelectionRange(p + c.length, p + c.length);
 };
-// preview(texte) -> HTML : aperçu du message, sous les smileys, pendant qu'on écrit (previewPost de save.js, mêmes options que le message
-// affiché dans la page)
-export function bindFormatTools(root, preview) {
+// cadre de l'aperçu selon l'endroit : les mêmes éléments et les mêmes classes que le message publié, pour que les mêmes règles CSS
+// s'appliquent (couleurs, liens, titres, images) ; {} : le message. plain : textes de l'admin
+const PREVIEW_FRAMES = {
+	forum: '<ul class="msg"><li><div class="msgcont"><div class="contentforum fpbody">{}</div></div></li></ul>',   // forums, photos
+	zone: '<table class="table forum"><tr><td class="msg fpbody">{}</td></tr></table>',
+	mail: '<div class="messagemail fpbody">{}</div>',
+	group: '<div class="gtext fpbody">{}</div>',   // présentation et pages d'un groupe
+	plain: '<div class="fpbody">{}</div>',
+};
+const paidRewards = () => myRewards ||= api('rewards').then(r => new Set(r.paid));
+let paidNow = null;
+// récompenses {r=…} de l'aperçu : seulement les siennes, 20 au plus, comme le serveur à l'envoi (server/game/jeux.mjs rewardCodes) ;
+// celles déjà dans le message qu'on modifie (before) restent
+function ownRewards(text, before, again) {
+	if (!net.logged || !/\{r=/.test(text)) return text;
+	if (!paidNow) { paidRewards().then(p => { paidNow = p; again(); }, () => { myRewards = null; }); return text; }
+	let n = 0;
+	return text.replace(REWARD_RE, (m, k) => (paidNow.has(k) || before.includes(m)) && ++n <= 20 ? m : '');
+}
+// preview(texte, again) -> HTML : aperçu du message, sous les smileys, pendant qu'on écrit (previewPost de save.js, mêmes options que le
+// message affiché dans la page) ; again : à appeler pour refaire l'aperçu (réponse du serveur arrivée). kind : PREVIEW_FRAMES ;
+// before : texte du message qu'on modifie
+export function bindFormatTools(root, preview, kind = 'plain', before = '') {
 	if (preview) root.querySelectorAll('.formatbar').forEach(bar => {
 		const t = document.getElementById(bar.querySelector('[data-for]').dataset.for);
 		if (t.dataset.preview) return;   // déjà fait (message en cours de modification plus haut dans la page)
 		t.dataset.preview = 1;
 		const box = document.createElement('div');
-		box.className = 'fpreview';
+		box.className = 'fpreview fp-' + kind;
 		box.innerHTML = '<b>Aperçu</b><div></div>';
+		const again = () => { box._v = null; show(); };
 		const show = () => {
 			const v = t.value.trim();
 			box.hidden = !v;
-			if (box._v !== v) box.lastChild.innerHTML = v ? preview(box._v = v) : (box._v = '');
+			if (box._v === v) return;
+			box._v = v;
+			// présentation d'un groupe : le serveur y garde toutes les récompenses écrites
+			box.lastChild.innerHTML = v ? PREVIEW_FRAMES[kind].replace('{}', () => preview(kind === 'group' ? v : ownRewards(v, before, again), again)) : '';
 		};
 		show();
 		(bar.parentNode.querySelector('.smileybar') || bar).after(box);
@@ -281,12 +305,21 @@ export function bindFormatTools(root, preview) {
 		t.focus();
 		t.setSelectionRange(from === to ? from + 2 : from + q.length, from + q.length);
 	});
+	// lien : [texte](https://…) ; la sélection devient le texte (ou l'adresse, si c'en est une), le curseur va sur ce qui reste à écrire
+	root.querySelectorAll('.formatbar [data-link]').forEach(a => a.onclick = e => {
+		e.preventDefault();
+		const t = document.getElementById(a.dataset.for), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
+		const sel = t.value.slice(s, en), url = /^https?:\/\/\S+$/i.test(sel), label = url || !sel ? 'texte' : sel.replace(/\s+/g, ' ');
+		insertAt(t, `[${label}](${url ? sel : 'https://'})`);
+		if (url || !sel) t.setSelectionRange(s + 1, s + 1 + label.length);
+		else t.setSelectionRange(s + label.length + 3, s + label.length + 11);
+	});
 	root.querySelectorAll('.formatbar .rewbtn').forEach(a => a.onclick = e => {
 		e.preventDefault();
 		const bar = a.nextElementSibling;
 		if (bar.classList.toggle('on') && !bar.dataset.done) {
 			bar.textContent = '...';
-			(myRewards ||= api('rewards').then(r => new Set(r.paid))).then(paid => {
+			paidRewards().then(paid => {
 				const mine = REWARDS.filter(r => paid.has(r.k));
 				bar.dataset.done = 1;
 				bar.innerHTML = mine.length ? mine.map(r => `<img src="${r.icon}" title="${esc(r.label)}" data-k="${r.k}" alt="">`).join('') : '<small>Aucune récompense débloquée.</small>';

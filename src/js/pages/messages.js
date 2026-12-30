@@ -34,7 +34,7 @@ const who = (name, id) => TEAM.includes(name) ? `<b class="admin">${name}</b>` :
 const oops = e => sitePopup(`<p>${esc(e.message)}</p>`);
 const smileys = id => `<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
 function bindEditor(root) {
-	bindFormatTools(root, v => previewPost(v, true, true));
+	bindFormatTools(root, v => previewPost(v, true, true, true), 'mail');
 	root.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 		const t = document.getElementById(im.dataset.for), pos = t.selectionStart ?? t.value.length;
 		t.value = t.value.slice(0, pos) + im.dataset.c + t.value.slice(t.selectionEnd ?? pos);
@@ -106,7 +106,7 @@ async function readThread() {
 				<p class="username${isMod(p) ? ' mod' : p.admin ? ' admin' : ''}">${isMod(p) ? '<img class="staff" src="img/muxxu/forum/mode.gif" alt="" title="Modération"> Modération' : p.admin ? p.author : who(p.author, p.pid)}</p>
 				<p class="date">${date(p.date)}</p>
 			</div>
-			<div class="messagemail${p.text === null ? ' hidden' : ''}">${p.text === null ? 'Message masqué par la modération.' : formatPost(p.text, true, true)}</div>
+			<div class="messagemail${p.text === null ? ' hidden' : ''}">${p.text === null ? 'Message masqué par la modération.' : formatPost(p.text, true, true, true)}</div>
 			${!p.mine && !p.admin && p.text !== null ? `<div class="msgtools"><a href="#" data-rep="${p.id}">Signaler</a></div>` : ''}
 		</div></td></tr>`).join('')}</table>
 		${t.canReply ? `<table class="writemessage" id="reply"><tr><th>Répondre</th><td><textarea class="field textmessage" id="rtext" maxlength="${MAX}"></textarea>

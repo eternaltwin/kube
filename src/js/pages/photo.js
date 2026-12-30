@@ -57,7 +57,7 @@ if (visitor || requireRegistered()) {
 					<div class="writername"><div class="links"><p><a class="user" href="${userPage(c.author, c.pid)}">${esc(c.author)}</a></p></div><p class="second"></p></div>
 					<p class="date">${taken(c.date)}${c.author === me || isAdmin ? ` · <a href="#" data-del="${c.id}">effacer</a>` : ''}</p>
 				</div>
-				<div class="contentforum">${formatPost(c.text, false, true)}</div>
+				<div class="contentforum">${formatPost(c.text, false, true, true)}</div>
 				<div class="clear"></div>
 			</div></div></li>`).join('')}</ul>
 			${visitor ? `<p style="margin-top:10px;text-align:center;color:#333"><a href="./#connexion" style="color:#2d89c5;font-weight:bold">Connectez-vous</a> pour aimer cette photo ou la commenter.</p>` : `<table class="maininfo forumreply"><tr><th>Votre commentaire</th><td><textarea id="ctext" maxlength="1000"></textarea>
@@ -72,7 +72,7 @@ if (visitor || requireRegistered()) {
 			e.preventDefault();
 			upd(likePhoto(id, me));
 		};
-		bindFormatTools(box, v => previewPost(v, false, true));
+		bindFormatTools(box, v => previewPost(v, false, true, true), 'forum');
 		box.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 			const t = document.getElementById('ctext');
 			const pos = t.selectionStart ?? t.value.length;

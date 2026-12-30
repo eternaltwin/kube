@@ -71,7 +71,7 @@ if (requireRegistered()) {
 			// avatar de l'auteur, comme sur le forum général et les commentaires des photos (sinon l'avatar par défaut)
 			html += `<tr><td class="who"><a class="zav" href="${userPage(p.author, p.pid)}" target="_blank"><img src="${p.avatar ? esc(p.avatar) : 'img/muxxu/basic/avatar.gif'}" alt=""></a>
 				<b><a href="${userPage(p.author, p.pid)}" target="_blank">${esc(p.author)}</a></b><br><small>${dateTime(p.date)}</small></td>
-				<td class="msg">${formatPost(p.text, true)}</td>
+				<td class="msg">${formatPost(p.text, true, true, true)}</td>
 				<td>${(p.author === me && !hasRolls(p.text)) || isAdmin ? `<a href="#" data-del="${p.id}" title="Effacer"><img src="img/icons/suppr.gif" alt="Effacer"></a>` : ''}</td></tr>`;
 		});
 		html += `</table>
@@ -79,7 +79,7 @@ if (requireRegistered()) {
 				${formatTools('ftext', net.logged)}<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div></td></tr>
 			<tr><th></th><td><a href="#" class="button" id="fsend">Envoyer</a></td></tr></table>`;
 		box.innerHTML = html;
-		bindFormatTools(box, v => previewPost(v, true));
+		bindFormatTools(box, v => previewPost(v, true, true, true), 'zone');
 		box.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 			const t = document.getElementById('ftext');
 			const p = t.selectionStart ?? t.value.length;

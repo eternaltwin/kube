@@ -3,7 +3,7 @@
 // et, pour le forum privé d'un groupe (server/controllers/groupe-forum.mjs), dans l'onglet Forum de la page du groupe (pages/groupe.js) :
 // même rendu, seules les données et les adresses changent.
 import { isRegistered, loadWallet, sitePopup, formatTools, bindFormatTools, net, api, userPage, prefetch, go, landAt, current } from './site.js';
-import { loadState, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls } from './save.js';
+import { loadState, SMILEY_BAR, smileySrc, formatPost, previewPost, hasRolls, MDLINK_RE } from './save.js';
 import { esc, fmtPts, pagesNav } from './text.js';
 import { pseudoComplete } from './pseudos.js';
 
@@ -127,27 +127,45 @@ export function mountForum(root, group = null) {
 	const smileyBar = id => formatTools(id, true) + `<div class="smileybar">${SMILEY_BAR
 		.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
 	// mentions : pseudos connus du sujet (aperçu)
-	const bindSmileys = mentions => bindFormatTools(root, v => withMentions(previewPost(v, true, true, true), mentions)) || root.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
+	// before : texte du message qu'on modifie
+	const bindSmileys = (mentions, before = '') => bindFormatTools(root, (v, again) => { findMentions(v, mentions, again); return dress(previewPost(v, true, true, true, before), mentions); }, 'forum', before) || root.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 		const t = document.getElementById(im.dataset.for);
 		const p = t.selectionStart ?? t.value.length;
 		t.value = t.value.slice(0, p) + im.dataset.c + t.value.slice(p);
 		t.focus();
 	});
+	// ce que le forum ajoute à la mise en forme d'un message, publié ou en aperçu : « ici : aide » mène à l'aide, et
 	// @pseudo dans un message : lien vers la page du joueur (seulement les joueurs qui existent : mentions vient du serveur), en
 	// jaune pour soi ; le reste du HTML (balises, attributs) n'est pas touché, ni le texte d'un lien (une adresse avec un @)
 	const mentionIds = {};   // pseudo exact -> numéro du joueur (forum_thread), pour les liens vers les fiches
 	const MENTION_RE = /(^|[^\p{L}\p{N}_@-])@([A-Za-z0-9À-ÖØ-öø-ÿ_-]{3,20})/gu;
-	const withMentions = (html, known) => {
-		if (!known) return html;
+	const dress = (html, known) => {
 		let inLink = false;
 		return html.split(/(<[^>]*>)/).map((s, i) => {
 			if (i % 2) { if (/^<a[\s>]/i.test(s)) inLink = true; else if (/^<\/a>/i.test(s)) inLink = false; return s; }
-			return inLink ? s : s.replace(MENTION_RE, (m, b, n) => {
-				const p = known[n.toLowerCase()];
+			return inLink ? s : s.replace(/ici : aide\b/g, 'ici : <a href="aide">aide</a>').replace(MENTION_RE, (m, b, n) => {
+				const p = known?.[n.toLowerCase()];
 				return p ? `${b}<a class="mention${p === me ? ' me' : ''}" href="${userPage(p, mentionIds[p])}">@${esc(p)}</a>` : m;
 			});
 		}).join('');
 	};
+	// aperçu : les @pseudo pas encore vus dans le sujet sont cherchés sur le serveur après une courte pause, puis l'aperçu est refait
+	const looked = new Set();
+	let lookT = 0;
+	function findMentions(text, known, again) {
+		if (!known || !net.logged || !me) return;
+		known[me.toLowerCase()] = me;
+		clearTimeout(lookT);
+		const names = [...new Set([...text.replace(MDLINK_RE, ' ').matchAll(MENTION_RE)].map(m => m[2].toLowerCase()))].slice(0, 10).filter(n => !known[n] && !looked.has(n));
+		if (names.length) lookT = setTimeout(() => {
+			names.forEach(n => looked.add(n));
+			Promise.all(names.map(n => api('player_search', { q: n }).then(r => {
+				const p = r.pseudos.find(x => x.toLowerCase() === n);
+				if (p) known[n] = p;
+				return !!p;
+			}, () => { looked.delete(n); return false; }))).then(found => { if (found.includes(true)) again(); });
+		}, 400);
+	}
 
 	// ------------------------------------------------------------------ données : serveur en ligne, navigateur en solo
 	const isAdmin = net.online && !!loadWallet().admin;
@@ -335,7 +353,7 @@ export function mountForum(root, group = null) {
 					<p class="second">${second(p)}</p></div>
 				<p class="date">${p.date ? longDate(p.date) : ''}${canDel(p) || canEdit(p) ? `<br><span class="postacts">${[canEdit(p) && `<a href="#" data-edit="${i}">modifier</a>`, canDel(p) && `<a href="#" data-del="${i}">effacer</a>`].filter(Boolean).join(' · ')}</span>` : ''}</p>
 			</div>
-			<div class="contentforum" id="post${i}">${withMentions(formatPost(p.text, !p.nogames, true, true), t.mentions).replace(/ici : aide\b/g, 'ici : <a href="aide">aide</a>')}${p.edited ? `<p class="editnote">Message modifié le ${longDate(p.edited)}</p>` : ''}</div>
+			<div class="contentforum" id="post${i}">${dress(formatPost(p.text, !p.nogames, true, true), t.mentions)}${p.edited ? `<p class="editnote">Message modifié le ${longDate(p.edited)}</p>` : ''}</div>
 			<div class="clear"></div>
 		</div></div></li>`; }).join('')}</ul>
 		${pager(id, pg, nPages)}
@@ -366,7 +384,7 @@ export function mountForum(root, group = null) {
 			box.innerHTML = `${i === 0 && !p.et && !etwin ? `<p><input class="field" id="etitle${i}" maxlength="60" style="width:400px" value="${esc(t.title)}"></p>` : ''}
 				<textarea id="etext${i}" maxlength="2000" style="width:100%;height:120px">${esc(p.text)}</textarea>${smileyBar('etext' + i)}
 				<p><a href="#" class="buttongreen" data-save style="display:inline-block;width:84px;min-width:0;padding:0;background-size:auto;vertical-align:middle">Enregistrer</a> <a href="#" data-cancel style="margin-left:12px">Annuler</a></p>`;
-			bindSmileys(t.mentions);
+			bindSmileys(t.mentions, p.text);
 			pseudoComplete(document.getElementById('etext' + i), 'mention');
 			box.querySelector('[data-cancel]').onclick = ev => { ev.preventDefault(); thread(id, pg); };
 			box.querySelector('[data-save]').onclick = ev => {
@@ -460,7 +478,7 @@ export function mountForum(root, group = null) {
 			<tr><th>Message</th><td><textarea id="ftext" maxlength="2000"></textarea>${smileyBar('ftext')}</td></tr>
 			${net.online ? pollForm() : ''}
 			${modBox()}<tr><th></th><td><a href="#" class="buttongreen" id="fsend">Envoyer</a> <a href="${base}" style="margin-left:100px">Annuler</a></td></tr></table>`;
-		bindSmileys();
+		bindSmileys(G ? undefined : {});
 		pseudoComplete(document.getElementById('ftext'), 'mention');
 		const on = document.getElementById('fpon');
 		if (on) {

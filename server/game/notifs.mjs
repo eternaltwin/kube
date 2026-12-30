@@ -14,7 +14,7 @@
 // Chaque joueur choisit lesquelles il reçoit (players.notif_prefs) ; « game » : rappel pendant qu'il joue (bandeau et panneau).
 import { jdec, jenc, isObj, ts, tsSec, time, ymdhis } from '../core/values.mjs';
 import { msgCount } from './messages.mjs';
-import { excerpt } from './jeux.mjs';
+import { excerpt, MDLINK_RE } from './jeux.mjs';
 
 // aperçu d'un patchnote dans la liste des notifications : le nombre de lignes « - » de chaque section (Nouveautés, Changements, Corrections)
 export function patchSections(body) {
@@ -72,7 +72,7 @@ export async function unnotifyComment(ctx, commentId) {
 	await ctx.db.q("DELETE FROM notifs WHERE kind IN ('comment', 'follow') AND ref = ?", [commentId]);
 }
 // @pseudo d'un message (en minuscules, 10 au plus) : après un espace, une ponctuation ou en début de ligne (pas dans une adresse e-mail)
-export const mentionNames = text => [...new Set([...String(text ?? '').matchAll(/(?:^|[^\p{L}\p{N}_@-])@([A-Za-z0-9À-ÖØ-öø-ÿ_-]{3,20})/gu)].map(m => m[1].toLowerCase()))].slice(0, 10);
+export const mentionNames = text => [...new Set([...String(text ?? '').replace(MDLINK_RE, ' ').matchAll(/(?:^|[^\p{L}\p{N}_@-])@([A-Za-z0-9À-ÖØ-öø-ÿ_-]{3,20})/gu)].map(m => m[1].toLowerCase()))].slice(0, 10);
 // mentions d'un message du forum : une notification par joueur mentionné (une seule par message, même s'il est modifié),
 // pas soi-même, ni un joueur qui a bloqué l'auteur. 10 joueurs au plus par message, modifications comprises (sinon on prévenait tout
 // le monde en changeant les pseudos d'un même message)

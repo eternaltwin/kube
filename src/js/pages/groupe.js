@@ -25,7 +25,7 @@ const fmt = t => formatPost(t, false, true, true);
 const editorHtml = (id, value = '') => `<textarea id="${id}" class="gtextarea" maxlength="8000">${esc(value)}</textarea>
 	${formatTools(id, false, true)}<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" data-for="${id}" alt="">`).join('')}</div>`;
 function bindEditor(root, preview) {
-	bindFormatTools(root, preview);
+	bindFormatTools(root, preview, 'group');
 	root.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 		const ta = document.getElementById(im.dataset.for), c = im.dataset.c, p = ta.selectionStart ?? ta.value.length;
 		ta.value = ta.value.slice(0, p) + c + ta.value.slice(ta.selectionEnd ?? p);

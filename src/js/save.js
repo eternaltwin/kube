@@ -497,7 +497,7 @@ export const REWARD_RE = /\{r=([a-zA-Z]+:\d+)\}/g;
 // photos montrées dans un message : {photo=123} (le serveur en garde 10 au plus : server/game/jeux.mjs rewardCodes)
 export const PHOTO_RE = /\{photo=(\d{1,9})\}/g;
 const PHOTOS_MAX = 10;
-// links : adresses web (http://, https://, www.) en liens cliquables, ouverts dans un nouvel onglet (forum)
+// links : adresses web (http://, https://, www.) et [texte](https://adresse) en liens cliquables, ouverts dans un nouvel onglet
 export function formatPost(text, games = false, rewards = games, links = false) {
 	text = String(text).replace(/[\u0001-\u0004]/g, '');   // repères utilisés ci-dessous
 	// codes de récompense mis de côté avant les smileys (« :5 »...), remis en image après
@@ -506,16 +506,29 @@ export function formatPost(text, games = false, rewards = games, links = false) 
 	// photos du site : {photo=123} -> sa miniature, lien vers sa page. Mises de côté elles aussi (chiffres et « = » pris pour des smileys)
 	const ph = [];
 	if (rewards) text = text.replace(PHOTO_RE, (m, id) => ph.length < PHOTOS_MAX ? `\u0004${ph.push(+id) - 1}\u0004` : '');
+	// texte -> HTML échappé, avec ses smileys, ses récompenses et ses tirages
+	const dress = t => {
+		const h = withSmileys(t).replace(/\u0001(\d+)\u0001/g, (m, i) => `<img src="${rw[i].icon}" class="freward" title="${esc(rw[i].label)}" alt="">`);
+		return games ? h.replace(GAME_RE, (m, k, v) => `<span class="fgame" style="background-image:url(img/forum/${gameOf(k)[1]}.png)" title="${gameOf(k)[2]}">${v}</span>`) : h;
+	};
 	// adresses aussi mises de côté : elles contiennent souvent des codes de smiley (« :p », « :D », « :) ») ou un « // »
-	const lk = [];
+	const lk = [];   // [adresse, HTML du lien]
+	// [texte](adresse) d'abord : son texte est mis en forme à part (gras, italique, smileys...), jamais pris pour une autre adresse
+	if (links) text = text.replace(MDLINK_RE, (m, label, url) => {
+		const x = webUrl(url);
+		label = label.replace(BIDI_RE, '').trim();
+		if (!x || !label.replace(/[\p{Cf}\p{Z}\u115f\u1160\u2800\u3164\uffa0]/gu, '')) return m;   // texte invisible : pas un lien
+		lk.push([url, `${inline(dress(label))}${hostHidden(label, x) ? ` <small class="fhost">(${esc(x.hostname)})</small>` : ''}`, true]);
+		return `\u0002${lk.length - 1}\u0002`;
+	});
 	if (links) text = text.replace(URL_RE, (m, b, u) => {
 		const [url, tail] = urlEnd(u), href = /^www\./i.test(url) ? 'https://' + url : url;
-		try { const x = new URL(href); if (!/^https?:$/.test(x.protocol) || !x.hostname.includes('.')) return m; } catch { return m; }
-		lk.push([href, url]);
+		if (!webUrl(href)) return m;
+		const cut = url.length > 70;   // très longue : le début et la fin
+		lk.push([href, esc(cut ? url.slice(0, 50) + '…' + url.slice(-15) : url), cut]);
 		return `${b}\u0002${lk.length - 1}\u0002${tail}`;
 	});
-	let h = withSmileys(text).replace(/\u0001(\d+)\u0001/g, (m, i) => `<img src="${rw[i].icon}" class="freward" title="${esc(rw[i].label)}" alt="">`);
-	if (games) h = h.replace(GAME_RE, (m, k, v) => `<span class="fgame" style="background-image:url(img/forum/${gameOf(k)[1]}.png)" title="${gameOf(k)[2]}">${v}</span>`);
+	let h = dress(text);
 	// spoilers et citations : leur contenu est mis en forme à part, puis remis à la fin. Un **gras** ouvert dehors et fermé dedans ne
 	// peut donc pas couper un spoiler en deux (et en montrer la moitié)
 	const held = [], hold = html => `\u0003${held.push(html) - 1}\u0003`;
@@ -523,31 +536,59 @@ export function formatPost(text, games = false, rewards = games, links = false) 
 		t = t.replace(/\|\|([\s\S]+?)\|\|/g, (m, x) => hold(`<span class="spoil" role="button" tabindex="0" title="Spoiler : cliquez pour le lire">${marks(x, deep)}</span>`));
 		// trois citations l'une dans l'autre au plus ; l'espace après « > » est obligatoire (« >_< » n'est pas une citation)
 		if (deep < 3) t = t.replace(/^&gt; .*(?:\n&gt;(?: .*)?$)*\n?/gm, m => hold(`<span class="quote">${marks(m.trimEnd().replace(/^&gt; ?/gm, ''), deep + 1)}</span>`));
-		return t.replace(/^## (.+)\n?/gm, '<span class="posttitle">$1</span>')
-			.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
-			.replace(/(^|[^:])\/\/([\s\S]+?)\/\//gm, '$1<em>$2</em>')
-			// ni « ~~~~~~ » ni « ______ » (traits de séparation), ni les « __ » d'un pseudo ou d'un mot
-			.replace(/(^|[^~])~~(?=[^\s~])([\s\S]*?[^\s~])~~(?!~)/g, '$1<s>$2</s>')
-			.replace(/(^|[^\p{L}\p{N}_@])__(?=[^\s_])([\s\S]*?[^\s_])__(?![\p{L}\p{N}_])/gu, '$1<u>$2</u>')
-			.replace(/\n/g, '<br>');
+		return inline(t.replace(/^## (.+)\n?/gm, '<span class="posttitle">$1</span>')).replace(/\n/g, '<br>');
 	};
 	h = marks(h);
 	while (h.includes('\u0003')) h = h.replace(/\u0003(\d+)\u0003/g, (m, i) => held[i]);
 	return h
 		.replace(/\u0004(\d+)\u0004/g, (m, i) => `<a class="fphoto" href="photo?id=${ph[i]}" target="_blank" title="Voir la photo"><img src="uploads/photos/${ph[i]}_t.jpg" width="100" height="75" loading="lazy" alt="Photo"></a>`)
-		.replace(/\u0002(\d+)\u0002/g, (m, i) => { const [href, url] = lk[i], cut = url.length > 70;   // très longue : le début et la fin
-			return `<a class="flink" href="${esc(href)}" target="_blank" rel="noopener nofollow ugc"${cut ? ` title="${esc(href)}"` : ''}>${esc(cut ? url.slice(0, 50) + '…' + url.slice(-15) : url)}</a>`; });
+		.replace(/\u0002(\d+)\u0002/g, (m, i) => `<a class="flink" href="${esc(lk[i][0])}" target="_blank" rel="noopener noreferrer nofollow ugc"${lk[i][2] ? ` title="${esc(lk[i][0])}"` : ''}>${lk[i][1]}</a>`);
 }
+// gras, italique, barré, souligné (texte déjà échappé)
+const inline = h => h.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
+	.replace(/(^|[^:])\/\/([\s\S]+?)\/\//gm, '$1<em>$2</em>')
+	// ni « ~~~~~~ » ni « ______ » (traits de séparation), ni les « __ » d'un pseudo ou d'un mot
+	.replace(/(^|[^~])~~(?=[^\s~])([\s\S]*?[^\s~])~~(?!~)/g, '$1<s>$2</s>')
+	.replace(/(^|[^\p{L}\p{N}_@])__(?=[^\s_])([\s\S]*?[^\s_])__(?![\p{L}\p{N}_])/gu, '$1<u>$2</u>');
 // aperçu d'un message pas encore envoyé : comme formatPost ; les jeux ({d6}, ou un résultat écrit à la main, que le serveur
-// tire à nouveau) montrent « ? »
-const ROLL_RE = new RegExp(GAME_RE.source.replace(/=.*$/, '(?:=[^{}\\n]{0,20})?\\}'), 'g');
-export const previewPost = (text, games = false, rewards = games, links = false) =>
-	formatPost(games ? String(text).trim().replace(ROLL_RE, '{$1=?}') : String(text).trim(), games, rewards, links);
+// tire à nouveau) montrent « ? », sauf les résultats déjà là avant (before : message qu'on modifie), que le serveur garde. En solo, pas
+// de tirage : le code reste écrit. Autres noms des jeux ({D6}, {rps}...) : les mêmes que le serveur (server/game/jeux.mjs kind)
+const ROLL_RE = new RegExp(GAME_RE.source.replace(/=.*$/, '=[^{}\\n]{0,20}\\}'), 'g');
+const ROLL_NAMES = { lettre: ['letter', 'letra'], consonne: ['consonant', 'consonante'], voyelle: ['vowel', 'vocal'], pfc: ['rps', 'ssp', 'ppt'],
+	pf: ['flip', 'coin', 'ht', 'mw', 'moneda', 'zk'], carte: ['card', 'skat', 'blatt', 'carta', 'karte'] };
+function rollKind(name, n) {
+	name = name.toLowerCase();
+	const k = n !== undefined ? (/^(dice|dc|de|des|d|w|dado)$/.test(name) ? 'd' + n : '') : Object.keys(ROLL_NAMES).find(k => k === name || ROLL_NAMES[k].includes(name));
+	return GAMES.some(g => g[0] === `{${k}}`) ? k : null;
+}
+export function previewPost(text, games = false, rewards = games, links = false, before = '') {
+	text = String(text).trim();
+	if (games && net.online) {
+		const keep = String(before).match(ROLL_RE) || [];
+		text = text.replace(ROLL_RE, (m, k) => { const i = keep.indexOf(m); if (i < 0) return `{${k}=?}`; keep.splice(i, 1); return m; })
+			.replace(/\{([a-zA-Z]+)(\d+)?\}/g, (m, name, n) => { const k = rollKind(name, n); return k ? `{${k}=?}` : m; });
+	}
+	return formatPost(text, games, rewards, links);
+}
 // spoiler : un clic (ou Entrée) le montre
 if (typeof document !== 'undefined') {
 	const reveal = e => { const s = e.target.closest?.('.spoil:not(.on)'); if (s) { s.classList.add('on'); s.removeAttribute('title'); } };
 	document.addEventListener('click', reveal);
 	document.addEventListener('keydown', e => { if (e.key === 'Enter') reveal(e); });
+}
+// lien écrit [texte](https://adresse) : le texte sur une ligne, sans crochets ni photo ; l'adresse peut avoir des parenthèses qui se
+// répondent (« …/Kube_(jeu) »). Même règle côté serveur (server/game/jeux.mjs MDLINK_RE)
+export const MDLINK_RE = /\[([^\[\]\n\u0004]{1,200})\]\((https?:\/\/(?:[^\s<>"{}|()\u0001-\u0004]|\([^\s<>"{}|()\u0001-\u0004]*\))+)\)/gi;
+const BIDI_RE = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;   // caractères qui retournent le sens du texte (« moc.elgoog »)
+// adresse web valable (http ou https, avec un nom de domaine), ou null
+function webUrl(href) {
+	try { const x = new URL(href); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x : null; } catch { return null; }
+}
+// le texte d'un lien ressemble à une adresse d'un autre site que le sien (ou l'adresse cache son site derrière un « nom@ ») : le vrai
+// site est écrit à côté
+function hostHidden(label, x) {
+	const bare = h => h.replace(/^www\./, ''), t = label.normalize('NFKC').replace(/\p{Cf}|\*\*|~~|__/gu, '').replace(/[。｡․]/g, '.').toLowerCase();
+	return !!x.username || [...t.matchAll(/(?:\d{1,3}\.){3}\d{1,3}|(?:[\p{L}\p{N}_-]+\s?\.\s?)+\p{L}[\p{L}\p{N}-]+/gu)].some(([h]) => bare(h.replace(/\s/g, '')) !== bare(x.hostname));
 }
 // une adresse : précédée d'un blanc ou d'une ponctuation (pas collée à un mot, ni à un @pseudo ; « //https://…// » : en italique),
 // jusqu'au prochain blanc

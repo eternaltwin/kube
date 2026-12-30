@@ -5,7 +5,7 @@ import { formatPost } from './save.js';
 const ICONS = [[/^nouveaut/i, 'img/icons/r_found60.png?v=3'], [/^changement/i, 'img/icons/gerer.gif'], [/^correct/i, 'img/icons/tuto.gif']];
 // corps : les lignes qui commencent par « - » deviennent une liste à puces
 export function patchnoteBody(text) {
-	const parts = formatPost(text).split(/(<span class="posttitle">[\s\S]*?<\/span>|<br>)/).filter(t => t !== '');
+	const parts = formatPost(text, false, false, true).split(/(<span class="posttitle">[\s\S]*?<\/span>|<br>)/).filter(t => t !== '');
 	let out = '', li = [];
 	const flush = () => { if (li.length) out += '<ul class="pnlist">' + li.map(x => `<li>${x}</li>`).join('') + '</ul>'; li = []; };
 	for (const t of parts) {

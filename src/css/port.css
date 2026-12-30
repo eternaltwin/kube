@@ -335,11 +335,11 @@ a.twbadge.none:hover img { opacity: 1; }
 .formatbar .gamesbar { display: none; margin-left: 6px; }
 .formatbar .gamesbar.on { display: inline; }
 .formatbar .gamesbar img { cursor: pointer; margin: 0 2px; vertical-align: -3px; }
-.formatbar .rewbtn img { width: 16px; height: 16px; vertical-align: -3px; }
+.formatbar .rewbtn img { vertical-align: -3px; }
 .formatbar .rewbar { display: none; margin-left: 6px; }
 .formatbar .rewbar.on { display: inline; }
-.formatbar .rewbar img { cursor: pointer; margin: 0 1px; width: 16px; height: 16px; vertical-align: -3px; }
-.formatbar .phobtn img { width: 16px; height: 16px; vertical-align: -3px; }
+.formatbar .rewbar img { cursor: pointer; margin: 0 1px; vertical-align: -3px; }
+.formatbar .phobtn img { vertical-align: -3px; }
 .formatbar .phobar { display: none; margin-left: 6px; }
 .formatbar .phobar.on { display: block; margin: 4px 0 0; }
 .formatbar .phobar img { cursor: pointer; margin: 0 3px 3px 0; width: 60px; height: 45px; border: 1px solid #8aa6c1; vertical-align: top; }
@@ -348,7 +348,7 @@ a.fphoto { display: inline-block; margin: 2px 4px 2px 0; vertical-align: top; li
 a.fphoto img { width: 100px; height: 75px; border: 1px solid #8aa6c1; }
 a.fphoto:hover img { border-color: #f60; }
 .fphotogone { color: #888; font-style: italic; }
-img.freward { width: 16px; height: 16px; vertical-align: -3px; margin: 0 1px; }
+img.freward { vertical-align: -3px; margin: 0 1px; }   /* icônes de 16 ou 17 px, à leur taille : réduites, elles étaient floues */
 
 /* forum de zone */
 table.forum { width: 100%; }
@@ -454,16 +454,27 @@ body .forum .headforum { height: auto; background-size: 100% 100%; }
 .formatbar a { display: inline-block; width: 22px; height: 20px; line-height: 20px; text-align: center; margin-right: 3px; background: #eff4f9; border: 1px solid #91c1e4; border-radius: 3px; color: #0b376e; text-decoration: none; font-family: Georgia, serif; }
 .formatbar a:hover { background: #dfeaf2; }
 .forum ul.msg .msgcont .contentforum .formatbar a { text-decoration: none; }   /* message qu'on modifie : ce ne sont pas des liens */
-.formatbar .spico { display: inline-block; width: 16px; height: 10px; }   /* spoiler : un œil */
-/* aperçu du message pendant qu'on écrit (bindFormatTools, site.js) */
-.fpreview { box-sizing: border-box; max-width: 568px; max-height: 260px; overflow: auto; margin: 8px 0 4px; padding: 5px 8px 7px; border: 1px dashed #91c1e4; border-radius: 3px;
-	background: #f8fbfe; color: #333; text-align: left; line-height: 14pt; overflow-wrap: anywhere; }
+.formatbar .spico, .formatbar .lkico { display: inline-block; width: 16px; height: 10px; }   /* spoiler : un œil */
+/* aperçu du message pendant qu'on écrit (bindFormatTools, site.js) : le message y est dans les mêmes éléments que publié (PREVIEW_FRAMES),
+   seuls les cadres (marges, bordures, colonne de l'auteur) sont retirés ici. Largeur : celle du texte publié, pour couper les lignes
+   aux mêmes endroits */
+.fpreview { box-sizing: border-box; max-width: 568px; max-height: 420px; overflow: auto; margin: 8px 0 4px; padding: 5px 8px 7px; border: 1px dashed #91c1e4; border-radius: 3px;
+	background: #eff4f9; text-align: left; overflow-wrap: anywhere; }
 .fpreview[hidden] { display: none; }
-.mailer .fpreview { max-width: 640px; }
-.contentforum .fpreview { max-width: none; }   /* message qu'on modifie : toute la largeur, comme le message */
 .fpreview > b { display: block; margin-bottom: 2px; color: #2d89c5; font-size: 8pt; font-variant: small-caps; letter-spacing: 1px; }
-.forum .fpreview strong, .mailer .fpreview strong { color: #798a00; }
-.forum .fpreview img, .mailer .fpreview img { vertical-align: -17%; }
+.fpreview.fp-plain { color: #333; line-height: 14pt; }
+.fpreview.fp-forum { width: 679px; max-width: none; color: #424242; }
+.fpreview.fp-mail { max-width: 700px; }
+.fpreview.fp-group { max-width: none; background: none; }
+.fpreview.fp-zone { width: 595px; max-width: none; background: #9693bf; }
+.fpreview.fp-zone > b { color: #fff; }
+.contentforum .fpreview.fp-forum { width: auto; margin: 8px -9px 4px; }   /* message qu'on modifie : toute la largeur, comme le message */
+.forum .fpreview ul.msg li { margin: 0; padding: 0; background: none; }
+.forum .fpreview ul.msg .msgcont, .forum ul.msg .even .fpreview .msgcont { padding: 0; border: 0; background: none; box-shadow: none; }
+.forum .fpreview ul.msg .msgcont .contentforum { margin: 0; padding: 0; min-height: 0; }
+.mailer .fpreview .messagemail { margin: 0; padding: 0; min-height: 0; background: none; }
+.fpreview table.table { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.fpreview table.table td.msg { padding: 0; border: 0; }
 /* citation (« > » en début de ligne) et spoiler (||texte||, un clic le montre : save.js) */
 .quote { display: block; margin: 3px 0; padding: 2px 8px; border-left: 3px solid #91c1e4; background: rgba(145, 193, 228, .18); font-style: italic; }
 .spoil { border-radius: 3px; padding: 0 3px; background: rgba(68, 82, 111, .15); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -473,7 +484,7 @@ body .forum .headforum { height: auto; background-size: 100% 100%; }
 .game .chat-line .spoil.on { background: rgba(255, 255, 255, .18); }
 .game .chat-line .spoil:not(.on) { background: #8ea3c4; }
 .game .chat-line .quote { display: inline; margin: 0; padding: 0 5px; border-left: 2px solid #9fd8ff; background: rgba(159, 216, 255, .15); }
-.contentforum .posttitle, td.msg .posttitle, .fpreview .posttitle { display: block; font-variant: small-caps; font-size: 12pt; font-weight: bold; color: #2d89c5; border-bottom: 1px solid #91c1e4; margin: 8px 0 2px; }
+.contentforum .posttitle, td.msg .posttitle, .messagemail .posttitle, .gtext .posttitle, .fpreview .posttitle { display: block; font-variant: small-caps; font-size: 12pt; font-weight: bold; color: #2d89c5; border-bottom: 1px solid #91c1e4; margin: 8px 0 2px; }
 /* notification de récompense (en haut au milieu) */
 .rewardToast { position: fixed; top: -90px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px;
 	background: #44526f url('/img/box3bg.jpg') no-repeat top left; border: 2px solid #0b376e; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.45);
@@ -537,7 +548,7 @@ ul.mxlogged li.prevuser img.avatar { border-radius : 4px; }
 .game .chat-line.death b { color: #ff4a3d; }
 /* gros succès annoncé par le serveur (/succes) : icône de la récompense, nom en or */
 .game .chat-line.succes { color: #fff3c4; }
-.game .chat-line.succes .chat-rw { width: 20px; height: 20px; vertical-align: -5px; margin-right: 5px; filter: drop-shadow(0 0 3px #ffb300); }
+.game .chat-line.succes .chat-rw { vertical-align: -3px; margin-right: 5px; filter: drop-shadow(0 0 3px #ffb300); }
 .game .chat-line.succes .chat-rwname { color: #ffd23a; font-weight: bold; }
 .game .chat-line .fgame { display: inline-block; min-width: 16px; padding-left: 18px; background: no-repeat 0 50%; background-size: 16px; font-weight: bold; color: #ffe27a; }
 /* plein écran, chat fermé (sans T) : messages remontés au-dessus du bas de l'écran */
@@ -1084,6 +1095,10 @@ ul.pseudoComplete li.hint { cursor: default; font-size: 7pt; color: #999; paddin
 /* forum : adresses web écrites dans un message (formatPost, links) ; pas en petites capitales : la casse compte dans une adresse,
    et une très longue adresse passe à la ligne au lieu de déborder */
 .forum ul.msg .msgcont .contentforum a.flink { font-variant: normal; overflow-wrap: anywhere; }
+a.flink { overflow-wrap: anywhere; }
+.patchnote a.flink { color: #2d89c5; }   /* fond clair : pas le blanc des autres liens du site */
+.fhost { opacity: .75; }   /* [texte](adresse) dont le texte ressemble à un autre site : le vrai, à côté */
+table.forum td.msg a.flink { color: #ffe9a0; }
 
 /* page Nouveautés : un cadre par patchnote ; celui ouvert depuis une notification est mis en avant */
 .patchnote { background: #fff8; border: 1px solid #b9c3d6; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }

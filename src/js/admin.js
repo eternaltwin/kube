@@ -870,7 +870,7 @@ async function annonce() {
 	if (off) off.onclick = () => mt(0, '');
 	const msg = main.querySelector('#an-msg');
 	bindEditTools('#an-text', v => `<div class="siteAnnounce">${announceHtml(v)}</div>`);
-	bindEditTools('#mt-text', v => { const [t, ...r] = v.split('\n'); return `<strong>${formatPost(t)}</strong><br>${formatPost(r.join('\n').trim(), false, false, true)}`; });
+	bindEditTools('#mt-text', v => { const [t, ...r] = v.split('\n'); return `<div class="mtpreview"><strong>${formatPost(t)}</strong><div>${formatPost(r.join('\n').trim(), false, false, true)}</div></div>`; });
 	main.querySelector('#an-go').onclick = async () => {
 		const text = main.querySelector('#an-text').value.trim();
 		if (!text) { msg.textContent = 'Texte de l\'annonce ?'; return; }
@@ -890,7 +890,7 @@ async function patchnotes(editId = 0) {
 	main.innerHTML = `<h1>Patchnotes</h1>
 	<p class="muted">Publiés sur la page <a href="nouveautes" target="_blank">Nouveautés</a> (lien en bas de chaque page). À la publication, chaque joueur
 		inscrit reçoit une notification (sauf ceux qui l'ont désactivée). Mise en forme comme sur le forum : <code>**gras**</code>,
-		<code>//italique//</code>, <code>## Sous-titre</code> en début de ligne, smileys.</p>
+		<code>//italique//</code>, <code>[texte](https://adresse)</code>, <code>## Sous-titre</code> en début de ligne, smileys.</p>
 	<div class="card">
 		<h2 style="margin-top:0">${ed ? `Modifier « ${esc(ed.title)} »` : 'Nouveau patchnote'}</h2>
 		<div class="field">Titre<input id="pn-title" maxlength="120" value="${ed ? esc(ed.title) : ''}" placeholder="Ex. : Mise à jour du 9 décembre"></div>

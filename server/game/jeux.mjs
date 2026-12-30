@@ -37,9 +37,11 @@ const NAMES = {
 	carte: 'carte', card: 'carte', skat: 'carte', blatt: 'carte', carta: 'carte', karte: 'carte',
 };
 const DICE = ['dice', 'dc', 'de', 'des', 'd', 'w', 'dado'], SIDES = ['4', '6', '8', '10', '12', '20', '100'];
+// lien [texte](https://adresse) d'un message (même règle que src/js/save.js MDLINK_RE)
+export const MDLINK_RE = /\[([^\[\]\n]{1,200})\]\((https?:\/\/(?:[^\s<>"{}|()]|\([^\s<>"{}|()]*\))+)\)/gi;
 // début d'un message, sans les codes de mise en forme, ni les récompenses (une photo devient « [photo] »), ni le contenu des spoilers (messagerie, notifications)
 export function excerpt(text, max) {
-	const t = String(text ?? '').replace(/\|\|[\s\S]+?\|\|/g, '[spoiler]').replace(/\{photo=\d+\}/g, '[photo]').replace(/\{r=[^}]*\}|\*\*|\/\/|~~|__|^> /gm, '').replace(/\s+/g, ' ').trim();
+	const t = String(text ?? '').replace(MDLINK_RE, '$1').replace(/\|\|[\s\S]+?\|\|/g, '[spoiler]').replace(/\{photo=\d+\}/g, '[photo]').replace(/\{r=[^}]*\}|\*\*|\/\/|~~|__|^> /gm, '').replace(/\s+/g, ' ').trim();
 	return t.length > max ? t.slice(0, max) + '…' : t;
 }
 // nom canonique d'un code ({D6} -> d6, {rps} -> pfc), ou null

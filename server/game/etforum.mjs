@@ -20,7 +20,7 @@
 import { etwinCfg } from '../config.mjs';
 import { Db } from '../core/db.mjs';
 import { str, isObj, ts } from '../core/values.mjs';
-import { rewardCodes, unrollGames } from './jeux.mjs';
+import { rewardCodes, unrollGames, MDLINK_RE } from './jeux.mjs';
 import { notifyMentions } from './notifs.mjs';
 
 const FRESH_LIST = 20, FRESH_THREAD = 10, EVERY = 120;   // secondes
@@ -87,13 +87,16 @@ function inline(s) {
 	const title = /^## (.+)$/.exec(s);
 	if (title) s = title[1];
 	// adresses mises de côté (« // » et « _ » y sont fréquents), comme dans l'affichage de Kube (formatPost)
-	const urls = [];
-	s = s.replace(/[\u0001]/g, '').replace(/(https?:\/\/|www\.)[^\s<>"{}|]+/gi, m => `\u0001${urls.push(m) - 1}\u0001`);
+	const urls = [], links = [];
+	// [texte](adresse) : la même écriture en Marktwin, où l'adresse s'arrête à la première parenthèse fermante, sans échappement
+	s = s.replace(/[\u0001\u0002]/g, '').replace(MDLINK_RE, (m, label, url) =>
+		`\u0002${links.push(`[${inline(label)}](${url.replace(/^https?/i, p => p.toLowerCase()).replace(/\)/g, '%29')})`) - 1}\u0002`);
+	s = s.replace(/(https?:\/\/|www\.)[^\s<>"{}|]+/gi, m => `\u0001${urls.push(m) - 1}\u0001`);
 	s = s.replace(/\\/g, '\\\\').replace(/[`[]/g, '\\$&').replace(/@\{/g, '\\@{')
 		.replace(/:(?=[a-z0-9_-]+:)/g, '\\:')                 // « :mot: » serait une icône d'Eternaltwin (:lol: de Kube compris)
 		.replace(/(^|[^_])_(?!_)/g, '$1\\_')                  // un « _ » seul commencerait un italique (« __ » : souligné, pareil)
 		.replace(/(^|[^:])\/\/([\s\S]+?)\/\//g, '$1_$2_');    // //italique// de Kube
-	s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => urls[i].replace(/[\\_`[]/g, '\\$&'));
+	s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => urls[i].replace(/[\\_`[]/g, '\\$&')).replace(/\u0002(\d+)\u0002/g, (m, i) => links[i]);
 	return title ? `**${s}**` : s;
 }
 
@@ -123,7 +126,11 @@ function element(tag, a) {
 	if (cls.includes(' mkt-rpauthor ')) return { f: inner => inner.trim() ? `${inner.trim()} : ` : '' };
 	if (tag === 'a') {
 		const href = attrOf(a, 'href');
-		return { f: inner => { const t = inner.trim(); return !/^https?:\/\/\S+$/i.test(href) ? t : !t || t === href ? href : `${t} (${href})`; } };
+		return { f: inner => { const t = inner.trim(); if (!/^https?:\/\/\S+$/i.test(href)) return t;
+			if (!t || t === href) return href;
+			// [texte](adresse) quand Kube sait l'écrire, sinon « texte (adresse) »
+			const url = href.replace(/["<>{}|]/g, encodeURIComponent), md = u => `[${t.replace(/\s*\n\s*/g, ' ')}](${u})`;
+			return [md(url), md(url.replace(/\(/g, '%28').replace(/\)/g, '%29'))].find(s => s.replace(MDLINK_RE, '') === '') ?? `${t} (${href})`; } };
 	}
 	if (tag === 'blockquote') return { block: true, f: inner => inner.trim().split('\n').map(l => l ? '> ' + l : '>').join('\n') };
 	if (tag === 'li') return { block: true, f: inner => '• ' + inner.trim() };
