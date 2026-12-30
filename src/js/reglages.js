@@ -123,6 +123,7 @@ export const KEY_ACTIONS = [
 	['deselect', 'Reprendre la main', ['Escape', 'Tab']],
 	['undo', 'Annuler le dernier kube', ['KeyU']],
 	['watch', "Heure du monde (Montre Kwatch)", ['KeyL', 'KeyH']],
+	['zoom', 'Longue-vue', ['KeyC']],
 	['private', 'Photos sans coordonnées (Kubix 3000)', ['KeyP']],
 	['fps', 'Images par seconde', ['KeyF']],
 	['chat', 'Ouvrir le chat', ['KeyT']],

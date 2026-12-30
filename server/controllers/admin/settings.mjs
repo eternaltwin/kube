@@ -2,7 +2,7 @@
 // jetons des récompenses.
 import { fail } from '../../core/context.mjs';
 import { int, str, bool, isObj, vals, trim, mbSubstr } from '../../core/values.mjs';
-import { SHOP, RARE_SELL, SELL_DAY_CAP, GAME_DEFAULTS, shopHas } from '../../game/constants.mjs';
+import { SHOP, RARE_SELL, SELL_DAY_CAP, GAME_DEFAULTS, DOLMEN_VIEWS, shopHas } from '../../game/constants.mjs';
 import { setSetting, rareShop, sellCap, shopPrices, gameCfg, rewardsList } from '../../game/settings.mjs';
 import { BONUS5_HOURS } from '../../game/players.mjs';
 import { oldAccountNames } from '../etwin.mjs';
@@ -62,6 +62,8 @@ export async function gameSet(ctx) {
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;
+	const far = int(v.dolmen_view ?? GAME_DEFAULTS.dolmen_view);
+	c.dolmen_view = DOLMEN_VIEWS.includes(far) ? far : GAME_DEFAULTS.dolmen_view;
 	c.zoom = ['1', '1.25', '1.5', '1.75', '2', 'fit'].includes(zoom) ? zoom : '1';
 	for (const [k, [lo, hi]] of Object.entries(LIMITS)) {
 		const n = int(v[k] ?? GAME_DEFAULTS[k]);

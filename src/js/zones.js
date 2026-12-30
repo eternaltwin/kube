@@ -1,7 +1,7 @@
 // Stockage des zones du monde (grandes zones de 256 x 256 x 32), génération en arrière-plan + modifications du joueur
 import { XYSIZE, ZSIZE } from './worldgen.js';
 import { net, api } from './net.js';
-import { TILE, tileDist, forTilesWithin } from './vision.js';
+import { TILE, tileDist, forTilesWithin, angDiff, tileInCone } from './vision.js';
 
 const KEY = 'kube.edits.';
 const UNLOAD_HYST = 16;      // kubes : une tuile s'oublie à sa distance de chargement + UNLOAD_HYST (une tuile de marge : pas de va-et-vient)
@@ -33,6 +33,8 @@ export class ZoneStore {
 			this.vd = 96;                 // distance de vue (le serveur ne l'écoute que pour un admin)
 			this.visR = 0;                // rayon de vision donné par le serveur (polling) : rien n'est demandé au-delà
 			this._want = null;            // dernier calcul de ensureAround
+			this.far = null;              // zones dévoilées par un Dolmen, vues plus loin : { r, set } (setFar)
+			this.spy = null;              // Longue-vue ouverte : { r, a, half } (setSpy)
 		}
 		this.outbox = [];            // kubes posés/pris à envoyer au serveur
 		this.onRefused = null;
@@ -334,7 +336,7 @@ export class ZoneStore {
 		if (net.kicked) return;
 		this._polling = true;
 		try {
-			const r = await api('poll', { rev: this.rev, vd: this.vd, play: net.play, ...(this.pollExtra ? this.pollExtra() : {}) });
+			const r = await api('poll', { rev: this.rev, vd: this.vd, play: net.play, ...this._spyAsk(), ...(this.pollExtra ? this.pollExtra() : {}) });
 			if (r.correct && this.onCorrect) this.onCorrect(r.correct);
 			if (r.energy !== undefined && this.onEnergy) this.onEnergy(r.energy);
 			if (r.players && this.onPlayers) this.onPlayers(r.players);
@@ -349,14 +351,16 @@ export class ZoneStore {
 				} else this.flight.get((x >> 4) + ',' + (y >> 4))?.edits.push([id, x, y, z, block, reveal]);
 			}
 			if (r.vis) {
-				const [cx, cy, R] = r.vis;
+				const [cx, cy, R, F = 0, S = 0] = r.vis;
 				this.visR = R;
+				// au-delà de R, le serveur a aussi donné les changements des zones dévoilées, jusqu'à F, et ceux du cône de la Longue-vue, S
+				const out = (tx, ty) => { const d = tileDist(tx, ty, cx, cy); return d > R && !(d <= F && this._isFar(tx, ty)) && !(S && d <= S[0] && tileInCone(tx, ty, cx, cy, S[1], S[2])); };
 				for (const k of [...this.loaded]) {
 					const [tx, ty] = k.split(',').map(Number);
 					const zone = this.zones.get(this.key(tx >> 4, ty >> 4));
-					if (tileDist(tx, ty, cx, cy) > R && zone.trev[(tx & 15) | ((ty & 15) << 4)] < r.rev) this._unloadTile(tx, ty);
+					if (out(tx, ty) && zone.trev[(tx & 15) | ((ty & 15) << 4)] < r.rev) this._unloadTile(tx, ty);
 				}
-				for (const f of this.flight.values()) if (tileDist(f.tx, f.ty, cx, cy) > R) f.stale = Math.max(f.stale, r.rev);
+				for (const f of this.flight.values()) if (out(f.tx, f.ty)) f.stale = Math.max(f.stale, r.rev);
 			}
 			if (this.rev > 0) this.rev = Math.max(this.rev, r.rev);   // à 0, le serveur n'a rien donné : les tuiles fixeront le repère
 			this.refused.clear();   // position à jour pour le serveur : les tuiles refusées peuvent être redemandées
@@ -369,6 +373,20 @@ export class ZoneStore {
 	pollSoon() { if (this.tiled && net.logged) this._pollTiles(); }
 
 	// ------------------------------------------------------------------ tuiles (en ligne, le jeu)
+	// zones dévoilées par un Dolmen (set : "zx,zy"), chargées jusqu'à r kubes, en plus de ce qui est à portée de vue ; r 0 : rien de plus.
+	// Le serveur vérifie avec sa propre liste (server/game/vision.mjs, farView)
+	setFar(r, set) { this.far = r > 0 && set.size ? { r, set } : null; this._want = null; }
+	_isFar(tx, ty) { return !!this.far && this.far.set.has((tx >> 1) + ',' + (ty >> 1)); }
+	// Longue-vue : le monde jusqu'à r kubes dans un cône autour du regard (a : direction, half : demi-angle) ; r 0 : rangée. Le serveur
+	// vérifie l'objet, la direction et le débit (server/game/vision.mjs, spyView)
+	setSpy(r, a = 0, half = 0) {
+		const s = this.spy;
+		if (!r) { if (s) { this.spy = null; this._want = null; } return; }
+		if (s && s.r === r && Math.abs(angDiff(a, s.a)) < 0.02) return;
+		this.spy = { r, a, half };
+		this._want = null;
+	}
+	_spyAsk() { return this.spy ? { z: +this.spy.a.toFixed(3) } : {}; }
 	// tuiles à moins de radius de (px, py) : demandées les plus proches d'abord ; celles au-delà de radius + UNLOAD_HYST, oubliées.
 	// Renvoie les clés "tx,ty" voulues. Recalculé seulement si l'on a bougé d'un kube (appelé à chaque image).
 	_ensureTiles(px, py, radius) {
@@ -388,11 +406,31 @@ export class ZoneStore {
 			if (at !== undefined && now - at < REFUSED_WAIT) return;
 			q.push([tx, ty, d]);
 		});
+		// plus loin, seulement les zones dévoilées par un Dolmen (pas dans needed : whenReady ne les attend pas)
+		const F = this.far && !pin ? this.far.r : 0;
+		if (F > radius) forTilesWithin(px, py, F, (tx, ty, d) => {
+			if (d <= radius || !this._isFar(tx, ty)) return;
+			const k = tx + ',' + ty;
+			if (this.loaded.has(k) || this.flight.has(k)) return;
+			const at = this.refused.get(k);
+			if (at === undefined || now - at >= REFUSED_WAIT) q.push([tx, ty, d]);
+		});
+		// plus loin aussi, ce que vise la Longue-vue
+		const S = pin ? null : this.spy;
+		const aimed = (tx, ty, d, more = 0) => !!S && d <= S.r + (more && UNLOAD_HYST) && tileInCone(tx, ty, px, py, S.a, S.half + more);
+		if (S && S.r > radius) forTilesWithin(px, py, S.r, (tx, ty, d) => {
+			if (d <= radius || (d <= F && this._isFar(tx, ty)) || !aimed(tx, ty, d)) return;
+			const k = tx + ',' + ty;
+			if (this.loaded.has(k) || this.flight.has(k)) return;
+			const at = this.refused.get(k);
+			if (at === undefined || now - at >= REFUSED_WAIT) q.push([tx, ty, d]);
+		});
 		q.sort((a, b) => a[2] - b[2]);
 		this.tq = q;
 		for (const k of [...this.loaded]) {
 			const [tx, ty] = k.split(',').map(Number);
-			if (tileDist(tx, ty, px, py) > radius + UNLOAD_HYST) this._unloadTile(tx, ty);
+			const d = tileDist(tx, ty, px, py);
+			if (d > radius + UNLOAD_HYST && !(d <= F + UNLOAD_HYST && this._isFar(tx, ty)) && !aimed(tx, ty, d, 0.2)) this._unloadTile(tx, ty);
 		}
 		this._want = { x: px, y: py, r: radius, t: now, needed };
 		this._pumpTiles();
@@ -412,7 +450,7 @@ export class ZoneStore {
 		try {
 			const r = await fetch(TILES_URL, {
 				method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kube': '1' },
-				body: JSON.stringify({ t: batch.flatMap(([tx, ty]) => [tx, ty]), p: this.focus ? [+this.focus.x.toFixed(2), +this.focus.y.toFixed(2)] : null, vd: this.vd }),
+				body: JSON.stringify({ t: batch.flatMap(([tx, ty]) => [tx, ty]), p: this.focus ? [+this.focus.x.toFixed(2), +this.focus.y.toFixed(2)] : null, vd: this.vd, ...this._spyAsk() }),
 			});
 			if (r.ok) buf = await r.arrayBuffer();
 		} catch (e) { }

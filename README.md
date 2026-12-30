@@ -108,7 +108,7 @@ serveur). `public/` et `build/` ne sont pas dans le dépôt : à reconstruire ap
 - Monde partagé en ligne : tous les joueurs construisent dans le même monde, généré par le serveur avec un secret
   (la carte ne peut pas être calculée chez soi), anti-triche côté serveur, joueurs visibles en temps réel, chat.
 - Objets : Palmes Kubéa (3 niveaux, nage jusqu'à ×4), Baskets (3 niveaux, course jusqu'à ×4), Bétonneuse (5 niveaux),
-  Gants de terrassier, Montre Kwatch (jour, crépuscule, nuit). Leurs icônes sont dessinées en SVG (`tools/items/`).
+  Gants de terrassier, Longue-vue (3 niveaux, voit jusqu'à 256 kubes là où on la pointe), Montre Kwatch (jour, crépuscule, nuit). Leurs icônes sont dessinées en SVG (`tools/items/`).
 - Photos en grand avec commentaires, forum de Kube, forums de zone, droits partagés sur les zones louées.
 - Jouable sur téléphone et tablette, debout ou couché, avec des commandes tactiles ; ajouté à l'écran d'accueil
   (`src/public/manifest.json`, icônes `src/public/img/app/`), il s'ouvre sans les barres du navigateur.

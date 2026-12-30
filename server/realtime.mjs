@@ -38,8 +38,9 @@ const RT_JUMPS = 8;
 // Direction : le jeu va √2 fois plus vite en diagonale (avancer + se décaler) que tout droit. La vitesse maximale v (donnée par l'API)
 // est celle de la diagonale ; pour un pas tout droit (avant, côté, arrière, par rapport à l'angle de vue envoyé avec la position),
 // seulement v / √2. Entre les deux, v / √2 / cos(écart), écart = angle entre le pas et la direction droite la plus proche, + la
-// rotation de la vue pendant le pas, + RT_DIR_SLACK. Un pas le long d'un axe du monde (à RT_AXIS près) garde v : glissade contre un
-// mur, aide aux ponts (le jeu remet alors le pas sur l'axe sans changer la vitesse).
+// rotation de la vue pendant le pas, + RT_DIR_SLACK. Un pas le long d'un axe du monde ou d'une de ses diagonales (à RT_AXIS
+// près) garde v : glissade contre un mur, aide aux ponts droits et en diagonale (le jeu remet alors le pas dans l'axe du pont sans
+// changer la vitesse).
 const RT_DIR_SLACK = 8 * Math.PI / 180;
 const RT_AXIS = 2 * Math.PI / 180;
 const RT_GAP = 0.3;      // secondes sans position : un blocage du réseau
@@ -66,7 +67,7 @@ const RT_LEASH_NOJUMP = 2;
 const RT_ANCHOR_FRESH = 3;
 const RT_ANCHOR_NEAR = 0.3;   // secondes à la vitesse permise (+ 3 kubes) : le pas qui suit la correction
 // Vol en temps réel. Au sol, le jeu pose les pieds sur une hauteur entière (z = 5, pas 5,3). En l'air (z pas entier, sans nager
-// ni être dans la lave), un saut dure au plus ~2 s (Ressort lancé du plafond puis chute jusqu'en bas) et monte d'au plus ~8,8 kubes
+// ni être dans la lave), un saut dure au plus ~2,5 s (Super Ressort en haut du monde puis chute jusqu'en bas) et monte d'au plus ~8,8 kubes
 // (Ressort ; ~16,3 avec un Super Ressort, toujours signalé : l'anti-triche le trouve dessous et ne punit pas). Plus longtemps en l'air, ou plus haut que le dernier sol + RT_RISE : signalé à l'anti-triche (k = 'vol'), qui regarde le terrain
 // (Ressort en dessous qui fait rebondir, eau, sol juste sous les pieds) avant de noter et de renvoyer le joueur sur le dernier sol.
 // Les positions restent montrées aux autres (un joueur qui rebondit sur un Ressort est signalé sans être puni).
@@ -81,8 +82,8 @@ const RT_ANCHOR_NEAR = 0.3;   // secondes à la vitesse permise (+ 3 kubes) : le
 // monter plus longtemps, c'est voler (repéré en moins d'une seconde).
 const RT_FALL_SLACK = 0.5;
 const RT_RISE_T = 1.35;    // secondes de montée au plus (Super Ressort : 0,83 ; Ressort : 0,6) + marge
-const RT_AIR = 3;          // secondes en l'air (le plus long saut légal : ~2 s)
-const RT_LEAP = 2;         // secondes à la vitesse maximale : distance en l'air depuis la terre avant de toucher l'eau
+const RT_AIR = 3;          // secondes en l'air (le plus long saut légal : ~2,5 s)
+const RT_LEAP = 2.6;       // secondes à la vitesse maximale (Super Ressort en haut du monde, puis chute jusqu'à l'eau : 2,5) : distance en l'air depuis la terre avant de toucher l'eau
 const RT_SWIM = 64;        // kubes de nage tant que l'API n'a pas donné « sm » (avec le Slip)
 const RT_AIR_STEP = 0.3;   // secondes comptées au plus entre deux positions (blocage du réseau, onglet en arrière-plan)
 const RT_RISE = 10;        // kubes au-dessus du dernier sol
@@ -146,8 +147,8 @@ const mod = (a, b) => ((a % b) + b) % b;
 // part de la vitesse maximale (celle de la diagonale) permise pour ce pas : de 1 / √2 (tout droit) à 1 (diagonale)
 function dirFactor(dx, dy, a0, a1) {
 	if (dx * dx + dy * dy < 0.09) return 1;
-	const q = Math.PI / 2, th = Math.atan2(dy, dx), m = mod(th, q);
-	if (Math.min(m, q - m) < RT_AXIS) return 1;
+	const q = Math.PI / 2, th = Math.atan2(dy, dx), m = mod(th, q / 2);
+	if (Math.min(m, q / 2 - m) < RT_AXIS) return 1;
 	const turn = mod(a1 - a0 + Math.PI, 2 * Math.PI) - Math.PI;
 	const off = mod(th - (a0 + turn / 2), q);
 	const phi = Math.min(Math.PI / 4, Math.min(off, q - off) + Math.abs(turn) / 2 + RT_DIR_SLACK);

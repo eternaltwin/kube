@@ -35,3 +35,19 @@ export const GLASS_BONUS = 8;   // avec VIS_PAD : le brouillard du verre finit �
 
 // rayon de vision d'un joueur pour une distance de vue réglée (96 : Normale), vue à travers le verre comprise
 export const visRadius = viewDist => viewDist + VIS_PAD + GLASS_BONUS;
+
+// Longue-vue (boutique), par niveau : d, distance de vue ; zoom, grossissement (champ d'origine de 60° de large divisé d'autant).
+// Elle ne montre le monde plus loin que dans un cône autour du regard : le jeu demande la largeur de l'écran + SPY_EDGE, le serveur
+// accepte SPY_SLACK de plus (on tourne pendant que la demande voyage)
+export const SPY = [null, { d: 160, zoom: 2 }, { d: 208, zoom: 3 }, { d: 256, zoom: 4 }];
+export const SPY_EDGE = 0.07, SPY_SLACK = 0.09;   // radians (4 et 5°)
+export const spyFov = zoom => 2 * Math.atan(Math.tan(Math.PI / 6) / zoom);   // largeur du champ
+export const spyHalf = lv => spyFov(SPY[lv].zoom) / 2 + SPY_EDGE;            // demi-cône demandé par le jeu
+// écart entre deux directions, de -PI à PI
+export const angDiff = (a, b) => { const d = (a - b) % (2 * Math.PI); return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d; };
+// carré de côté s, centré en (cx, cy), touché (à un cheveu près) par le cône de sommet (x, y), de direction a et de demi-angle half
+export function inCone(cx, cy, s, x, y, a, half) {
+	const d = Math.hypot(cx - x, cy - y), r = s * Math.SQRT1_2;
+	return d <= r || Math.abs(angDiff(Math.atan2(cy - y, cx - x), a)) <= half + Math.asin(r / d);
+}
+export const tileInCone = (tx, ty, x, y, a, half) => inCone((tx + 0.5) * TILE, (ty + 0.5) * TILE, TILE, x, y, a, half);

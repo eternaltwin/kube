@@ -1,9 +1,9 @@
 // Boucle de jeu — portage de Kube.hx (Motion Twin, CC BY-NC-SA 4.0)
 // Les règles absentes du code client (serveur non publié) suivent Twinpedia : twin.tithom.fr/muxxu/kube
-import { B, SOILS, buildBlockTable, K_INVISIBLE } from './blocks.js';
+import { B, SOILS, buildBlockTable, betonAround, K_INVISIBLE } from './blocks.js';
 import { ZSIZE, Perlin, KIND_LABELS } from './worldgen.js';
 import { ZoneStore } from './zones.js';
-import { VIS_PAD, GLASS_BONUS } from './vision.js';
+import { VIS_PAD, GLASS_BONUS, SPY, spyHalf, visRadius } from './vision.js';
 import { addPhoto, migrateOldPhotos } from './photos.js';
 import { Renderer, GLASSES } from './renderer.js';
 import { parisTime } from './soleil.js';
@@ -45,7 +45,7 @@ const TEXTS = {
 	dolmen_new: 'Vous touchez le Dolmen : les zones des alentours apparaissent sur votre carte !',
 	dolmen_old: 'Toucher ce Dolmen ne vous sera pas utile : vous avez déjà découvert les zones des alentours !',
 	cant_edit_zone: 'Cette zone est louée par un autre joueur : vous ne pouvez pas la modifier.',
-	beton_place: 'Un kube béton ne peut être posé que collé à un autre kube béton.',
+	beton_place: 'Un kube béton ne peut être posé que contre un autre kube béton (en diagonale aussi).',
 	beton_public: 'On ne peut pas poser de kube béton dans une zone publique.',
 	exile: (zx, zy, until) => `Mégakube de Téléport ! Vous vous êtes exilé : la zone [${zx}][${zy}] est louée à votre nom pendant 100 jours,`
 		+ ` jusqu'au ${new Date(until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}.`,
@@ -312,7 +312,7 @@ export class Game {
 		const zone = this.store.getZone(x >> 8, y >> 8);
 		const h = zone ? zone.height[(x & 255) + (y & 255) * 256] : 0;
 		this.px = tz == null ? x + 0.5 : tx; this.py = tz == null ? y + 0.5 : ty;
-		this.pz = tz == null ? Math.min(ZSIZE - 1.6, h + 1) : Math.max(tz, 1.05);
+		this.pz = tz == null ? h + 1 : Math.max(tz, 1.05);
 		this.gravity = 0; this.swimming = false; this.swimDistance = 0; this.standingBlock = null;
 		this.safe = { x: this.px, y: this.py, z: this.pz };
 		while (this.renderer.update(this.px, this.py, 40) > 0) await new Promise(r => setTimeout(r, 0));
@@ -331,7 +331,32 @@ export class Game {
 	}
 	// monde chargé autour du joueur : par tuiles, ce que le serveur accepte d'envoyer (vision.js : vue à travers le verre comprise) ;
 	// sinon de la marge (40, plus que GLASS_BONUS)
-	loadDist() { return this.renderer.viewDist + (this.store.tiled ? VIS_PAD + GLASS_BONUS : 40); }
+	loadDist() { return this.store.tiled ? this.renderer.viewDist + VIS_PAD + GLASS_BONUS : this.renderer.seeDist() + 40; }   // (par tuiles, la Longue-vue a son cône : setSpy)
+	// zones dévoilées par un Dolmen : vues jusqu'à dolmenView kubes (réglage de l'admin), si c'est plus loin que la distance de vue. En
+	// ligne seulement (le serveur envoie le monde par tuiles). Téléphone : 128 au plus (mémoire, dessin). Refait quand la liste change
+	updateFar() {
+		const l = this.state.discovered, F = this._far ||= {};
+		const max = !this.store.tiled || this.museum ? 0 : this.touchMode ? Math.min(128, this.dolmenView || 0) : this.dolmenView || 0;
+		const d = max > this.renderer.viewDist ? max : 0;
+		if (F.l === l && F.n === l.length && F.d === d) return;
+		F.l = l; F.n = l.length; F.d = d;
+		const set = new Set(d ? l : []);
+		if (this.store.tiled) this.store.setFar(d && d + VIS_PAD, set);
+		this.renderer.setFar(d, set);
+	}
+	// Longue-vue (boutique) : niveau acheté ; ouverte, elle grossit et montre plus loin, là où on la pointe (vision.js, SPY)
+	spyLvl() { return SPY[+this.state.items.spyglass || 0] ? +this.state.items.spyglass : 0; }
+	updateSpy(dtSec) {
+		const lv = this.spyLvl();
+		if (this.spyOn && (!lv || this.dying || this.fadeFX)) this.spyOn = false;
+		const R = this.renderer, on = !!this.spyOn;
+		if (on) {
+			const S = SPY[lv], a = ((this.angle % TAU) + TAU) % TAU, half = spyHalf(lv), z = R.spy ? R.spy.zoom : 1;
+			R.setSpy({ d: S.d, zoom: z + (S.zoom - z) * Math.min(1, dtSec * 12), a, half });   // s'ouvre en un quart de seconde
+			if (this.store.tiled) this.store.setSpy(visRadius(S.d), a, half);
+		} else if (R.spy) { R.setSpy(null); if (this.store.tiled) this.store.setSpy(0); }
+		if (on !== this._spyShown) { this._spyShown = on; this.canvas.parentNode.classList.toggle('spy', on); }
+	}
 	// caché aux autres joueurs : admin « Invisible », ou « Joueurs » décoché si l'admin le permet (sinon cette case ne cache que les autres)
 	hiddenToOthers() { return this.vanish || (!this.showPlayers && this.hideSelf); }
 
@@ -365,7 +390,7 @@ export class Game {
 		await this.store.whenReady(this.px, this.py, this.loadDist());
 		let h = Math.max(1, Math.floor(this.pz));
 		const ix = Math.floor(this.px), iy = Math.floor(this.py);
-		while (h < ZSIZE - 2 && this.has(ix, iy, h)) h++;
+		while (h < ZSIZE && this.has(ix, iy, h)) h++;
 		while (h > 1 && !this.has(ix, iy, h - 1)) h--;
 		this.pz = h;
 		// nouveau départ sur l'eau (centre d'une zone louée en pleine mer, choisie dans le menu) : la terre la plus proche dans la
@@ -918,7 +943,7 @@ export class Game {
 			for (let cx = x0; cx < x0 + ZONE; cx++) {
 				const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - y);
 				if (best && d >= best.d) continue;
-				let h = ZSIZE - 2;
+				let h = ZSIZE;
 				while (h > 0 && !this.get(cx, cy, h - 1)) h--;
 				const b = h > 0 ? this.get(cx, cy, h - 1) : 0;
 				if (b && b !== B.BWater && b !== B.BLava) best = { x: cx + 0.5, y: cy + 0.5, z: h, d };
@@ -1081,7 +1106,7 @@ export class Game {
 			if (d.active) {
 				this.recalAngleZ = false;
 				// réglages (page Réglages, js/reglages.js) : sensibilité, haut et bas inversés
-				const k = this.controls.sens / 100;
+				const k = this.controls.sens / 100 / (this.spyOn ? SPY[this.spyLvl()].zoom : 1);   // Longue-vue : tourne moins vite, pour viser
 				this.angle += (e.clientX - d.x) * k;
 				d.x = e.clientX;
 				const amax = Math.PI / 2.01;
@@ -1199,6 +1224,8 @@ export class Game {
 		const lvl = this.state.items.camera || 0;
 		if (!lvl || this.photoBusy) return;
 		if (this.lock || this.fadeFX || this.loadPause) { this.ui.warning('Impossible de prendre une photo maintenant.'); return; }
+		// le serveur refait la photo pour la vérifier, sans la Longue-vue (champ et brouillard normaux)
+		if (this.spyOn) { this.ui.warning('Rangez votre Longue-vue pour prendre une photo.'); return; }
 		// délai entre deux photos en ligne (réglé dans l'admin, donné par le serveur avec la photo d'avant : server/controllers/photos.mjs) :
 		// trop tôt, rien n'est envoyé, le jeu ne se fige pas
 		// (heure gardée dans le navigateur : connue aussi après un rechargement de la page)
@@ -1353,9 +1380,8 @@ export class Game {
 				}
 			// zone publique : on n'y pose pas de béton (on ne l'y prend pas non plus : seulement dans une zone louée) ; les admins, si
 			if (build === B.BFixed && !admin && isPublicZone(zs.zx, zs.zy)) { this.ui.warning(TEXTS.beton_public); return; }
-			// kube béton : seulement collé à un autre kube béton, dans une zone louée aussi (Kube.hx) ; les admins, partout
-			if (build === B.BFixed && !(net.me && net.me.admin)
-				&& ![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => this.get(s.x + dx, s.y + dy, s.z + dz) === B.BFixed)) {
+			// kube béton : seulement contre un autre kube béton, diagonales comprises, dans une zone louée aussi ; les admins, partout
+			if (build === B.BFixed && !admin && !betonAround((x, y, z) => this.get(x, y, z), s.x, s.y, s.z)) {
 				this.ui.warning(TEXTS.beton_place); return;
 			}
 			if (!this.updateInventory(build, -1)) { this.ui.warning(TEXTS.inv_empty); return; }
@@ -1680,15 +1706,11 @@ export class Game {
 		else {
 		// tête
 		if (this.gravity < 0) {
-			if (this.pz > ZSIZE - 1.5) {
-				this.pz = ZSIZE - 1.5;
+			// (pas de plafond en haut du monde : on saute et on marche au-dessus des 32 kubes, où rien ne se pose)
+			const iz = Math.floor(this.pz + 1.5);
+			if (foots.some(f => this.has(f.ix, f.iy, iz))) {
+				this.pz = iz - 1.5;
 				this.gravity = -this.gravity;
-			} else {
-				const iz = Math.floor(this.pz + 1.5);
-				if (foots.some(f => this.has(f.ix, f.iy, iz))) {
-					this.pz = iz - 1.5;
-					this.gravity = -this.gravity;
-				}
 			}
 		}
 		// pieds
@@ -1822,6 +1844,8 @@ export class Game {
 	// (moins de 35°), on le suit tout droit et l'on est ramené doucement au milieu du kube. Pour quitter le pont par le côté : se
 	// tourner ou se décaler franchement, ou sauter. Au bout du pont, rien ne change (on peut toujours tomber en avançant).
 	bridgeAssist(a, dt) {
+		const diag = this.diagAssist(a);
+		if (diag !== null) return diag;
 		const fx = Math.floor(this.px), fy = Math.floor(this.py), gz = Math.floor(this.pz) - 1;
 		if (!this.has(fx, fy, gz)) return a;
 		const c = Math.cos(a), s = Math.sin(a), alongX = Math.abs(c) >= Math.abs(s);
@@ -1831,6 +1855,33 @@ export class Game {
 		if (alongX) { this.py += (fy + 0.5 - this.py) * k; return c >= 0 ? 0 : Math.PI; }
 		this.px += (fx + 0.5 - this.px) * k;
 		return s >= 0 ? Math.PI / 2 : -Math.PI / 2;
+	}
+	// La même aide pour les ponts en diagonale : si l'on avance à moins de 35° de la diagonale du pont, on la suit, à la même vitesse.
+	//  - kubes qui ne se touchent que par le coin : on vise le coin, puis le milieu du kube suivant. Les pieds ne tiennent sur un coin
+	//    qu'à 0,12 kube près : un ou deux degrés d'écart suffisaient à tomber ;
+	//  - en escalier (kubes collés, un pas de côté sur deux) : on est ramené sur la ligne du milieu.
+	// Renvoie la direction, ou null si l'on n'est pas sur un tel pont (bridgeAssist continue alors comme avant).
+	diagAssist(a) {
+		const c = Math.cos(a), s = Math.sin(a);
+		if (Math.min(Math.abs(c), Math.abs(s)) < 0.174) return null;   // sin 10° : à plus de 35° de la diagonale
+		const sx = c > 0 ? 1 : -1, sy = s > 0 ? 1 : -1, gz = Math.floor(this.pz) - 1;
+		const to = (x, y) => Math.atan2(y - this.py, x - this.px);
+		// sur le coin : la case sous le milieu du corps peut être une des deux cases vides
+		const kx = Math.round(this.px), ky = Math.round(this.py);
+		if (Math.hypot(kx - this.px, ky - this.py) < 0.06) {
+			const nx = sx > 0 ? kx : kx - 1, ny = sy > 0 ? ky : ky - 1;   // le kube d'après ; celui d'avant : nx - sx, ny - sy
+			if (this.has(nx, ny, gz) && this.has(nx - sx, ny - sy, gz) && !this.has(nx - sx, ny, gz) && !this.has(nx, ny - sy, gz)) return to(nx + 0.5, ny + 0.5);
+		}
+		const fx = Math.floor(this.px), fy = Math.floor(this.py), at = (dx, dy) => this.has(fx + dx * sx, fy + dy * sy, gz);
+		if (!at(0, 0) || !at(1, 1)) return null;
+		const X = at(1, 0), Y = at(0, 1);
+		if (!X && !Y) return to(fx + (sx > 0 ? 1 : 0), fy + (sy > 0 ? 1 : 0));
+		// escalier d'un kube de large : rien de l'autre côté, ni plus loin sur les côtés
+		if ((X && Y) || at(1, -1) || at(-1, 1) || (X ? at(-1, 0) : at(0, -1))) return null;
+		// écart (perpendiculaire) à la ligne du milieu, qui passe entre ce kube et le suivant
+		const mx = fx + 0.5 + (X ? sx / 2 : 0), my = fy + 0.5 + (Y ? sy / 2 : 0);
+		const e = ((this.px - mx) * sy - (this.py - my) * sx) / 2;
+		return to(this.px - e * sy + sx * 0.35, this.py + e * sx + sy * 0.35);   // un demi-kube plus loin sur cette ligne
 	}
 
 	// Sortie de l'eau sous un plafond (ajout du portage). Dans l'original, on sort de l'eau en sautant contre le bord ; mais un kube
@@ -1850,10 +1901,10 @@ export class Game {
 		this.gravity = 0;
 	}
 
-	// plafond de vol : le haut du monde (32 kubes) ; l'option admin « Sans plafond » laisse le joueur
-	// monter jusqu'à 256 (les kubes, eux, restent limités à 32 de haut)
+	// plafond de vol : aussi haut qu'un saut de Super Ressort depuis le haut du monde (32 kubes) ; l'option admin « Sans plafond »
+	// laisse le joueur monter jusqu'à 256 (les kubes, eux, restent limités à 32 de haut)
 	flyCeiling() {
-		return this.state.noCeiling ? 256 : ZSIZE - 1.6;
+		return this.state.noCeiling ? 256 : ZSIZE + 17;
 	}
 
 	// vol (option du portage, comme le mode créatif) : Espace pour monter, Maj ou C pour descendre ;
@@ -2013,12 +2064,13 @@ export class Game {
 			this.ui.setInfo('Marche auto arrêtée : plus que 60 % de votre oxygène !', 'warning');
 		}
 		if (!this.lock) {
+			const turn = 0.04 * tmod * this.controls.keyTurn / (this.spyOn ? SPY[this.spyLvl()].zoom : 1);
 			if (this.act('right')) {
-				if (dragging) strafe += 0.15; else this.angle += 0.04 * tmod * this.controls.keyTurn;
+				if (dragging) strafe += 0.15; else this.angle += turn;
 				move = true;
 			}
 			if (this.act('left')) {
-				if (dragging) strafe -= 0.15; else this.angle -= 0.04 * tmod * this.controls.keyTurn;
+				if (dragging) strafe -= 0.15; else this.angle -= turn;
 				move = true;
 			}
 			// marche auto : X (tactile : bouton Auto) avance tout seul jusqu'au prochain appui, ou jusqu'à ce qu'on recule
@@ -2065,6 +2117,12 @@ export class Game {
 					this.ui.notice(["Montre Kwatch : rendu d'origine.", 'Montre Kwatch : plein jour.', 'Montre Kwatch : crépuscule.', 'Montre Kwatch : nuit.',
 						`Montre Kwatch : temps réel (heure de Paris : ${parisTime(Date.now())}).`][st.glasses]);
 				} else if (!this.museum) this.ui.notice('Il vous faut une Montre Kwatch (Boutique) !');
+			}
+			// Longue-vue (boutique) : C l'ouvre et la referme. En vol, C descend : elle se referme aussi
+			if (this.flying && this.act('down')) this.spyOn = false;
+			else if (this.actOnce('zoom')) {
+				if (this.spyLvl()) this.spyOn = !this.spyOn;
+				else if (!this.museum) this.ui.notice('Il vous faut une Longue-vue (Boutique) !');
 			}
 			if (this.actOnce('private')) {
 				if (st.items.camera === 3) {
@@ -2140,6 +2198,8 @@ export class Game {
 		this.jumpReq = false;
 		this.stepUnderFeet();
 
+		this.updateFar();
+		this.updateSpy(dtSec);
 		this.store.ensureAround(this.px, this.py, this.loadDist());
 
 		// point de vue
@@ -2164,12 +2224,12 @@ export class Game {
 		// caméra 0,44 kube derrière le joueur, comme le jeu d'origine (vue à 60°). Avec une vue large (option du portage), le grand angle
 		// éloigne ce qui est proche : collé à un mur, on semblait en être loin. La caméra recule donc moins (rien ne change en vue d'origine,
 		// ni les collisions) : 70° 0,36 ; 90° 0,21 ; 110° 0,05.
-		const vf = this.renderer.vfov, back = !vf ? 0.44 : Math.max(0.05, Math.min(0.44, 0.44 - (vf - 60) * 0.0078));
+		const vf = this.renderer.spy ? 0 : this.renderer.vfov, back = !vf ? 0.44 : Math.max(0.05, Math.min(0.44, 0.44 - (vf - 60) * 0.0078));
 		const cam = {
 			x: this.px - Math.cos(this.angle) * back,
 			y: this.py - Math.sin(this.angle) * back,
 			// jamais sous la surface de la mer (z = 1) : en se noyant, on ne voit pas le dessous du monde
-			z: Math.max(1.06, Math.min(this.pz > ZSIZE - 1.6 ? this.flyCeiling() + 2 : ZSIZE - 0.01, this.pz + this.viewZ)),
+			z: Math.max(1.06, this.pz + this.viewZ),
 			angle: this.angle, angleZ: this.angleZ,
 		};
 		// tête collée à un plafond : les yeux (pz + 1,5) arrivent pile sous le kube du dessus, et avec la caméra un peu en arrière,
@@ -2186,7 +2246,7 @@ export class Game {
 		const pickAt = build => {
 			if (!this.mouse || !this.mouse.inside || dragging || this.fadeFX || this.lock) return null;
 			const s = this.renderer.pick(cam, this.mouse.x, this.mouse.y, build);
-			if (!s) return null;
+			if (!s || s.z >= ZSIZE) return null;   // au-dessus du monde (dessus d'un kube de la dernière couche) : rien ne s'y pose
 			const dx = this.px - s.x - 0.5, dy = this.py - s.y - 0.5, dz = this.pz - s.z;
 			const ix = Math.floor(this.px), iy = Math.floor(this.py), iz = Math.floor(this.pz);
 			const own = s.x === ix && s.y === iy && (s.z === iz || s.z === iz + 1);

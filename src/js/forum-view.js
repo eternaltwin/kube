@@ -88,7 +88,7 @@ export function mountForum(root, group = null) {
 	**Comment louer une zone ?**
 	Une zone non habitée se loue si elle touche une zone publique ou une zone déjà louée. Le bouton **Louer** est dans le panneau, à droite du jeu.
 	**Et les kubes béton ?**
-	Ils ne se prennent que dans une zone louée. On ne les pose que //collés à un autre kube béton//, même dans sa zone : les ponts partent du béton des zones de départ.
+	Ils ne se prennent que dans une zone louée. On ne les pose que //contre un autre kube béton// (en diagonale aussi), même dans sa zone : les ponts partent du béton des zones de départ.
 	**Le forum de ma zone ?**
 	Posez un **kube Forum** dans la zone, puis cliquez dessus dans le jeu.
 

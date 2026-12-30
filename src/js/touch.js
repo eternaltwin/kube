@@ -35,6 +35,7 @@ const ICONS = {
 	chat: svg('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'),
 	photo: svg('<path d="M3 7h5l1.5-2.5h5L16 7h5v12H3z"/><circle cx="12" cy="13" r="3.6"/>'),
 	watch: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
+	zoom: svg('<path d="M3 15.5 15 8l2.5 4L5 18.5zM15 8l3-2 3.5 5.5-4 .5M9 16.5l-2 5M10 16l3.5 5.5"/>'),
 	undo: svg('<path d="M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3"/>'),
 	up: svg('<path d="M12 20V5M5 12l7-7 7 7"/>'),
 	down: svg('<path d="M12 4v15M5 12l7 7 7-7"/>'),
@@ -71,7 +72,7 @@ export class TouchControls {
 		const bt = (id, label, inner, cls = '') => `<button type="button" class="tc-b ${cls}" data-b="${id}" aria-label="${label}">${inner}</button>`;
 		el.innerHTML = `
 			<div class="tc-tools">${bt('menu', 'Menu et options', ICONS.menu)}${document.fullscreenEnabled || !installed() ? bt('full', 'Plein écran', ICONS.full) : ''}${bt('chat', 'Chat', ICONS.chat)}${
-				bt('photo', 'Prendre une photo', ICONS.photo)}${bt('watch', 'Changer l\'heure du monde', ICONS.watch)}${bt('undo', 'Annuler le dernier kube', ICONS.undo)}</div>
+				bt('photo', 'Prendre une photo', ICONS.photo)}${bt('watch', 'Changer l\'heure du monde', ICONS.watch)}${bt('zoom', 'Longue-vue', ICONS.zoom)}${bt('undo', 'Annuler le dernier kube', ICONS.undo)}</div>
 			<div class="tc-stick"><div class="tc-base"><i></i></div></div>
 			<div class="tc-acts">${bt('slow', 'Marcher sans tomber', 'Marcher', 'txt')}${bt('run', 'Courir', 'Courir', 'txt')}${bt('auto', 'Marche auto', 'Auto', 'txt')}${bt('down', 'Descendre', ICONS.down)}${bt('jump', 'Sauter', ICONS.up, 'big')}</div>`;
 		game.root.append(el);
@@ -83,6 +84,7 @@ export class TouchControls {
 		tap('chat', () => { if (game.chat.isOpen) game.chat.close(); else if (game.ready) { this.reset(true); game.chat.open(); game.chat.input.focus(); } });
 		tap('photo', () => game.takePhoto());
 		tap('watch', () => game.toggled.add('@watch'));
+		tap('zoom', () => game.toggled.add('@zoom'));
 		tap('undo', () => game.toggled.add('@undo'));
 		tap('auto', () => game.toggled.add('@auto'));
 		tap('run', () => { this.run = !this.run; this.slow = false; });
@@ -150,13 +152,14 @@ export class TouchControls {
 	update() {
 		const g = this.game, it = g.state.items;
 		if (!it.baskets) this.run = false;
-		const show = { chat: !!g.chat, photo: !!it.camera, watch: g.hasWatch(), undo: !!g.lastBlock, run: !!it.baskets && !g.flying, slow: !g.flying, down: g.flying };
-		const key = JSON.stringify(show) + this.run + this.slow + !!g.autoWalk;
+		const show = { chat: !!g.chat, photo: !!it.camera, watch: g.hasWatch(), zoom: !!g.spyLvl(), undo: !!g.lastBlock, run: !!it.baskets && !g.flying, slow: !g.flying, down: g.flying };
+		const key = JSON.stringify(show) + this.run + this.slow + !!g.autoWalk + !!g.spyOn;
 		if (key === this._key) return;
 		this._key = key;
 		for (const k in show) this.b[k].hidden = !show[k];
 		this.b.run.classList.toggle('on', this.run);
 		this.b.slow.classList.toggle('on', this.slow);
 		this.b.auto.classList.toggle('on', !!g.autoWalk);
+		this.b.zoom.classList.toggle('on', !!g.spyOn);
 	}
 }

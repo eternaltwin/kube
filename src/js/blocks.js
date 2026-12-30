@@ -250,3 +250,9 @@ export function buildBlockTable(atlas) {
 	}
 	return table;
 }
+
+// Kube béton : il se pose contre un autre kube béton, diagonales comprises (les 26 cases autour ; dans Kube.hx, les 6 faces
+// seulement). Même règle pour le jeu (game.js, click) et le serveur (game/anticheat.mjs, placeRule). get(x, y, z) : kube de la case
+export const BETON_AROUND = [];
+for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy || dz) BETON_AROUND.push([dx, dy, dz]);
+export const betonAround = (get, x, y, z) => BETON_AROUND.some(([dx, dy, dz]) => get(x + dx, y + dy, z + dz) === B.BFixed);

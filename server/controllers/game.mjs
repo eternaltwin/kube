@@ -6,7 +6,7 @@ import { POWER, B_WATER, B_CHEST, B_LAVA, B_DOLMEN, B_FIXED, B_TELEPORT, REACH, 
 import { gameCfg, announceGet } from '../game/settings.mjs';
 import { activeRental, zoneAllows, rentalsFor, isPublicZone } from '../game/zones.mjs';
 import { worldBlock, worldBlocks, blockAt, blockNear, writeBlock, addrOf, forgetUndo } from '../game/world.mjs';
-import { visCenter, visRange } from '../game/vision.mjs';
+import { visCenter, visRange, farView, spyView } from '../game/vision.mjs';
 import { tileDist } from '../../src/js/vision.js';
 import {
 	playCheck, claimTake, claimSave, actPos, cheat, counters, energyCap, energyLeft, energyShown, energyPower, bagSize, invGet, invPut, invOut, foundGet,
@@ -145,7 +145,7 @@ export async function save(ctx) {
 
 // ============================================================ position en direct et modifications des autres
 // rev : dernière modification connue du jeu (0 : aucune, il commence) ; pos : [x, y, z, angle] ; vd : distance de vue (admin)
-// Les kubes posés / pris depuis rev, seulement dans la vision du joueur (game/vision.mjs) : vis = [x, y, rayon] la décrit, le jeu
+// Les kubes posés / pris depuis rev, seulement dans la vision du joueur (game/vision.mjs) : vis = [x, y, rayon, rayon des zones dévoilées par un Dolmen] la décrit, le jeu
 // oublie les tuiles qu'il avait hors d'elle (elles ne reçoivent plus les changements) et les redemandera.
 export async function poll(ctx) {
 	const input = ctx.in;
@@ -197,7 +197,8 @@ export async function poll(ctx) {
 	// kubes posés / pris : depuis rev, dans la vision (la dernière modification est lue AVANT la liste : un kube posé entre les deux
 	// sera donné la fois suivante)
 	if (!center) center = await visCenter(ctx, me, null);
-	const range = await visRange(ctx, me, input.vd);
+	const range = await visRange(ctx, me, input.vd), far = await farView(ctx, me, range);
+	const spy = spyView(me, range, input.z, center), reach = Math.max(range, far ? far.r : 0, spy ? spy.r : 0);   // Longue-vue : z, direction du regard
 	let rev = Number(await ctx.db.val('SELECT COALESCE(MAX(id), 0) FROM edit_log'));
 	const from = Math.max(0, Number(input.rev) || 0);
 	let res = [];
@@ -205,15 +206,18 @@ export async function poll(ctx) {
 		const [cx, cy] = center;
 		res = await ctx.db.rows(`SELECT id, gx, gy, addr, block, player_id FROM edit_log WHERE id > ? AND id <= ?
 			AND gx BETWEEN ? AND ? AND gy BETWEEN ? AND ? ORDER BY id LIMIT 3000`,
-			[from, rev, Math.floor((cx - range) / 256), Math.floor((cx + range) / 256), Math.floor((cy - range) / 256), Math.floor((cy + range) / 256)]);
+			[from, rev, Math.floor((cx - reach) / 256), Math.floor((cx + reach) / 256), Math.floor((cy - reach) / 256), Math.floor((cy + reach) / 256)]);
 		if (res.length === 3000) rev = Number(res[res.length - 1][0]);   // la suite la prochaine fois
-		res = res.filter(r => tileDist(r[1] * 16 + ((r[3] & 255) >> 4), r[2] * 16 + (((r[3] >> 8) & 255) >> 4), cx, cy) <= range);
+		res = res.filter(r => {
+			const tx = r[1] * 16 + ((r[3] & 255) >> 4), ty = r[2] * 16 + (((r[3] >> 8) & 255) >> 4), d = tileDist(tx, ty, cx, cy);
+			return d <= range || (!!far && d <= far.r && far.has(tx, ty)) || (!!spy && spy.has(tx, ty));
+		});
 	}
 	await counters(ctx, me);
 	// 6e champ = 1 : révélation d'un filon (modification sans joueur)
 	const out = {
 		edits: res.map(r => [Number(r[0]), r[1], r[2], r[3], r[4], r[5] === null ? 1 : 0]), rev,
-		vis: center ? [round(center[0], 2), round(center[1], 2), range] : null, players, correct, energy: await energyShown(ctx, me),
+		vis: center ? [round(center[0], 2), round(center[1], 2), range, far ? far.r : 0, spy ? [spy.r, spy.a, spy.half] : 0] : null, players, correct, energy: await energyShown(ctx, me),
 	};
 	if (input.nf && !me.is_guest) out.nf = await notifCount(ctx, me);   // notifications (enveloppe, rappel en jeu), toutes les ~20 s
 	// balise GPS (Boussole niveau 4) : amis réciproques en train de jouer [id, pseudo, x, y], pour la mini-carte, toutes les ~10 s
@@ -227,7 +231,7 @@ const VIOLATIONS = {
 	energie: 'kube(s) sans énergie', prise: 'kube(s) pris dans une case vide ou interdite', occupe: 'kube(s) posés sur une case déjà occupée',
 	inventaire: 'kube(s) posés sans les avoir dans l\'inventaire', flottant: 'kube(s) posés dans le vide, sans kube à côté',
 	lave: 'kube(s) de lave pris sans Protection Kraft',
-	beton: 'kube(s) béton pris hors d\'une zone louée, posés sans être collés à un béton, ou kubes posés sur un béton',
+	beton: 'kube(s) béton pris hors d\'une zone louée, posés sans béton autour, ou kubes posés sur un béton',
 };
 export async function set(ctx) {
 	const input = ctx.in;

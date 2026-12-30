@@ -3,7 +3,7 @@ import { K_SOLID, K_ALPHA, K_SPECIAL, K_INVISIBLE, NAMES, B } from './blocks.js'
 import { ZSIZE } from './worldgen.js';
 import { CH, CHBITS, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL, FACES, Buf, region, buildChunk } from './chunkbuild.js';
 import { lookParts } from './look.js';
-import { GLASS_BONUS, VIS_PAD } from './vision.js';
+import { GLASS_BONUS, VIS_PAD, spyFov, inCone } from './vision.js';
 import { luxAt } from './soleil.js';
 import { TUNE0, TUNE_BASE } from './reglages.js';
 
@@ -135,9 +135,17 @@ void main() {
 	vDist = length(p - uEye); vPos = p; vMat = aInfo.z; vAO = float(aInfo.w) / 255.0; vGlow = vec2(aGlow) / 255.0;
 }`;
 
+// brouillard plus loin dans les zones dévoilées par un Dolmen (Renderer.setFar) : distance (au carré) où il est opaque, au point p
+// (en x, y, par rapport à la caméra). uFogMap : 0 zone pas dévoilée, montant jusqu'à 1 vers l'intérieur de celles qui le sont : les
+// bords s'effacent en douceur, au lieu d'un monde coupé net. uFogX : décalage, échelle, et la distance au carré (0 : rien de plus loin)
+const FOG_GLSL = `
+uniform float uFogD2; uniform sampler2D uFogMap; uniform vec4 uFogX;
+float fogD2At(vec2 p) { return uFogX.w > 0.0 ? mix(uFogD2, max(uFogD2, uFogX.w), textureLod(uFogMap, p * uFogX.z + uFogX.xy, 0.0).r) : uFogD2; }
+`;
 const FS = `#version 300 es
 precision highp float; precision highp int;
-uniform highp sampler2D uTex; uniform float uTime; uniform float uBright; uniform float uAlpha; uniform float uFogD2; uniform int uMaxLod;
+${FOG_GLSL}
+uniform highp sampler2D uTex; uniform float uTime; uniform float uBright; uniform float uAlpha; uniform int uMaxLod;
 uniform vec4 uSpecial[8]; uniform float uSpecialMult[8]; uniform int uMode;
 uniform highp sampler2DShadow uShadow; uniform mat4 uLPV; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
 uniform float uShadowTexel; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uEyeW; uniform float uExp; uniform float uNight;
@@ -298,7 +306,7 @@ vec3 lux(vec4 tex) {
 	return pow(col, vec3(1.0 / 2.2));
 }
 void main() {
-	float fog = clamp(1.0 - (vDist * vDist) / uFogD2, 0.0, 1.0);
+	float fog = clamp(1.0 - (vDist * vDist) / fogD2At(vPos.xy), 0.0, 1.0);
 	if (uMode == 1) {
 		// kube spécial : verre teinté
 		vec4 c = uSpecial[vTile];
@@ -492,13 +500,14 @@ function blurTaps(sx, sy) {
 // SKYN : ciel des lunettes au pixel p (sans les nuages), tel qu'il s'affiche (pas le ciel d'origine).
 const PREP_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uSrc; uniform highp sampler2D uDepth; uniform vec2 uSize; uniform mat4 uInvPV; uniform float uFogD2;
+uniform sampler2D uSrc; uniform highp sampler2D uDepth; uniform vec2 uSize; uniform mat4 uInvPV;
+${FOG_GLSL}
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform float uExp; uniform float uNight;
 out vec4 outColor;
 float HAZEZ(ivec2 q, float z) {
 	vec4 w = uInvPV * vec4((vec2(q) + 0.5) / uSize * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
 	vec3 r = w.xyz / w.w;
-	return 1.0 - clamp(1.0 - dot(r, r) / uFogD2, 0.0, 1.0);
+	return 1.0 - clamp(1.0 - dot(r, r) / fogD2At(r.xy), 0.0, 1.0);
 }
 float DEEP(float h) { float t = smoothstep(0.95, 1.0, h); return t * t; }
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -587,7 +596,8 @@ precision highp float; precision highp int;
 uniform sampler2D uSrc; uniform highp sampler2D uDepth; uniform vec2 uSize; uniform float uNear; uniform float uFar;
 uniform float uFocal; uniform int uFx; uniform int uXray; uniform float uTime;
 uniform mat4 uInvPV; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSunScreen;
-uniform float uExp; uniform float uNight; uniform float uFogD2; uniform float uSat;
+uniform float uExp; uniform float uNight; uniform float uSat;
+${FOG_GLSL}
 uniform vec3 uSkyCol; uniform vec3 uSkyCol2; uniform float uSkyDy; uniform vec2 uView;
 uniform sampler2D uPrep;   // PREP_FS : couleur pour le halo + DEEP de chaque pixel
 uniform sampler2D uMask;   // MASKD_FS : zones où le halo a quelque chose à ajouter
@@ -622,7 +632,7 @@ bool SKY(vec2 p) { ivec2 q = ivec2(clamp(p, vec2(0.0), uSize - 1.0)); return tex
 float HAZEZ(ivec2 q, float z) {
 	vec4 w = uInvPV * vec4((vec2(q) + 0.5) / uSize * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
 	vec3 r = w.xyz / w.w;
-	return 1.0 - clamp(1.0 - dot(r, r) / uFogD2, 0.0, 1.0);
+	return 1.0 - clamp(1.0 - dot(r, r) / fogD2At(r.xy), 0.0, 1.0);
 }
 float HAZE(vec2 p) {
 	ivec2 q = ivec2(clamp(p, vec2(0.0), uSize - 1.0));
@@ -1632,7 +1642,9 @@ export class Renderer {
 
 	// construit/détruit les tronçons autour du joueur, dans une limite de temps
 	update(px, py, budgetMs = 6) {
-		const R = this.viewDist + GLASS_BONUS + CH;   // au-delà du brouillard : vus seulement à travers le verre (render)
+		const S = this.spy, RS = S ? S.d + CH : 0;   // et ce que vise la Longue-vue (setSpy)
+		const R0 = this.viewDist + GLASS_BONUS + CH;   // au-delà du brouillard : vus seulement à travers le verre (render)
+		const RF = this.farD ? this.farD + CH : 0, R = Math.max(R0, RF, RS);   // et plus loin, les zones dévoilées par un Dolmen (setFar)
 		const c0x = Math.floor((px - R) / CH), c1x = Math.floor((px + R) / CH);
 		const c0y = Math.floor((py - R) / CH), c1y = Math.floor((py + R) / CH);
 		const todo = [];
@@ -1640,8 +1652,9 @@ export class Renderer {
 		for (let cx = c0x; cx <= c1x; cx++)
 			for (let cy = c0y; cy <= c1y; cy++) {
 				const d = Math.hypot(cx * CH + CH / 2 - px, cy * CH + CH / 2 - py);
-				if (d > R) continue;
 				const k = cx + ',' + cy;
+				if (d > R0 && !(d <= RF && this.farSet.has(k))
+					&& !(d <= RS && inCone((cx + 0.5) * CH, (cy + 0.5) * CH, CH, px, py, S.a, S.half + (this.chunks.has(k) ? 0.2 : 0)))) continue;
 				keep.add(k);
 				let c = this.chunks.get(k);
 				if (!c) { c = { cx, cy, dirty: true, built: false }; this.chunks.set(k, c); }
@@ -1854,7 +1867,64 @@ export class Renderer {
 	// distance de vue (option admin) : le brouillard recule avec elle ; 96 = rendu d'origine
 	setViewDist(d) {
 		this.viewDist = d;
-		this.fogD2 = d === 96 ? 8160 : (d - 6) * (d - 6);
+		this._fogReset();
+	}
+	_fogReset() { const d = this.seeDist(); this.fogD2 = d === 96 ? 8160 : (d - 6) * (d - 6); }
+	seeDist() { return this.spy ? Math.max(this.viewDist, this.spy.d) : this.viewDist; }
+	// Longue-vue ouverte : { d : distance de vue, zoom, a : direction, half : demi-angle chargé } ; null : rangée. Tout l'écran est
+	// dans le cône : le brouillard recule partout à la fois
+	setSpy(s) { this.spy = s; this._fogReset(); }
+	// zones dévoilées par un Dolmen (set : "zx,zy", les tronçons de dessin ont la même grille) : vues jusqu'à d kubes ; 0 : rien de plus
+	setFar(d, set) { this.farD = set.size ? d : 0; this.farSet = set; this._farAt = null; }
+	// carte de ces zones autour de la caméra (FOG_GLSL) : 72 x 72 points de 8 kubes, refaite en changeant de zone. Un point vaut 0 au
+	// bord d'une zone pas dévoilée et 1 à FAR_EDGE kubes de là
+	_farMap(x, y) {
+		const zx = Math.floor(x / CH), zy = Math.floor(y / CH), S = 72, FAR_EDGE = 24, at = this._farAt;
+		if (at && at.zx === zx && at.zy === zy) return at;
+		const m = new Uint8Array(S * S), has = (a, b) => this.farSet.has(a + ',' + b);
+		for (let j = 0; j < 18; j++) for (let i = 0; i < 18; i++) {
+			const cx = zx - 9 + i, cy = zy - 9 + j;
+			if (!has(cx, cy)) continue;
+			const no = [];   // zones voisines pas dévoilées
+			for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && !has(cx + a, cy + b)) no.push([a, b]);
+			for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) {
+				const px = u * 8 + 4, py = v * 8 + 4;
+				let d = FAR_EDGE + 4;
+				for (const [a, b] of no) d = Math.min(d, Math.hypot(a < 0 ? px : a > 0 ? CH - px : 0, b < 0 ? py : b > 0 ? CH - py : 0));
+				m[i * 4 + u + (j * 4 + v) * S] = Math.round((d - 4) / FAR_EDGE * 255);
+			}
+		}
+		const gl = this.gl;
+		gl.activeTexture(gl.TEXTURE7);
+		if (!this.farTex) {
+			this.farTex = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, this.farTex);
+			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, S, S);
+			for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+			for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+		}
+		gl.bindTexture(gl.TEXTURE_2D, this.farTex);
+		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, S, S, gl.RED, gl.UNSIGNED_BYTE, m);
+		gl.activeTexture(gl.TEXTURE0);
+		return this._farAt = { zx, zy, m, S, x0: (zx - 9) * CH, y0: (zy - 9) * CH };
+	}
+	// brouillard de cette image, pour un programme qui a FOG_GLSL. Pas sur une photo : le serveur la refait avec le brouillard
+	// normal (server/game/photoverif.mjs)
+	_setFog(u, d2 = this.fogD2) {
+		const gl = this.gl, F = this._farNow;
+		gl.uniform1f(u.uFogD2, d2);
+		gl.uniform1i(u.uFogMap, 7);
+		if (F) { const k = 1 / (F.S * 8); gl.uniform4f(u.uFogX, (this.eye[0] - F.x0) * k, (this.eye[1] - F.y0) * k, k, F.d2); }
+		else gl.uniform4f(u.uFogX, 0, 0, 0, 0);
+	}
+	// le même brouillard, au point (x, y) du monde (personnages)
+	_fogAt(x, y) {
+		const F = this._farNow;
+		if (!F) return this.fogD2;
+		const i = Math.floor((x - F.x0) / 8), j = Math.floor((y - F.y0) / 8);
+		if (i < 0 || j < 0 || i >= F.S || j >= F.S) return this.fogD2;
+		return this.fogD2 + Math.max(0, F.d2 - this.fogD2) * F.m[i + j * F.S] / 255;
 	}
 
 	// taille affichée relue au plus toutes les 30 images, ou tout de suite après un changement de fenêtre / plein écran / zoom
@@ -1884,16 +1954,18 @@ export class Renderer {
 	// les nombres 32 bits du GPU ne sont précis qu'à 0,004 près : avec des coordonnées absolues, les sommets
 	// tremblent et des triangles parasites apparaissent. On soustrait donc la position de la caméra ici, en 64 bits.
 	camera(cam, rel = false) {
-		const a = cam.angle, half = this.fov / 2;
+		const a = cam.angle, half = (this.spy ? spyFov(this.spy.zoom) : this.fov) / 2;
 		const fx = Math.cos(a), fy = Math.sin(a);   // devant
 		const rx = -fy, ry = fx;                     // droite (angle croissant = tourner à droite)
 		const e = rel ? [0, 0, 0] : [cam.x, cam.y, cam.z];
 		let sx, sy;
-		if (this.vfov) {
+		// (Longue-vue : toujours le champ d'origine, divisé par le grossissement, quelle que soit la vue large ou la forme de l'écran :
+		// le serveur n'envoie pas plus large)
+		if (this.vfov && !this.spy) {
 			// vue large : champ vertical fixe, l'horizontal s'élargit avec la forme de l'écran (comme les jeux actuels)
 			sy = 1 / Math.tan(this.vfov * Math.PI / 360);
 			sx = sy * this.bufH / this.bufW;
-		} else if (this.anyShape && this.bufW * 3 > this.bufH * 4) {
+		} else if (this.anyShape && !this.spy && this.bufW * 3 > this.bufH * 4) {
 			// téléphone couché : la hauteur de vue du jeu d'origine (400 x 300), l'horizontale s'élargit (sinon, 60° de large sur un
 			// écran très allongé ne montre qu'une bande du décor)
 			sy = Math.cos(half) / Math.sin(0.75 * half);
@@ -1908,7 +1980,7 @@ export class Renderer {
 		const F = [cp * fx, cp * fy, sp];             // regard
 		const U = [-sp * fx, -sp * fy, cp];           // haut de l'écran
 		const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2];
-		const near = 0.05, far = Math.max(256, this.viewDist + 64);
+		const near = 0.05, far = Math.max(256, this.seeDist() + 64, (this.farD || 0) + 64);
 		this.camNear = near; this.camFar = far; this.camSy = sy;   // pour la passe des lunettes
 		const A = (far + near) / (near - far), Bc = 2 * far * near / (near - far);
 		const xv = [rx, ry, 0, -(rx * e[0] + ry * e[1])];
@@ -2179,6 +2251,7 @@ export class Renderer {
 		gl.viewport(0, 0, vw, vh);
 		this.eye = eye;
 		this.lastPV = pv;
+		this._farNow = this.farD && !this.forceSize ? { ...this._farMap(eye[0], eye[1]), d2: (this.farD - 6) * (this.farD - 6) } : null;
 		const sky = opts.sky;
 		const t0 = !this.fx && !this.forceSize && this.tunes && this.tunes[0];
 		const skyAdj = t0 ? t0.sky - 1 : 0;
@@ -2220,7 +2293,9 @@ export class Renderer {
 			const ox = c.cx * CH - eye[0], oy = c.cy * CH - eye[1];
 			if (boxOut(pv, ox - 1, oy - 1, -eye[2] - 1, ox + CH + 1, oy + CH + 1, ZSIZE - eye[2] + 1)) continue;
 			// far : tout entier au-delà du brouillard (GLASS_BONUS), seulement vu à travers le verre teinté
-			list.push({ c, d, far: d - CH * 0.71 > Math.sqrt(this.fogD2) });
+			// (zone dévoilée par un Dolmen : son brouillard à elle)
+			const fd = this._farNow && this.farSet.has(c.cx + ',' + c.cy) ? Math.max(this.fogD2, this._farNow.d2) : this.fogD2;
+			list.push({ c, d, far: d - CH * 0.71 > Math.sqrt(fd) });
 		}
 		list.sort((a, b) => a.d - b.d);
 
@@ -2244,7 +2319,7 @@ export class Renderer {
 		gl.uniformMatrix4fv(u.uProj, false, pv);
 		gl.uniform3f(u.uEye, 0, 0, 0);   // tout est exprimé par rapport à la caméra
 		gl.uniform1f(u.uTime, opts.time);
-		gl.uniform1f(u.uFogD2, this.fogD2);
+		this._setFog(u);
 		gl.uniform1i(u.uMaxLod, this.maxLod);
 		gl.uniform1f(u.uBright, 0);
 		gl.uniform1f(u.uAlpha, 1);
@@ -2404,7 +2479,7 @@ export class Renderer {
 			gl.uniform1i(u.uMode, 0);
 			// brouillard opaque au bout du monde envoyé par le serveur (vision.js : distance de vue + VIS_PAD + GLASS_BONUS) : ce qui
 			// est au-delà de la vue normale se devine et s'efface en douceur, sans être coupé net (avant : × 2, beaucoup trop visible)
-			const fogFar = this.viewDist + VIS_PAD + GLASS_BONUS;
+			const fogFar = this.seeDist() + VIS_PAD + GLASS_BONUS;
 			// (kubes pleins avec le programme de leur premier dessin, PO / PWO)
 			for (const [Q, keep, part] of [[PO, KL, 'opaque'], [P, KL, 'alpha'], ...(PW ? [[PWO, 64, 'opaque'], [PW, 64, 'alpha']] : [])]) {
 				gl.useProgram(Q.p);
@@ -2549,7 +2624,7 @@ export class Renderer {
 				gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.fbTex); gl.uniform1i(Q.u.uSrc, 0);
 				gl.uniform2f(Q.u.uSize, vw, vh);
 				gl.uniformMatrix4fv(Q.u.uInvPV, false, invPV);
-				gl.uniform1f(Q.u.uFogD2, this.fogD2);
+				this._setFog(Q.u);
 				gl.uniform3fv(Q.u.uSun, lux.sun); gl.uniform3fv(Q.u.uSunCol, lux.sunCol);
 				gl.uniform3fv(Q.u.uSkyTop, lux.top); gl.uniform3fv(Q.u.uSkyHor, lux.hor);
 				gl.uniform1f(Q.u.uExp, lux.exp); gl.uniform1f(Q.u.uNight, lux.night);
@@ -2601,7 +2676,7 @@ export class Renderer {
 			gl.uniform2f(X.u.uSize, vw, vh);
 			gl.uniform1f(X.u.uNear, this.camNear); gl.uniform1f(X.u.uFar, this.camFar);
 			gl.uniform1f(X.u.uFocal, this.camSy * vh / 2);
-			gl.uniform1f(X.u.uFogD2, this.fogD2); gl.uniform1f(X.u.uSat, this.tune().sat);
+			this._setFog(X.u); gl.uniform1f(X.u.uSat, this.tune().sat);
 			setSky(X.u);   // ciel d'origine (SKYO) : le halo d'un kube presque effacé le lit comme celui du ciel
 			gl.uniform1i(X.u.uFx, this.fx);
 			gl.uniform1i(X.u.uXray, this.xray ? 1 : 0);
@@ -2747,8 +2822,10 @@ export class Renderer {
 				gl.uniform1i(u.uMirage, hb.kind === K_INVISIBLE ? 1 : 0);
 			}
 			if (lux) gl.uniform2fv(u.uGlow, this._avatarGlow(p.x, p.y, p.z));
+			gl.uniform1f(u.uFogD2, this._fogAt(p.x, p.y));
 			drawAvatar(gl, u, p, origin, !!hb, sp >= 0);
 		}
+		gl.uniform1f(u.uFogD2, this.fogD2);
 		u._last = null;   // fin du lot : les gouttes ci-dessous (et l'aperçu de la Garde-robe) envoient tout
 		// flash des appareils photo (game.animOther, p.flash) : un éclat devant l'objectif, tourné vers celui qui regarde (une plaque
 		// très fine), lumière ajoutée en dégradé rond : un cœur blanc très fort, un halo bleuté, une traînée horizontale
@@ -2812,6 +2889,7 @@ export class Renderer {
 		this.avGlow.set(key, g);
 		const R = GLOW_R, W = 2 * R + 1, A = W * W, lavaId = this.lavaId, lightId = this.lightId, s = this.store, kind = this.kind;
 		const z0 = Math.max(0, iz - R), H = Math.min(ZSIZE, iz + R + 2) - z0;
+		if (H <= 0) return g;   // bien au-dessus du monde
 		const vox = new Uint8Array(A * H);
 		let any = false;
 		for (let j = 0; j < W; j++)

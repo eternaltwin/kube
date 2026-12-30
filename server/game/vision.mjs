@@ -10,9 +10,9 @@
 // de vue du jeu, ou annonce une autre position, ne reçoit rien de plus : au plus ce qu'il verrait en marchant pour de vrai.
 // Un admin (hors test anti-triche) voit tout, à la distance de vue qu'il a choisie.
 import { float, int } from '../core/values.mjs';
-import { acExempt, moveSpeed, startAllowed } from './anticheat.mjs';
+import { acExempt, itemsOf, moveSpeed, startAllowed, discoveredGet } from './anticheat.mjs';
 import { gameCfg } from './settings.mjs';
-import { visRadius } from '../../src/js/vision.js';
+import { visRadius, VIS_PAD, SPY, SPY_SLACK, spyHalf, angDiff, tileDist, tileInCone } from '../../src/js/vision.js';
 
 const VIS_DT_MAX = 3;      // secondes comptées au plus depuis la dernière position acceptée (le polling la donne toutes les 2 s)
 const VIS_LAG = 0.5;       // secondes de plus : retards du réseau
@@ -24,6 +24,43 @@ const ADMIN_MAX = 512;     // distance de vue la plus grande (réglage « Maxima
 export async function visRange(ctx, me, asked = 0) {
 	if (acExempt(me)) return visRadius(Math.max(96, Math.min(ADMIN_MAX, int(asked) || 96)));
 	return visRadius(Math.max(16, int((await gameCfg(ctx)).viewdist) || 96));
+}
+
+// Zones dévoilées par un Dolmen : vues plus loin que les autres (réglage dolmen_view). null si coupé, sinon { r, has } : une tuile
+// à r kubes au plus est envoyée si has(tx, ty), c'est-à-dire si elle est dans une zone de la liste du SERVEUR (players.discovered,
+// que le jeu ne peut pas changer). Une zone jamais dévoilée ne s'envoie jamais plus loin que visRange.
+// La liste (jusqu'à des dizaines de milliers de zones) n'est lue que si une tuile lointaine est en jeu.
+export async function farView(ctx, me, range) {
+	const r = int((await gameCfg(ctx)).dolmen_view) + VIS_PAD;
+	if (r <= VIS_PAD || r <= range) return null;
+	let set = null;
+	return { r, has: (tx, ty) => acExempt(me) || (set ??= new Set(discoveredGet(me))).has(`${tx >> 1},${ty >> 1}`) };   // zone : 2 x 2 tuiles
+}
+
+// Longue-vue : plus loin, mais seulement dans un cône autour du regard annoncé (ask, radians ; absent : rangée). null sans l'objet,
+// sinon { r, a, half, has, take } : has(tx, ty), tuile dans le cône accepté ; take(tx, ty), la même en la comptant.
+// Le regard annoncé ne prouve rien : un programme pourrait balayer tout l'horizon d'un coup et s'en faire un radar. Le cône accepté
+// tourne donc vers lui à SPY_TURN au plus (le temps écoulé compte jusqu'à un demi-tour), et le nombre de tuiles lointaines est
+// compté (SPY_TILES d'avance, puis SPY_RATE par seconde). Faire le tour prend ainsi au moins 8 s, comme en tournant pour de vrai.
+// Gardé en mémoire : perdu à un redémarrage, sans conséquence.
+const SPY_TURN = Math.PI / 4, SPY_TURN_S = 4, SPY_TILES = 192, SPY_RATE = 80;
+const spies = new Map();   // joueur -> { a, at (ms), n : tuiles encore permises }
+export function spyView(me, range, ask, c) {
+	const lv = int(itemsOf(me).spyglass ?? 0), S = SPY[lv];
+	if (!S || !c || typeof ask !== 'number' || !Number.isFinite(ask)) return null;
+	const r = visRadius(S.d), half = spyHalf(lv) + SPY_SLACK, now = Date.now(), free = acExempt(me);
+	if (r <= range) return null;
+	let s = spies.get(me.id);
+	if (!s) {
+		if (spies.size > 500) for (const [k, v] of spies) if (now - v.at > 60000) spies.delete(k);
+		spies.set(me.id, s = { a: ask % (2 * Math.PI), at: now, n: SPY_TILES });
+	}
+	const dt = Math.max(0, now - s.at) / 1000, turn = SPY_TURN * Math.min(SPY_TURN_S, dt), d = angDiff(ask, s.a);
+	s.a = free || Math.abs(d) <= turn ? ask % (2 * Math.PI) : s.a + Math.sign(d) * turn;
+	s.n = Math.min(SPY_TILES, s.n + dt * SPY_RATE);
+	s.at = now;
+	const a = s.a, has = (tx, ty) => tileDist(tx, ty, c[0], c[1]) <= r && tileInCone(tx, ty, c[0], c[1], a, half);
+	return { r, a, half, has, take: (tx, ty) => has(tx, ty) && (free || (s.n >= 1 && (s.n--, true))) };
 }
 
 // position (x, y) d'où le joueur voit, d'après celle qu'il annonce (claim : [x, y] ou null) ; null s'il n'en a aucune.

@@ -96,7 +96,7 @@ profil : `eternaltwin.org/users/<UUID>`) dans `KUBE_ADMINS` (plusieurs : sépar�
 dès sa connexion au site. Rien à lancer sur le serveur. Un administrateur peut ensuite en nommer d'autres depuis le panneau
 (onglet Joueurs). Sans passer par Eternaltwin, `node tools/make_admin.mjs VOTRE_PSEUDO` sur le serveur, après s'être connecté une fois.
 
-**Béton de départ** : un kube béton ne se pose que collé à un autre. Le serveur en pose un dans chaque zone de départ tout seul,
+**Béton de départ** : un kube béton ne se pose que contre un autre (diagonales comprises). Le serveur en pose un dans chaque zone de départ tout seul,
 une fois, dès qu'il y a un administrateur (au démarrage, ou à la première connexion d'un compte de `KUBE_ADMINS`).
 `node tools/seed_beton.mjs --go` le refait à la main si besoin.
 

@@ -309,6 +309,12 @@ export const SHOP = [
 		desc: 'Doublés de kevlar et cousus main par les meilleurs artisans de Kube. Vous prenez et posez 175 kubes par jour.' },
 	{ id: 'gloves', level: 3, name: 'Gants de terrassier légendaires', img: 'img/gloves3.png?v=2', price: 10000, use: 'Permanent', isNew: true,
 		desc: 'On raconte qu\'ils ont bâti les premières îles du monde. Avec eux, vous prenez et posez 200 kubes par jour.' },
+	{ id: 'spyglass', level: 1, name: 'Longue-vue Kolomb', img: 'img/longuevue.png', price: 300, use: 'Permanent', isNew: true,
+		desc: 'Nouveau ! Terre en vue ? Appuyez sur C et regardez au loin : elle grossit deux fois et perce le brouillard jusqu\'à 160 kubes, là où vous la pointez.' },
+	{ id: 'spyglass', level: 2, name: 'Longue-vue Kolomb Pro', img: 'img/longuevue2.png', price: 900, use: 'Permanent', isNew: true,
+		desc: 'Des lentilles polies à la main. Elle grossit trois fois et porte jusqu\'à 208 kubes. Les îles voisines n\'ont plus de secrets.' },
+	{ id: 'spyglass', level: 3, name: 'Longue-vue Kolomb Amiral', img: 'img/longuevue3.png', price: 2500, use: 'Permanent', isNew: true,
+		desc: 'La longue-vue des grands navigateurs, cerclée d\'or. Elle grossit quatre fois et porte jusqu\'à 256 kubes !' },
 	// Garde-robe (js/look.js, garderobe.html) : vignette dessinée par la Boutique (wardrobe : [champ, numéro] ; dye : Teinturier)
 	{ id: 'dye', name: 'Teinturier Kubeton', price: 300, use: 'Permanent', wardrobe: ['dye', 0], isNew: true,
 		desc: 'Choisissez la couleur de votre t-shirt et de votre pantalon, autant de fois que vous voulez, dans votre Garde-robe.' },

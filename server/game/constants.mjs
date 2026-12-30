@@ -42,7 +42,11 @@ export const GAME_DEFAULTS = {
 	// case « Joueurs » décochée : le joueur est aussi caché aux autres (server/controllers/game.mjs, server/realtime.mjs) ; coupée : elle ne
 	// cache les autres que sur son écran, il reste visible (seul l'admin « Invisible » se cache)
 	hide_self: false,
+	// zones dévoilées par un Dolmen (players.discovered) : vues jusqu'à cette distance, en kubes, au lieu de la distance de vue
+	// normale (server/game/vision.mjs, farView ; 0 : comme les autres)
+	dolmen_view: 160,
 };
+export const DOLMEN_VIEWS = [0, 128, 160, 192, 256];
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 
 // ------------------------------------------------------------------ récompenses payées en jetons (mêmes que REWARDS dans src/js/save.js)
@@ -92,6 +96,7 @@ export const SHOP = {
 	bag: { 1: 100, 2: 500, 3: 1000, 4: 3000, 5: 10000, 6: 25000 },
 	swimsuit: { 0: 200 }, fins: { 1: 150, 2: 450, 3: 1200 }, lava: { 0: 300 }, kwatch: { 0: 100 },
 	camera: { 1: 130, 2: 200, 3: 400 }, baskets: { 1: 250, 2: 700, 3: 2000 }, beton: { 1: 200, 2: 600, 3: 1500, 4: 4000, 5: 10000 }, gloves: { 1: 800, 2: 2500, 3: 6000 },
+	spyglass: { 1: 300, 2: 900, 3: 2500 },   // Longue-vue : distances et grossissements dans src/js/vision.js (SPY)
 	// Garde-robe (src/js/look.js) : Teinturier (couleurs du t-shirt et du pantalon), chapeaux, motifs de t-shirt
 	dye: { 0: 150 },
 	hat_cap: { 0: 150 }, hat_straw: { 0: 200 }, hat_beanie: { 0: 150 }, hat_hard: { 0: 300 }, hat_crown: { 0: 5000 },

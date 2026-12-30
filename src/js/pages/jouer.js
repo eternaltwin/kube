@@ -80,7 +80,7 @@ if (requireRegistered()) {
 				if (isAdmin) window.kube = game;
 				// affichage par défaut choisi dans l'admin (onglet Réglages) : pour les options que le joueur n'a jamais changées
 				let D = { hd: false, players: true, names: true, mouse: false, fov: 0, viewdist: 96, zoom: '1' };
-				if (net.online) { try { const d = await api('defaults'); D = { ...D, ...d.display }; game.hideSelf = !!d.hideSelf; } catch (e) { } }
+				if (net.online) { try { const d = await api('defaults'); D = { ...D, ...d.display }; game.hideSelf = !!d.hideSelf; game.dolmenView = +d.dolmenView || 0; } catch (e) { } }
 				const pref = (k, def) => { const v = localStorage.getItem(k); return v === null ? def : v; };
 				const loading = document.getElementById('loading');
 				// l'écran de chargement reste jusqu'à quelques images après « prêt » : les toutes premières (compilation des shaders,

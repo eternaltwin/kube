@@ -19,6 +19,7 @@ import path from 'node:path';
 import { ROOT } from '../config.mjs';
 import { Db } from '../core/db.mjs';
 import { isObj } from '../core/values.mjs';
+import { SKY_MAX } from './anticheat.mjs';
 import { setting, setSetting } from './settings.mjs';
 import { terrain } from './world.mjs';
 import { livePos, playersNear } from '../realtime.mjs';
@@ -81,7 +82,7 @@ export function parseShot(v) {
 	// ±100 et la photo arrivait « sans sa caméra » (2026-12-18, photos honnêtes retenues). Ramené entre 0 et 2π
 	if (!fin(v.a, -1e9, 1e9)) return null;
 	const a = ((v.a % TAU) + TAU) % TAU;
-	if (!fin(x, -1e7, 1e7) || !fin(y, -1e7, 1e7) || !fin(z, -5, 40) || !fin(p, -3, 3)) return null;
+	if (!fin(x, -1e7, 1e7) || !fin(y, -1e7, 1e7) || !fin(z, -5, SKY_MAX + 4) || !fin(p, -3, 3)) return null;
 	if (!FOVS.includes(fov) || ![0, 1, 2, 3, 4].includes(fx)) return null;
 	// Montre en temps réel (4) : l'instant de la photo (ms), dont le témoin refait la lumière (soleil.js). Pas vérifié contre
 	// l'heure du serveur : les autres éclairages se choisissent librement, une autre heure n'aide pas à tricher
@@ -90,7 +91,7 @@ export function parseShot(v) {
 	const vd = Number.isInteger(v.vd) && v.vd >= 16 && v.vd <= 1024 ? v.vd : 96;
 	const tex = typeof v.tex === 'string' && /^[0-9a-f]{64}$/.test(v.tex) ? v.tex : null;
 	// joueurs dessinés sur la photo : [x, y, z, drapeaux] (absent : jeu d'avant, l'ancienne façon)
-	const av = Array.isArray(v.av) ? v.av.slice(0, 16).filter(a => Array.isArray(a) && fin(a[0], -1e7, 1e7) && fin(a[1], -1e7, 1e7) && fin(a[2], -5, 40))
+	const av = Array.isArray(v.av) ? v.av.slice(0, 16).filter(a => Array.isArray(a) && fin(a[0], -1e7, 1e7) && fin(a[1], -1e7, 1e7) && fin(a[2], -5, SKY_MAX + 4))
 		.map(a => [a[0], a[1], a[2], Number.isInteger(a[3]) ? a[3] & 3 : 0]) : null;
 	// réglages « Lumière » de la Montre (curseurs de jouer.html) ; absents ou hors des curseurs : ceux par défaut
 	const t = isObj(v.tune) ? v.tune : {}, TR = { exp: [0.5, 1.8], sun: [0, 2], amb: [0.3, 2.5], sat: [0, 2] };

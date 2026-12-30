@@ -7,7 +7,7 @@ import { needMe, itemsOut, pinsOf, pinsColors, pinsAllowed, compassLvl, GPS_MAX,
 import { mapZones, acExempt, marksOf } from '../game/anticheat.mjs';
 import { canRent, rentNear, rentalsAll, invited, exileHidden } from '../game/zones.mjs';
 import { worldChunk, worldTile, worldTop, specialOk, generated } from '../game/world.mjs';
-import { visCenter, visRange, claimOf } from '../game/vision.mjs';
+import { visCenter, visRange, farView, spyView, claimOf } from '../game/vision.mjs';
 import { rentOffers } from '../game/settings.mjs';
 import { tileDist } from '../../src/js/vision.js';
 
@@ -26,11 +26,13 @@ export async function tiles(ctx) {
 	const want = vals(ctx.in.t).slice(0, TILES_MAX * 2).map(int);
 	const free = acExempt(me);
 	const c = free ? null : await visCenter(ctx, me, claimOf(ctx.in.p));
-	const range = free ? Infinity : await visRange(ctx, me);
+	const range = free ? Infinity : await visRange(ctx, me), far = free ? null : await farView(ctx, me, range);
+	const spy = free ? null : spyView(me, range, ctx.in.z, c);   // Longue-vue : z, direction du regard
 	const list = [], byZone = new Map();   // "bx,by" -> numéros des tuiles accordées
 	for (let i = 0; i + 1 < want.length; i += 2) {
 		const tx = want[i], ty = want[i + 1];
-		const ok = free || (c !== null && tileDist(tx, ty, c[0], c[1]) <= range);
+		const d = c === null ? Infinity : tileDist(tx, ty, c[0], c[1]);
+		const ok = free || d <= range || (!!far && d <= far.r && far.has(tx, ty)) || (!!spy && d <= spy.r && spy.take(tx, ty));
 		const it = { tx, ty, ok, bx: tx >> 4, by: ty >> 4, t: (tx & 15) | ((ty & 15) << 4), edits: null, data: null };
 		list.push(it);
 		if (!ok) continue;

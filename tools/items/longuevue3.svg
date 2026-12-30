@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<!-- Longue-vue Kolomb Amiral (bleu nuit et or) : objet du portage, dessiné dans le style des objets d'origine (peinture douce, ombre portée) -->
+<defs>
+	<linearGradient id="tube" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#5876c4"/>
+		<stop offset="0.35" stop-color="#2c448c"/>
+		<stop offset="1" stop-color="#111d48"/>
+	</linearGradient>
+	<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fffbd0"/>
+		<stop offset="0.4" stop-color="#f2c025"/>
+		<stop offset="1" stop-color="#94600a"/>
+	</linearGradient>
+	<radialGradient id="lens" cx="0.4" cy="0.3" r="0.8">
+		<stop offset="0" stop-color="#e9fbff"/>
+		<stop offset="0.45" stop-color="#7cc4e6"/>
+		<stop offset="1" stop-color="#1d4c74"/>
+	</radialGradient>
+	<filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+		<feDropShadow dx="5" dy="8" stdDeviation="5" flood-color="#0b2a3d" flood-opacity="0.55"/>
+	</filter>
+	<filter id="soft"><feGaussianBlur stdDeviation="2.4"/></filter>
+</defs>
+<g filter="url(#shadow)" transform="translate(120 122) rotate(-32) translate(-120 -120)" stroke="#2a1c10" stroke-width="3" stroke-linejoin="round">
+	<!-- trois tubes emboîtés, de l'oeil vers l'objectif -->
+	<path d="M20 102 h52 v36 h-52 z" fill="url(#metal)"/>
+	<path d="M68 94 h58 v52 h-58 z" fill="url(#tube)"/>
+	<path d="M124 82 L208 74 V166 L124 158 Z" fill="url(#tube)"/>
+	<!-- bagues -->
+	<rect x="10" y="96" width="16" height="48" rx="5" fill="url(#metal)"/>
+	<rect x="62" y="89" width="14" height="62" rx="4" fill="url(#metal)"/>
+	<rect x="118" y="77" width="15" height="86" rx="4" fill="url(#metal)"/>
+	<rect x="194" y="68" width="20" height="104" rx="6" fill="url(#metal)"/>
+	<path d="M163 101 l5.5 12.5 13.5 1.2 -10.3 8.9 3.2 13.3 -11.9 -7 -11.9 7 3.2 -13.3 -10.3 -8.9 13.5 -1.2 z" fill="#ffd84a" stroke="#7a5408" stroke-width="2"/>
+	<!-- objectif -->
+	<ellipse cx="214" cy="120" rx="15" ry="49" fill="url(#lens)"/>
+	<path d="M210 88 C204 104 204 118 207 130" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+	<!-- reflets peints -->
+	<g stroke="#fff" fill="none" stroke-linecap="round" filter="url(#soft)" opacity="0.5">
+		<path d="M30 111 H60" stroke-width="6"/><path d="M80 106 H114" stroke-width="7"/><path d="M138 97 L190 92" stroke-width="9"/>
+	</g>
+</g>
+</svg>
