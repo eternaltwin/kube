@@ -46,7 +46,7 @@ export function excerpt(text, max) {
 function kind(name, n) {
 	name = name.toLowerCase();
 	if (n !== undefined) return DICE.includes(name) && SIDES.includes(n) ? 'd' + n : null;
-	return NAMES[name] || null;
+	return Object.hasOwn(NAMES, name) ? NAMES[name] : null;   // hasOwn : « constructor » existe dans tout objet
 }
 const roll = k => k[0] === 'd' ? String(1 + randomInt(+k.slice(1))) : ROLL[k]();
 const DONE = /\{(d(?:4|6|8|10|12|20|100)|lettre|consonne|voyelle|pfc|pf|carte)=([^{}\n]{0,20})\}/g;
